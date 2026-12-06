@@ -492,7 +492,16 @@ export function runSetupRemoteD1(
   if (options.applyMigrations) {
     ensureWranglerAuthenticated();
     const migrateRes = runWrangler(
-      ['d1', 'migrations', 'apply', options.databaseName, '--remote', '--config', targetOutputFile],
+      [
+        'd1',
+        'migrations',
+        'apply',
+        options.databaseName,
+        '--remote',
+        '--config',
+        targetOutputFile,
+        '-y',
+      ],
       cwd,
     );
     if (migrateRes.exitCode !== 0) {
@@ -529,9 +538,14 @@ function main(): void {
   }
 }
 
-const isDirectExecution =
-  process.argv[1] &&
-  resolve(process.argv[1]) === resolve(process.cwd(), 'scripts/setupRemoteD1.ts');
+const resolvedArgv1 = process.argv[1] ? resolve(process.argv[1]) : '';
+const resolvedScriptPath = resolve(process.cwd(), 'scripts/setupRemoteD1.ts');
+const isDirectExecution = Boolean(
+  resolvedArgv1 &&
+    (process.platform === 'win32'
+      ? resolvedArgv1.toLowerCase() === resolvedScriptPath.toLowerCase()
+      : resolvedArgv1 === resolvedScriptPath),
+);
 
 if (isDirectExecution) {
   main();

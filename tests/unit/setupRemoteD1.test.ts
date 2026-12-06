@@ -323,7 +323,16 @@ test('runSetupRemoteD1 creates new D1 database with location and applies migrati
     ['whoami'],
     ['d1', 'list', '--json'],
     ['d1', 'create', 'tdyquiz-prod', '--location', 'apac'],
-    ['d1', 'migrations', 'apply', 'tdyquiz-prod', '--remote', '--config', 'wrangler.production.jsonc'],
+    [
+      'd1',
+      'migrations',
+      'apply',
+      'tdyquiz-prod',
+      '--remote',
+      '--config',
+      'wrangler.production.jsonc',
+      '-y',
+    ],
   ]);
 });
 
