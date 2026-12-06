@@ -108,12 +108,29 @@ Trước khi chạy `wrangler deploy`, người vận hành phải kiểm tra đ
 3. **Cấp phát DNS & TLS tự động:** Cấu hình trong `wrangler.production.jsonc` (`"routes": [{ "pattern": "quiz.tdy.io.vn", "custom_domain": true }]`) hướng dẫn Cloudflare **tự động tạo bản ghi DNS quản trị nội bộ và tự động cấp phát chứng chỉ TLS** cho Worker.
 4. **Phân biệt với Worker Route thông thường:** Khác với Worker Route kiểu cũ (`{ "pattern": "quiz.tdy.io.vn/*", "zone_name": "tdy.io.vn" }` vốn yêu cầu người dùng tự tạo sẵn bản ghi DNS proxied và không tự tạo Custom Domain origin), **tuyệt đối không** thêm wildcard `/*` hay trường `zone_name` vào mục `custom_domain: true`.
 
-### 6.2. Triển khai Worker & Static Assets
+### 6.2. Triển khai Worker & Static Assets (từ máy cá nhân)
 1. Triển khai Worker cùng gói tài nguyên tĩnh `dist/`:
    ```bash
    bunx wrangler deploy --config wrangler.production.jsonc
    ```
 2. Xác nhận trong **Workers & Pages → `tdyquiz` → Settings → Domains & Routes** rằng `quiz.tdy.io.vn` hiển thị trạng thái **Active** với loại **Custom Domain**, đồng thời `/api/*`, `/api` chạy Worker-first và mọi đường dẫn SPA còn lại fallback về `index.html` (`not_found_handling: "single-page-application"`).
+
+### 6.3. Nếu dùng Cloudflare Workers Builds (kết nối GitHub tự động)
+Không dùng mặc định `bun run build` + `npx wrangler deploy` (vì sẽ build Demo Mode và đọc `wrangler.jsonc` chứa `00000000-0000-0000-0000-000000000000` của môi trường local). Trong **Cloudflare Dashboard → Workers & Pages → `tdyquiz` → Settings**, cấu hình:
+1. **Build command:**
+   ```bash
+   bun run build:production && bun run verify:bundle:production && bun run d1:setup:prod
+   ```
+2. **Deploy command:**
+   ```bash
+   npx wrangler deploy --config wrangler.production.jsonc
+   ```
+3. **Build variables** (biến môi trường lúc build — giữ `.env.production-app.local` ngoài Git):
+   - `VITE_APP_MODE=production`
+   - `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID=tdyquiz`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`
+   - `CLOUDFLARE_D1_DATABASE_ID=<UUID D1 tdyquiz-prod>`
+4. **Worker Secrets** (**Settings → Variables and Secrets**): đặt `INITIAL_OWNER_EMAIL` dạng **Secret**.
+*(Lưu ý: Migration D1 `bun run d1:migrate:remote` vẫn chạy một lần từ CLI trước khi mở cho người dùng vào hệ thống).*
 
 ---
 

@@ -453,6 +453,7 @@ test('runSetupRemoteD1 writes valid wrangler.production.jsonc offline when --dat
   const outputPath = path.join(dir, 'wrangler.production.jsonc');
   assert.equal(fs.existsSync(outputPath), true);
   const parsed = JSON.parse(stripJsonComments(fs.readFileSync(outputPath, 'utf8'))) as WranglerConfigShape;
+  assert.equal(parsed.name, 'tdyquiz');
   assert.equal(parsed.d1_databases?.[0]?.database_id, '99999999-8888-4777-8666-555555555555');
   assert.equal(validateWranglerProductionConfig(parsed, { isTemplate: false }).valid, true);
 
@@ -471,4 +472,36 @@ test('runSetupRemoteD1 writes valid wrangler.production.jsonc offline when --dat
       ),
     /Invalid D1 database_id/i,
   );
+});
+
+test('runSetupRemoteD1 reads CLOUDFLARE_D1_DATABASE_ID from env when --database-id is omitted', (t) => {
+  const dir = makeTempWorkspace(t);
+  let called = false;
+
+  const summary = runSetupRemoteD1(
+    {
+      targetEnv: 'production',
+      databaseName: 'tdyquiz-prod',
+      applyMigrations: false,
+      dryRun: false,
+    },
+    {
+      cwd: dir,
+      env: {
+        FIREBASE_PROJECT_ID: 'tdyquiz',
+        CLOUDFLARE_D1_DATABASE_ID: '77777777-6666-4555-8444-333333333333',
+      },
+      runWrangler: () => {
+        called = true;
+        return { exitCode: 1, stdout: '', stderr: 'should not be called' };
+      },
+    },
+  );
+
+  assert.equal(called, false);
+  assert.equal(summary.databaseId, '77777777-6666-4555-8444-333333333333');
+  const parsed = JSON.parse(
+    stripJsonComments(fs.readFileSync(path.join(dir, 'wrangler.production.jsonc'), 'utf8')),
+  ) as WranglerConfigShape;
+  assert.equal(parsed.d1_databases?.[0]?.database_id, '77777777-6666-4555-8444-333333333333');
 });

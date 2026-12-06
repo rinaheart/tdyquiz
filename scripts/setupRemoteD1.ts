@@ -383,14 +383,21 @@ export function runSetupRemoteD1(
     ? (JSON.parse(stripJsonComments(readFileSync(siblingPath, 'utf8'))) as WranglerConfigShape)
     : undefined;
 
-  if (options.databaseId && !FULL_UUID_REGEX.test(options.databaseId)) {
+  const envDatabaseId = (
+    env.CLOUDFLARE_D1_DATABASE_ID ??
+    env.D1_DATABASE_ID ??
+    ''
+  ).trim();
+  const explicitOrEnvDatabaseId = options.databaseId ?? (envDatabaseId || undefined);
+
+  if (explicitOrEnvDatabaseId && !FULL_UUID_REGEX.test(explicitOrEnvDatabaseId)) {
     throw new Error(
-      `Invalid D1 database_id "${options.databaseId}". Expected a standard UUID (e.g. 11111111-2222-4333-8444-555555555555).`,
+      `Invalid D1 database_id "${explicitOrEnvDatabaseId}". Expected a standard UUID (e.g. 11111111-2222-4333-8444-555555555555).`,
     );
   }
 
   if (options.dryRun) {
-    const sampleId = options.databaseId ?? '00000000-0000-4000-8000-000000000001';
+    const sampleId = explicitOrEnvDatabaseId ?? '00000000-0000-4000-8000-000000000001';
     buildPopulatedWranglerConfig({
       targetEnv: options.targetEnv,
       templateConfig,
@@ -412,7 +419,7 @@ export function runSetupRemoteD1(
     };
   }
 
-  let databaseId = options.databaseId ?? null;
+  let databaseId = explicitOrEnvDatabaseId ?? null;
   let databaseCreated = false;
   let whoamiVerified = false;
 
