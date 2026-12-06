@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 import { TdyQuizLogo } from '../common/TdyQuizLogo';
 
 interface NavItem {
@@ -145,7 +146,7 @@ export function AppShell({
         : 'Sinh viên';
 
   return (
-    <div className="min-h-screen bg-[#F6F8F7] text-[#172422] lg:flex">
+    <div className="min-h-screen overflow-x-clip bg-[#F6F8F7] text-[#172422] lg:flex">
       {/* Desktop Sidebar */}
       <aside
         aria-label="Thanh điều hướng chính"
@@ -200,42 +201,48 @@ export function AppShell({
               ) : null}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-xs font-medium text-[#172422] transition-colors hover:bg-[#F6F8F7] focus-visible:outline-2 focus-visible:outline-[#0B5D56] whitespace-nowrap"
-          >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            Đăng xuất
-          </button>
+          <div className="space-y-2">
+            <PWAInstallButton variant="sidebar" />
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-xs font-medium text-[#172422] transition-colors hover:bg-[#F6F8F7] focus-visible:outline-2 focus-visible:outline-[#0B5D56] whitespace-nowrap"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              Đăng xuất
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* Main Column */}
-      <div className="flex min-h-screen flex-1 flex-col lg:pl-64">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-64">
         {/* Mobile Top Bar (52px — compact to stay under 15% aggregate sticky cap) */}
-        <header className="sticky top-0 z-30 flex h-[52px] items-center justify-between gap-3 border-b border-[#DFE6E3] bg-white/95 px-4 backdrop-blur-sm lg:hidden">
+        <header className="sticky top-0 z-30 flex h-[52px] items-center justify-between gap-2 border-b border-[#DFE6E3] bg-white/95 px-3 backdrop-blur-sm sm:px-4 lg:hidden">
           <Link
             to={isTeacher ? '/teacher' : '/student'}
-            className="flex items-center gap-2 font-bold text-[#172422] whitespace-nowrap shrink-0"
+            className="flex min-w-0 shrink-0 items-center gap-2 font-bold text-[#172422] whitespace-nowrap"
           >
             <TdyQuizLogo className="h-7 w-7 shrink-0" />
             <span className="text-base tracking-tight">TdyQuiz</span>
           </Link>
 
-          <button
-            type="button"
-            onClick={handleSignOut}
-            aria-label="Đăng xuất"
-            className="flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[#5A6B68] hover:bg-[#F6F8F7] hover:text-[#172422] whitespace-nowrap shrink-0"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>Đăng xuất</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <PWAInstallButton variant="compact" />
+            <button
+              type="button"
+              onClick={handleSignOut}
+              aria-label="Đăng xuất"
+              className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#5A6B68] hover:bg-[#F6F8F7] hover:text-[#172422] whitespace-nowrap sm:px-2.5"
+            >
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Đăng xuất</span>
+            </button>
+          </div>
         </header>
 
         <main
-          className={`mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${
+          className={`mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-8 ${
             hideMobileNav ? 'pb-24 lg:pb-10' : 'pb-20 lg:pb-10'
           }`}
         >
@@ -245,17 +252,22 @@ export function AppShell({
               role="alert"
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-2.5">
+                <div className="flex min-w-0 flex-1 items-start gap-2.5">
                   <AlertTriangle
                     className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]"
                     aria-hidden="true"
                   />
-                  <div>
-                    <p className="font-medium text-[#78350F]">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-[#78350F] break-words">
                       Email trên token Google (
-                      <span className="font-mono">{session.tokenEmail}</span>)
-                      khác với email hồ sơ hệ thống (
-                      <span className="font-mono">{session.email}</span>).
+                      <span className="break-all font-mono">
+                        {session.tokenEmail}
+                      </span>
+                      ) khác với email hồ sơ hệ thống (
+                      <span className="break-all font-mono">
+                        {session.email}
+                      </span>
+                      ).
                     </p>
                     <p className="mt-0.5 text-xs text-[#92400E]">
                       Nhấn đồng bộ nếu bạn vừa đổi địa chỉ email Google chính và
@@ -313,13 +325,15 @@ export function AppShell({
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors ${
-                      isActive ? 'text-[#0B5D56]' : 'text-[#5A6B68]'
-                    }`
+                    `flex h-full min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 font-medium transition-colors sm:px-1 ${
+                      mobileNavItems.length === 5
+                        ? 'text-[10px] leading-tight sm:text-[11px]'
+                        : 'text-[11px] leading-tight'
+                    } ${isActive ? 'text-[#0B5D56]' : 'text-[#5A6B68]'}`
                   }
                 >
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                  <span className="truncate max-w-full">{item.mobileLabel}</span>
+                  <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span className="max-w-full truncate">{item.mobileLabel}</span>
                 </NavLink>
               );
             })}

@@ -47,7 +47,7 @@ export function TeacherDashboardPage() {
       setError(
         err instanceof Error
           ? err.message
-          : 'Không thể tải dữ liệu bảng quản trị.'
+          : 'Không thể tải dữ liệu bảng quản trị.',
       );
     } finally {
       setLoading(false);
@@ -75,12 +75,12 @@ export function TeacherDashboardPage() {
 
   return (
     <AppShell pageTitle="Quản trị Giảng viên">
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-5 sm:space-y-6">
         <DemoModeBanner compact />
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-xs font-medium text-[#5A6B68]">
+          <div className="min-w-0">
+            <p className="break-words text-xs font-medium text-[#5A6B68]">
               {user?.displayName} · {roleDisplay}
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#172422]">
@@ -92,9 +92,9 @@ export function TeacherDashboardPage() {
             <button
               type="button"
               onClick={() => setResetOpen(true)}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-xs font-medium text-[#172422] transition-colors hover:bg-[#F6F8F7] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-xs font-medium text-[#172422] transition-colors hover:bg-[#F6F8F7] whitespace-nowrap sm:min-h-[42px] sm:w-auto"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Reset Demo Data
             </button>
           ) : null}
@@ -119,28 +119,36 @@ export function TeacherDashboardPage() {
             {/* 6 Overview Metric Cards */}
             <section
               aria-label="Chỉ số tổng quan"
-              className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4"
+              className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4"
             >
-              <div className="rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-5">
-                <p className="text-xs text-[#5A6B68]">Số lớp quản lý</p>
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-3.5 sm:p-5">
+                <p className="text-xs leading-snug text-[#5A6B68]">
+                  Số lớp quản lý
+                </p>
                 <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#172422]">
                   {summary.classesCount}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-5">
-                <p className="text-xs text-[#5A6B68]">Tổng tài khoản sinh viên</p>
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-3.5 sm:p-5">
+                <p className="text-xs leading-snug text-[#5A6B68]">
+                  Tổng tài khoản sinh viên
+                </p>
                 <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#172422]">
                   {summary.totalStudentsCount}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-5">
-                <p className="text-xs text-[#5A6B68]">Tài khoản đã duyệt</p>
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-3.5 sm:p-5">
+                <p className="text-xs leading-snug text-[#5A6B68]">
+                  Tài khoản đã duyệt
+                </p>
                 <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#0B5D56]">
                   {summary.activeAccountsCount}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-5">
-                <p className="text-xs text-[#5A6B68]">Yêu cầu đang chờ duyệt</p>
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-3.5 sm:p-5">
+                <p className="text-xs leading-snug text-[#5A6B68]">
+                  Yêu cầu đang chờ duyệt
+                </p>
                 <p
                   className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${
                     summary.pendingRequestsCount > 0
@@ -151,14 +159,16 @@ export function TeacherDashboardPage() {
                   {summary.pendingRequestsCount}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-5">
-                <p className="text-xs text-[#5A6B68]">Số chủ đề</p>
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-3.5 sm:p-5">
+                <p className="text-xs leading-snug text-[#5A6B68]">Số chủ đề</p>
                 <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#172422]">
                   {summary.topicsCount}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-5">
-                <p className="text-xs text-[#5A6B68]">Tổng lượt làm bài</p>
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-3.5 sm:p-5">
+                <p className="text-xs leading-snug text-[#5A6B68]">
+                  Tổng lượt làm bài
+                </p>
                 <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#172422]">
                   {summary.totalDemoAttemptsCount}
                 </p>
@@ -166,11 +176,11 @@ export function TeacherDashboardPage() {
             </section>
 
             {/* Primary Teacher Actions */}
-            <section className="grid gap-4 md:grid-cols-2">
-              <div className="flex flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6">
-                <div>
+            <section className="grid min-w-0 gap-4 md:grid-cols-2">
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-6">
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 text-[#0B5D56]">
-                    <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                    <ShieldCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <h2 className="text-base font-semibold text-[#172422]">
                       Quản lý Accept List
                     </h2>
@@ -181,21 +191,21 @@ export function TeacherDashboardPage() {
                     khoản sinh viên.
                   </p>
                 </div>
-                <div className="mt-5">
+                <div className="mt-4 sm:mt-5">
                   <Link
                     to="/teacher/allowlist"
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] sm:w-auto"
                   >
                     <span>Mở Accept List</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </Link>
                 </div>
               </div>
 
-              <div className="flex flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6">
-                <div>
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-6">
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 text-[#B45309]">
-                    <UserCheck className="h-5 w-5" aria-hidden="true" />
+                    <UserCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <h2 className="text-base font-semibold text-[#172422]">
                       Yêu cầu truy cập chờ duyệt ({summary.pendingRequestsCount})
                     </h2>
@@ -206,23 +216,26 @@ export function TeacherDashboardPage() {
                     yêu cầu không hợp lệ.
                   </p>
                 </div>
-                <div className="mt-5">
+                <div className="mt-4 sm:mt-5">
                   <Link
                     to="/teacher/requests"
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7] sm:w-auto"
                   >
                     <span>Xem yêu cầu chờ duyệt</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </Link>
                 </div>
               </div>
 
-              <div className="flex flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6">
-                <div>
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-6">
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 text-[#0B5D56]">
-                    <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+                    <FileSpreadsheet
+                      className="h-5 w-5 shrink-0"
+                      aria-hidden="true"
+                    />
                     <h2 className="text-base font-semibold text-[#172422]">
-                      Ngân hàng câu hỏi & Nhập CSV/JSON
+                      Ngân hàng câu hỏi &amp; Nhập CSV/JSON
                     </h2>
                   </div>
                   <p className="mt-2 text-sm leading-relaxed text-[#5A6B68]">
@@ -230,23 +243,23 @@ export function TeacherDashboardPage() {
                     đề; xem trước và nhập hàng loạt câu hỏi từ CSV hoặc JSON.
                   </p>
                 </div>
-                <div className="mt-5">
+                <div className="mt-4 sm:mt-5">
                   <Link
                     to="/teacher/questions"
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7] sm:w-auto"
                   >
                     <span>Mở ngân hàng câu hỏi</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </Link>
                 </div>
               </div>
 
-              <div className="flex flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6">
-                <div>
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-6">
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 text-[#0B5D56]">
-                    <Settings2 className="h-5 w-5" aria-hidden="true" />
+                    <Settings2 className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <h2 className="text-base font-semibold text-[#172422]">
-                      Thiết lập lớp học & học phần
+                      Thiết lập lớp học &amp; học phần
                     </h2>
                   </div>
                   <p className="mt-2 text-sm leading-relaxed text-[#5A6B68]">
@@ -254,20 +267,20 @@ export function TeacherDashboardPage() {
                     khởi tạo cấu trúc Khóa học — Chương — Bài học — Chủ đề.
                   </p>
                 </div>
-                <div className="mt-5">
+                <div className="mt-4 sm:mt-5">
                   <Link
                     to="/teacher/setup"
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7] sm:w-auto"
                   >
                     <span>Mở trang thiết lập</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </Link>
                 </div>
               </div>
             </section>
 
             {/* Classes List */}
-            <section className="rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6">
+            <section className="min-w-0 rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-6">
               <h2 className="text-base font-semibold text-[#172422]">
                 {showDemoUi
                   ? 'Danh sách lớp học phần (Demo)'
@@ -277,21 +290,21 @@ export function TeacherDashboardPage() {
                 {classes.map((cls) => (
                   <div
                     key={cls.id}
-                    className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex min-w-0 flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                   >
-                    <div>
-                      <p className="text-sm font-semibold text-[#172422]">
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-sm font-semibold text-[#172422]">
                         <span className="font-mono text-[#0B5D56]">
                           {cls.code}
                         </span>
                         <span aria-hidden="true"> — </span>
                         <span>{cls.name}</span>
                       </p>
-                      <p className="mt-0.5 text-xs text-[#5A6B68]">
+                      <p className="mt-0.5 break-words text-xs text-[#5A6B68]">
                         {cls.description}
                       </p>
                     </div>
-                    <span className="text-xs text-[#5A6B68] tabular-nums whitespace-nowrap">
+                    <span className="shrink-0 text-xs text-[#5A6B68] tabular-nums sm:whitespace-nowrap">
                       Năm học {cls.academicYear}
                     </span>
                   </div>

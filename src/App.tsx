@@ -1,6 +1,7 @@
 import React from 'react';
 import { AppProviders } from './app/providers';
 import { AppRouter } from './app/router';
+import { OfflineIndicator } from './components/common/OfflineIndicator';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -49,6 +50,7 @@ export default function App() {
     <AppErrorBoundary>
       <AppProviders>
         <AppRouter />
+        <OfflineIndicator />
       </AppProviders>
     </AppErrorBoundary>
   );
