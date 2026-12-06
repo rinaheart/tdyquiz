@@ -1,4 +1,5 @@
 import type {
+  AcceptStudentClassMembersResult,
   AccessRequest,
   ActiveAttemptPayload,
   AllowlistEntry,
@@ -7,6 +8,8 @@ import type {
   AttemptHistoryRow,
   AttemptResultPayload,
   BulkStudentClassMembersResult,
+  BulkStudentRosterImportInput,
+  BulkStudentRosterImportResult,
   ChapterSetupInput,
   ClassInput,
   Course,
@@ -679,6 +682,24 @@ export class ApiDataService implements IDataService {
     return this.client.post<BulkStudentClassMembersResult>(
       `/api/teacher/student-classes/${encodeURIComponent(studentClassId)}/members/bulk`,
       { rawText },
+    );
+  }
+
+  public async bulkImportStudentRosterCsv(
+    input: BulkStudentRosterImportInput,
+  ): Promise<BulkStudentRosterImportResult> {
+    return this.client.post<BulkStudentRosterImportResult>(
+      '/api/teacher/student-classes/bulk-import-csv',
+      input,
+    );
+  }
+
+  public async acceptAllPendingStudentClassMembers(
+    studentClassId: string,
+  ): Promise<AcceptStudentClassMembersResult> {
+    return this.client.post<AcceptStudentClassMembersResult>(
+      `/api/teacher/student-classes/${encodeURIComponent(studentClassId)}/members/accept-all`,
+      {},
     );
   }
 

@@ -23,6 +23,8 @@ export interface AppUser {
   id: string;
   email: string;
   displayName: string;
+  lastName?: string;
+  firstName?: string;
   studentCode?: string;
   role: UserRole;
   accessStatus: AccessStatus;
@@ -42,6 +44,8 @@ export interface AllowlistEntry {
   id: string;
   email: string;
   displayName: string;
+  lastName?: string;
+  firstName?: string;
   studentCode?: string;
   classId: string;
   role: UserRole;
@@ -54,6 +58,8 @@ export interface AllowlistEntry {
 export interface AllowlistInput {
   email: string;
   displayName: string;
+  lastName?: string;
+  firstName?: string;
   studentCode?: string;
   classId: string;
   role?: UserRole;
@@ -66,6 +72,8 @@ export interface AccessRequest {
   id: string;
   email: string;
   displayName: string;
+  lastName?: string;
+  firstName?: string;
   studentCode?: string;
   requestedClassId: string;
   status: AccessRequestStatus;
@@ -78,6 +86,8 @@ export interface AccessRequest {
 export interface CreateAccessRequestInput {
   email: string;
   displayName: string;
+  lastName?: string;
+  firstName?: string;
   studentCode?: string;
   requestedClassId: string;
   note?: string;
@@ -488,6 +498,7 @@ export interface StudentClass {
   name: string;
   declaredSize: number;
   accountCount: number;
+  linkedClassId?: string | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;
@@ -499,12 +510,14 @@ export interface StudentClassInput {
   declaredSize: number;
 }
 
-export type StudentMemberStatus = 'active' | 'blocked';
+export type StudentMemberStatus = 'pending' | 'active' | 'blocked';
 
 export interface StudentClassMember {
   id: string;
   studentClassId: string;
   studentCode: string;
+  lastName: string;
+  firstName: string;
   fullName: string;
   email: string;
   status: StudentMemberStatus;
@@ -515,6 +528,8 @@ export interface StudentClassMember {
 export interface StudentClassMemberInput {
   studentCode: string;
   fullName: string;
+  lastName?: string;
+  firstName?: string;
   email: string;
   status?: StudentMemberStatus;
 }
@@ -523,6 +538,41 @@ export interface BulkStudentClassMembersResult {
   added: StudentClassMember[];
   skippedDuplicates: string[];
   errors: Array<{ lineNumber: number; line: string; message: string }>;
+}
+
+export type RosterImportInitialStatus = 'pending' | 'active';
+
+export interface BulkStudentRosterImportInput {
+  rawText: string;
+  initialStatus: RosterImportInitialStatus;
+}
+
+export interface BulkStudentRosterClassSummary {
+  studentClassId: string;
+  linkedClassId: string | null;
+  code: string;
+  name: string;
+  createdNew: boolean;
+  addedCount: number;
+  updatedCount: number;
+  skippedCount: number;
+}
+
+export interface BulkStudentRosterImportResult {
+  initialStatus: RosterImportInitialStatus;
+  totalProcessed: number;
+  addedCount: number;
+  updatedCount: number;
+  skippedDuplicates: string[];
+  createdClasses: StudentClass[];
+  classSummaries: BulkStudentRosterClassSummary[];
+  errors: Array<{ lineNumber: number; line: string; message: string }>;
+}
+
+export interface AcceptStudentClassMembersResult {
+  studentClassId: string;
+  acceptedCount: number;
+  members: StudentClassMember[];
 }
 
 export interface CourseLesson {
@@ -574,6 +624,8 @@ export interface SectionEnrollment {
   studentMemberId: string | null;
   email: string;
   studentCode: string;
+  lastName?: string;
+  firstName?: string;
   fullName: string;
   status: AccessStatus;
   createdAt: string;

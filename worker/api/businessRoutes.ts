@@ -1,6 +1,7 @@
 import type {
   AccessStatus,
   AssignTeacherInput,
+  BulkStudentRosterImportInput,
   ChapterSetupInput,
   ClassInput,
   CourseSectionInput,
@@ -79,8 +80,10 @@ import {
   updateQuestionRecord,
 } from '../repositories/businessRepository';
 import {
+  acceptAllPendingStudentClassMembers,
   addStudentClassMember,
   bulkAddStudentClassMembers,
+  bulkImportStudentRosterCsv,
   createCourseSection,
   createStudentClass,
   deleteCourseSection,
@@ -255,6 +258,7 @@ export async function dispatchBusinessApiRoute(
               schema0003: false,
               schema0004: false,
               schema0006: false,
+              schema0007: false,
               firebaseProjectId: hasProjectId,
               initialOwnerEmail: hasOwnerEmail,
               ownerBootstrapped: false,
@@ -290,6 +294,7 @@ export async function dispatchBusinessApiRoute(
             schema0003: readiness.schema0003Ready,
             schema0004: readiness.schema0004Ready,
             schema0006: readiness.schema0006Ready,
+            schema0007: readiness.schema0007Ready,
             firebaseProjectId: hasProjectId,
             initialOwnerEmail: hasOwnerEmail,
             ownerBootstrapped: readiness.ownerBootstrapped,
@@ -520,6 +525,47 @@ export async function dispatchBusinessApiRoute(
     // ------------------------------------------------------------------
     // 4B. 4-Tier Academic Hierarchy v2 (Lớp SV, Học phần/Bài, LHP)
     // ------------------------------------------------------------------
+    if (pathname === '/api/teacher/student-classes/bulk-import-csv') {
+      if (method !== 'POST') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<BulkStudentRosterImportInput>(
+        request,
+        IMPORT_MAX_JSON_BODY_BYTES,
+      );
+      const result = await bulkImportStudentRosterCsv(db, principal, {
+        rawText: String(body.rawText ?? ''),
+        initialStatus: body.initialStatus === 'active' ? 'active' : 'pending',
+      });
+      return jsonApiResponse(result, 200);
+    }
+
+    const studentClassAcceptAllMatch =
+      /^\/api\/teacher\/student-classes\/([^/]+)\/members\/accept-all$/.exec(pathname);
+    if (studentClassAcceptAllMatch) {
+      if (method !== 'POST') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const result = await acceptAllPendingStudentClassMembers(
+        db,
+        principal,
+        safeDecodePathParam(studentClassAcceptAllMatch[1]),
+      );
+      return jsonApiResponse(result, 200);
+    }
+
     const studentClassBulkMatch =
       /^\/api\/teacher\/student-classes\/([^/]+)\/members\/bulk$/.exec(pathname);
     if (studentClassBulkMatch) {

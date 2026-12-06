@@ -2,6 +2,7 @@ import { SEED_COURSES } from '../../data/seed/courses';
 import { SEED_QUESTIONS } from '../../data/seed/questions';
 import { SEED_CLASSES } from '../../data/seed/users';
 import type {
+  AcceptStudentClassMembersResult,
   AccessRequest,
   ActiveAttemptPayload,
   AllowlistEntry,
@@ -13,6 +14,9 @@ import type {
   AttemptResponse,
   AttemptResultPayload,
   BulkStudentClassMembersResult,
+  BulkStudentRosterClassSummary,
+  BulkStudentRosterImportInput,
+  BulkStudentRosterImportResult,
   ChapterSetupInput,
   ClassInput,
   Course,
@@ -39,6 +43,7 @@ import type {
   QuestionInput,
   QuestionStatus,
   QuizConfig,
+  RosterImportInitialStatus,
   SaveResponseInput,
   SaveResponseResult,
   SectionEnrollment,
@@ -48,6 +53,7 @@ import type {
   StudentClassMember,
   StudentClassMemberInput,
   StudentDashboardSummary,
+  StudentMemberStatus,
   TeacherAccountSummary,
   TeacherDashboardSummary,
   Topic,
@@ -60,8 +66,11 @@ import {
   parseSemicolonTags,
 } from '../../utils/csvParser';
 import {
+  normalizeStudentClassCode,
+  resolveVietnameseNameParts,
   validateAndParseLessonLines,
   validateAndParseStudentMemberLines,
+  validateAndParseStudentRoster4Col,
 } from '../../utils/lessonParser';
 import {
   hasDuplicateEmail,
@@ -130,6 +139,7 @@ export class MockDataService implements IDataService {
       name: cls.name,
       declaredSize: 30,
       accountCount: 0,
+      linkedClassId: cls.id,
       createdBy: 'al-teacher-01',
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -137,16 +147,25 @@ export class MockDataService implements IDataService {
     this.demoStudentMembers = this.store
       .getAllowlist()
       .filter((e: AllowlistEntry) => e.role === 'student')
-      .map((e: AllowlistEntry, idx: number) => ({
-        id: `scm-demo-${idx + 1}`,
-        studentClassId: `sc-${e.classId}`,
-        studentCode: e.studentCode || `SV${String(idx + 1).padStart(3, '0')}`,
-        fullName: e.displayName,
-        email: e.email.toLowerCase(),
-        status: e.status === 'blocked' ? 'blocked' : 'active',
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      }));
+      .map((e: AllowlistEntry, idx: number) => {
+        const parts = resolveVietnameseNameParts({
+          lastName: e.lastName,
+          firstName: e.firstName,
+          fullName: e.displayName,
+        });
+        return {
+          id: `scm-demo-${idx + 1}`,
+          studentClassId: `sc-${e.classId}`,
+          studentCode: e.studentCode || `SV${String(idx + 1).padStart(3, '0')}`,
+          lastName: parts.lastName,
+          firstName: parts.firstName,
+          fullName: parts.fullName || e.displayName,
+          email: e.email.toLowerCase(),
+          status: e.status === 'blocked' ? 'blocked' : e.status === 'pending' ? 'pending' : 'active',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+      });
     this.demoCourseLessons = [];
     for (const c of this.demoCourses) {
       let order = 1;
@@ -760,7 +779,12 @@ export class MockDataService implements IDataService {
     if (!isValidEmail(email)) {
       throw new Error('Địa chỉ email không hợp lệ.');
     }
-    const displayName = input.displayName.trim();
+    const nameParts = resolveVietnameseNameParts({
+      lastName: input.lastName,
+      firstName: input.firstName,
+      fullName: input.displayName,
+    });
+    const displayName = nameParts.fullName;
     if (displayName.length < 2) {
       throw new Error('Vui lòng nhập họ tên đầy đủ (tối thiểu 2 ký tự).');
     }
@@ -787,6 +811,8 @@ export class MockDataService implements IDataService {
     if (existingPendingIndex >= 0) {
       const updated: AccessRequest = {
         ...requests[existingPendingIndex],
+        lastName: nameParts.lastName,
+        firstName: nameParts.firstName,
         displayName,
         studentCode: input.studentCode?.trim() || undefined,
         requestedClassId: input.requestedClassId,
@@ -801,6 +827,8 @@ export class MockDataService implements IDataService {
     const created: AccessRequest = {
       id: createId('req'),
       email,
+      lastName: nameParts.lastName,
+      firstName: nameParts.firstName,
       displayName,
       studentCode: input.studentCode?.trim() || undefined,
       requestedClassId: input.requestedClassId,
@@ -884,10 +912,17 @@ export class MockDataService implements IDataService {
 
     const now = new Date().toISOString();
     const status = input.status ?? 'active';
+    const nameParts = resolveVietnameseNameParts({
+      lastName: input.lastName,
+      firstName: input.firstName,
+      fullName: input.displayName.trim() || email.split('@')[0],
+    });
     const entry: AllowlistEntry = {
       id: createId('al'),
       email,
-      displayName: input.displayName.trim() || email.split('@')[0],
+      lastName: nameParts.lastName,
+      firstName: nameParts.firstName,
+      displayName: nameParts.fullName || email.split('@')[0],
       studentCode: input.studentCode?.trim() || undefined,
       classId: input.classId,
       role: 'student',
@@ -1027,13 +1062,27 @@ export class MockDataService implements IDataService {
     const nextStatus = input.status ?? current.status;
     const nextClassId = input.classId ?? current.classId;
     const now = new Date().toISOString();
+    const hasNameUpdate =
+      input.lastName !== undefined ||
+      input.firstName !== undefined ||
+      input.displayName !== undefined;
+    const resolvedName = hasNameUpdate
+      ? resolveVietnameseNameParts({
+          lastName: input.lastName,
+          firstName: input.firstName,
+          fullName: input.displayName?.trim() || current.displayName,
+        })
+      : resolveVietnameseNameParts({
+          lastName: current.lastName,
+          firstName: current.firstName,
+          fullName: current.displayName,
+        });
     const updated: AllowlistEntry = {
       ...current,
       email: nextEmail,
-      displayName:
-        input.displayName !== undefined
-          ? input.displayName.trim() || current.displayName
-          : current.displayName,
+      lastName: resolvedName.lastName,
+      firstName: resolvedName.firstName,
+      displayName: resolvedName.fullName || current.displayName,
       studentCode:
         input.studentCode !== undefined
           ? input.studentCode.trim() || undefined
@@ -1053,6 +1102,29 @@ export class MockDataService implements IDataService {
 
     entries[index] = updated;
     this.store.saveAllowlist(entries);
+
+    // Sync matching student_class_members in Demo Lớp SV
+    const linkedStudentClassIds = new Set(
+      this.demoStudentClasses
+        .filter((sc) => sc.linkedClassId === nextClassId || sc.id === `sc-${nextClassId}`)
+        .map((sc) => sc.id),
+    );
+    if (linkedStudentClassIds.size > 0) {
+      this.demoStudentMembers = this.demoStudentMembers.map((m) =>
+        linkedStudentClassIds.has(m.studentClassId) &&
+        normalizeEmail(m.email) === normalizeEmail(updated.email)
+          ? {
+              ...m,
+              lastName: resolvedName.lastName,
+              firstName: resolvedName.firstName,
+              fullName: updated.displayName,
+              studentCode: updated.studentCode || m.studentCode,
+              status: updated.status,
+              updatedAt: now,
+            }
+          : m,
+      );
+    }
 
     // Keep any pending request for this email synchronized when activated/blocked
     if (nextStatus === 'active' || nextStatus === 'blocked') {
@@ -1159,12 +1231,19 @@ export class MockDataService implements IDataService {
       reviewedBy: teacher.email,
     };
 
+    const reqNameParts = resolveVietnameseNameParts({
+      lastName: request.lastName,
+      firstName: request.firstName,
+      fullName: request.displayName,
+    });
     let resultEntry: AllowlistEntry;
     if (existingIndex >= 0) {
       resultEntry = {
         ...allowlist[existingIndex],
         email: normalizedEmail,
-        displayName: request.displayName,
+        lastName: reqNameParts.lastName,
+        firstName: reqNameParts.firstName,
+        displayName: reqNameParts.fullName || request.displayName,
         studentCode: request.studentCode ?? allowlist[existingIndex].studentCode,
         classId,
         status: 'active',
@@ -1177,7 +1256,9 @@ export class MockDataService implements IDataService {
       resultEntry = {
         id: createId('al'),
         email: normalizedEmail,
-        displayName: request.displayName,
+        lastName: reqNameParts.lastName,
+        firstName: reqNameParts.firstName,
+        displayName: reqNameParts.fullName || request.displayName,
         studentCode: request.studentCode,
         classId,
         role: 'student',
@@ -1190,6 +1271,19 @@ export class MockDataService implements IDataService {
     }
 
     this.store.saveRequests(requests);
+    const linkedStudentClassIds = new Set(
+      this.demoStudentClasses
+        .filter((sc) => sc.linkedClassId === classId || sc.id === `sc-${classId}`)
+        .map((sc) => sc.id),
+    );
+    if (linkedStudentClassIds.size > 0) {
+      this.demoStudentMembers = this.demoStudentMembers.map((m) =>
+        linkedStudentClassIds.has(m.studentClassId) &&
+        normalizeEmail(m.email) === normalizedEmail
+          ? { ...m, status: 'active', updatedAt: now }
+          : m,
+      );
+    }
     return resultEntry;
   }
 
@@ -1992,6 +2086,107 @@ export class MockDataService implements IDataService {
     return topic;
   }
 
+  private ensureLinkedDemoClassForStudentClass(
+    sc: StudentClass,
+    actor: AppUser,
+    nowIso: string,
+  ): string {
+    if (sc.linkedClassId) {
+      const byId = this.demoClasses.find((c) => c.id === sc.linkedClassId);
+      if (byId) return byId.id;
+    }
+    const normalizedCode = normalizeStudentClassCode(sc.code);
+    const byCode = this.demoClasses.find(
+      (c) => normalizeStudentClassCode(c.code) === normalizedCode,
+    );
+    if (byCode) {
+      sc.linkedClassId = byCode.id;
+      return byCode.id;
+    }
+    const slug = normalizedCode
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/gi, 'd')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'cls';
+    const created: ManagedClass = {
+      id: createId(`cls-${slug}`),
+      code: sc.code,
+      name: sc.name,
+      academicYear: '2026-2027',
+      description: `Lớp đồng bộ từ Lớp SV ${sc.code}`,
+      ownerTeacherId: actor.id,
+      ownerTeacherEmail: actor.email,
+      isArchived: false,
+      createdAt: nowIso,
+    };
+    this.demoClasses = [...this.demoClasses, created];
+    sc.linkedClassId = created.id;
+    return created.id;
+  }
+
+  private syncMockMemberToAllowlist(params: {
+    linkedClassId: string;
+    email: string;
+    lastName?: string;
+    firstName?: string;
+    fullName: string;
+    studentCode: string;
+    status: StudentMemberStatus;
+    actorEmail: string;
+    nowIso: string;
+    preserveExistingBlockedAllowlist?: boolean;
+  }): void {
+    const entries = this.store.getAllowlist();
+    const normEmail = normalizeEmail(params.email);
+    const parts = resolveVietnameseNameParts({
+      lastName: params.lastName,
+      firstName: params.firstName,
+      fullName: params.fullName,
+    });
+    const fullName = parts.fullName || params.fullName;
+    const idx = entries.findIndex(
+      (e) => normalizeEmail(e.email) === normEmail && e.classId === params.linkedClassId,
+    );
+    if (idx >= 0) {
+      const cur = entries[idx];
+      const nextStatus: StudentMemberStatus =
+        params.preserveExistingBlockedAllowlist && cur.status === 'blocked'
+          ? 'blocked'
+          : params.status;
+      entries[idx] = {
+        ...cur,
+        lastName: parts.lastName,
+        firstName: parts.firstName,
+        displayName: fullName,
+        studentCode: params.studentCode,
+        status: nextStatus,
+        approvedAt:
+          nextStatus === 'active' ? cur.approvedAt ?? params.nowIso : cur.approvedAt,
+        approvedBy:
+          nextStatus === 'active' ? cur.approvedBy ?? params.actorEmail : cur.approvedBy,
+      };
+      this.store.saveAllowlist([...entries]);
+    } else {
+      const entry: AllowlistEntry = {
+        id: createId('al'),
+        email: normEmail,
+        lastName: parts.lastName,
+        firstName: parts.firstName,
+        displayName: fullName,
+        studentCode: params.studentCode,
+        classId: params.linkedClassId,
+        role: 'student',
+        status: params.status,
+        createdAt: params.nowIso,
+        approvedAt: params.status === 'active' ? params.nowIso : null,
+        approvedBy: params.status === 'active' ? params.actorEmail : null,
+      };
+      this.store.saveAllowlist([entry, ...entries]);
+    }
+  }
+
   public async listStudentClasses(): Promise<StudentClass[]> {
     await this.requireTeacher();
     return this.demoStudentClasses.map((sc) => ({
@@ -2005,16 +2200,19 @@ export class MockDataService implements IDataService {
   public async createStudentClass(input: StudentClassInput): Promise<StudentClass> {
     const actor = await this.requireTeacher();
     const nowIso = new Date().toISOString();
+    const code = normalizeStudentClassCode(input.code);
+    const name = input.name.trim();
     const created: StudentClass = {
       id: createId('sc'),
-      code: input.code.trim().toUpperCase(),
-      name: input.name.trim(),
+      code,
+      name,
       declaredSize: input.declaredSize,
       accountCount: 0,
       createdBy: actor.id,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
+    this.ensureLinkedDemoClassForStudentClass(created, actor, nowIso);
     this.demoStudentClasses = [created, ...this.demoStudentClasses];
     return created;
   }
@@ -2029,19 +2227,33 @@ export class MockDataService implements IDataService {
     const cur = this.demoStudentClasses[idx];
     const updated: StudentClass = {
       ...cur,
-      code: input.code ? input.code.trim().toUpperCase() : cur.code,
+      code: input.code ? normalizeStudentClassCode(input.code) : cur.code,
       name: input.name ? input.name.trim() : cur.name,
       declaredSize: input.declaredSize ?? cur.declaredSize,
       updatedAt: new Date().toISOString(),
     };
     this.demoStudentClasses[idx] = updated;
+    if (updated.linkedClassId) {
+      this.demoClasses = this.demoClasses.map((c) =>
+        c.id === updated.linkedClassId
+          ? { ...c, code: updated.code, name: updated.name }
+          : c,
+      );
+    }
     return updated;
   }
 
   public async deleteStudentClass(id: string): Promise<void> {
     await this.requireTeacher();
+    const target = this.demoStudentClasses.find((c) => c.id === id);
     this.demoStudentClasses = this.demoStudentClasses.filter((c) => c.id !== id);
     this.demoStudentMembers = this.demoStudentMembers.filter((m) => m.studentClassId !== id);
+    if (target?.linkedClassId) {
+      const remaining = this.store
+        .getAllowlist()
+        .filter((e) => !(e.classId === target.linkedClassId && e.role === 'student'));
+      this.store.saveAllowlist(remaining);
+    }
   }
 
   public async listStudentClassMembers(studentClassId: string): Promise<StudentClassMember[]> {
@@ -2053,19 +2265,46 @@ export class MockDataService implements IDataService {
     studentClassId: string,
     input: StudentClassMemberInput,
   ): Promise<StudentClassMember> {
-    await this.requireTeacher();
+    const actor = await this.requireTeacher();
+    const sc = this.demoStudentClasses.find((c) => c.id === studentClassId);
+    if (!sc) throw new Error('Không tìm thấy Lớp SV.');
     const nowIso = new Date().toISOString();
+    const linkedClassId = this.ensureLinkedDemoClassForStudentClass(sc, actor, nowIso);
+    const status: StudentMemberStatus =
+      input.status === 'blocked'
+        ? 'blocked'
+        : input.status === 'pending'
+          ? 'pending'
+          : 'active';
+    const nameParts = resolveVietnameseNameParts({
+      lastName: input.lastName,
+      firstName: input.firstName,
+      fullName: input.fullName,
+    });
     const member: StudentClassMember = {
       id: createId('scm'),
       studentClassId,
       studentCode: input.studentCode.trim(),
-      fullName: input.fullName.trim(),
+      lastName: nameParts.lastName,
+      firstName: nameParts.firstName,
+      fullName: nameParts.fullName || input.fullName.trim(),
       email: normalizeEmail(input.email),
-      status: input.status === 'blocked' ? 'blocked' : 'active',
+      status,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
     this.demoStudentMembers = [...this.demoStudentMembers, member];
+    this.syncMockMemberToAllowlist({
+      linkedClassId,
+      email: member.email,
+      lastName: member.lastName,
+      firstName: member.firstName,
+      fullName: member.fullName,
+      studentCode: member.studentCode,
+      status: member.status,
+      actorEmail: actor.email,
+      nowIso,
+    });
     return member;
   }
 
@@ -2073,7 +2312,9 @@ export class MockDataService implements IDataService {
     studentClassId: string,
     rawText: string,
   ): Promise<BulkStudentClassMembersResult> {
-    await this.requireTeacher();
+    const actor = await this.requireTeacher();
+    const sc = this.demoStudentClasses.find((c) => c.id === studentClassId);
+    if (!sc) throw new Error('Không tìm thấy Lớp SV.');
     const parsed = validateAndParseStudentMemberLines(rawText);
     const added: StudentClassMember[] = [];
     const skippedDuplicates: string[] = [];
@@ -2083,6 +2324,7 @@ export class MockDataService implements IDataService {
         .map((m) => m.email),
     );
     const nowIso = new Date().toISOString();
+    const linkedClassId = this.ensureLinkedDemoClassForStudentClass(sc, actor, nowIso);
     for (const row of parsed.members) {
       if (existingEmails.has(row.email)) {
         skippedDuplicates.push(row.email);
@@ -2093,6 +2335,8 @@ export class MockDataService implements IDataService {
         id: createId('scm'),
         studentClassId,
         studentCode: row.studentCode,
+        lastName: row.lastName,
+        firstName: row.firstName,
         fullName: row.fullName,
         email: row.email,
         status: 'active',
@@ -2100,9 +2344,184 @@ export class MockDataService implements IDataService {
         updatedAt: nowIso,
       };
       added.push(member);
+      this.syncMockMemberToAllowlist({
+        linkedClassId,
+        email: member.email,
+        lastName: member.lastName,
+        firstName: member.firstName,
+        fullName: member.fullName,
+        studentCode: member.studentCode,
+        status: 'active',
+        actorEmail: actor.email,
+        nowIso,
+        preserveExistingBlockedAllowlist: true,
+      });
     }
     this.demoStudentMembers = [...this.demoStudentMembers, ...added];
     return { added, skippedDuplicates, errors: parsed.errors };
+  }
+
+  public async bulkImportStudentRosterCsv(
+    input: BulkStudentRosterImportInput,
+  ): Promise<BulkStudentRosterImportResult> {
+    const actor = await this.requireTeacher();
+    const initialStatus: RosterImportInitialStatus =
+      input.initialStatus === 'active' ? 'active' : 'pending';
+    const parsed = validateAndParseStudentRoster4Col(input.rawText);
+    if (parsed.errors.length > 0) {
+      throw new Error(parsed.errors.map((e) => e.message).join(' | '));
+    }
+    if (parsed.rows.length === 0) {
+      throw new Error('Không tìm thấy dòng sinh viên hợp lệ để nhập.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const rowsByClassCode = new Map<string, typeof parsed.rows>();
+    for (const row of parsed.rows) {
+      const list = rowsByClassCode.get(row.classCode) ?? [];
+      list.push(row);
+      rowsByClassCode.set(row.classCode, list);
+    }
+
+    const createdClasses: StudentClass[] = [];
+    const classSummaries: BulkStudentRosterClassSummary[] = [];
+    const skippedDuplicates: string[] = [];
+    let addedCount = 0;
+
+    for (const [classCode, classRows] of rowsByClassCode.entries()) {
+      let sc = this.demoStudentClasses.find(
+        (c) => normalizeStudentClassCode(c.code) === classCode,
+      );
+      let createdNew = false;
+      if (!sc) {
+        sc = {
+          id: createId('sc'),
+          code: classCode,
+          name: classCode,
+          declaredSize: classRows.length,
+          accountCount: 0,
+          createdBy: actor.id,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        this.demoStudentClasses = [sc, ...this.demoStudentClasses];
+        createdNew = true;
+      }
+      const linkedClassId = this.ensureLinkedDemoClassForStudentClass(sc, actor, nowIso);
+      if (createdNew) {
+        createdClasses.push({
+          ...sc,
+          accountCount: initialStatus === 'active' ? classRows.length : 0,
+          linkedClassId,
+        });
+      }
+
+      const existingEmails = new Set(
+        this.demoStudentMembers
+          .filter((m) => m.studentClassId === sc.id)
+          .map((m) => m.email.toLowerCase()),
+      );
+      const existingCodes = new Set(
+        this.demoStudentMembers
+          .filter((m) => m.studentClassId === sc.id)
+          .map((m) => m.studentCode.toUpperCase()),
+      );
+
+      let classAddedCount = 0;
+      let classSkippedCount = 0;
+      for (const row of classRows) {
+        if (existingEmails.has(row.email) || existingCodes.has(row.studentCode.toUpperCase())) {
+          skippedDuplicates.push(`${classCode}: ${row.studentCode} (${row.email})`);
+          classSkippedCount += 1;
+          continue;
+        }
+        existingEmails.add(row.email);
+        existingCodes.add(row.studentCode.toUpperCase());
+        const member: StudentClassMember = {
+          id: createId('scm'),
+          studentClassId: sc.id,
+          studentCode: row.studentCode,
+          lastName: row.lastName,
+          firstName: row.firstName,
+          fullName: row.fullName,
+          email: row.email,
+          status: initialStatus,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        this.demoStudentMembers = [...this.demoStudentMembers, member];
+        this.syncMockMemberToAllowlist({
+          linkedClassId,
+          email: row.email,
+          lastName: row.lastName,
+          firstName: row.firstName,
+          fullName: row.fullName,
+          studentCode: row.studentCode,
+          status: initialStatus,
+          actorEmail: actor.email,
+          nowIso,
+          preserveExistingBlockedAllowlist: true,
+        });
+        classAddedCount += 1;
+      }
+
+      addedCount += classAddedCount;
+      classSummaries.push({
+        studentClassId: sc.id,
+        linkedClassId,
+        code: sc.code,
+        name: sc.name,
+        createdNew,
+        addedCount: classAddedCount,
+        updatedCount: 0,
+        skippedCount: classSkippedCount,
+      });
+    }
+
+    return {
+      initialStatus,
+      totalProcessed: parsed.rows.length,
+      addedCount,
+      updatedCount: 0,
+      skippedDuplicates,
+      createdClasses,
+      classSummaries,
+      errors: parsed.errors,
+    };
+  }
+
+  public async acceptAllPendingStudentClassMembers(
+    studentClassId: string,
+  ): Promise<AcceptStudentClassMembersResult> {
+    const actor = await this.requireTeacher();
+    const sc = this.demoStudentClasses.find((c) => c.id === studentClassId);
+    if (!sc) throw new Error('Không tìm thấy Lớp SV.');
+    const nowIso = new Date().toISOString();
+    const linkedClassId = this.ensureLinkedDemoClassForStudentClass(sc, actor, nowIso);
+    let acceptedCount = 0;
+    this.demoStudentMembers = this.demoStudentMembers.map((m) => {
+      if (m.studentClassId === studentClassId && m.status === 'pending') {
+        acceptedCount += 1;
+        this.syncMockMemberToAllowlist({
+          linkedClassId,
+          email: m.email,
+          lastName: m.lastName,
+          firstName: m.firstName,
+          fullName: m.fullName,
+          studentCode: m.studentCode,
+          status: 'active',
+          actorEmail: actor.email,
+          nowIso,
+        });
+        return { ...m, status: 'active' as const, updatedAt: nowIso };
+      }
+      return m;
+    });
+    return {
+      studentClassId,
+      acceptedCount,
+      members: this.demoStudentMembers.filter((m) => m.studentClassId === studentClassId),
+    };
   }
 
   public async updateStudentClassMember(
@@ -2110,29 +2529,85 @@ export class MockDataService implements IDataService {
     memberId: string,
     input: Partial<StudentClassMemberInput>,
   ): Promise<StudentClassMember> {
-    await this.requireTeacher();
+    const actor = await this.requireTeacher();
+    const sc = this.demoStudentClasses.find((c) => c.id === studentClassId);
+    if (!sc) throw new Error('Không tìm thấy Lớp SV.');
     const idx = this.demoStudentMembers.findIndex(
       (m) => m.id === memberId && m.studentClassId === studentClassId,
     );
     if (idx < 0) throw new Error('Không tìm thấy sinh viên.');
     const cur = this.demoStudentMembers[idx];
+    const nowIso = new Date().toISOString();
+    const linkedClassId = this.ensureLinkedDemoClassForStudentClass(sc, actor, nowIso);
+    const hasNameUpdate =
+      input.lastName !== undefined || input.firstName !== undefined || input.fullName !== undefined;
+    const resolvedName = hasNameUpdate
+      ? resolveVietnameseNameParts({
+          lastName: input.lastName,
+          firstName: input.firstName,
+          fullName: input.fullName?.trim() || cur.fullName,
+        })
+      : { lastName: cur.lastName, firstName: cur.firstName, fullName: cur.fullName };
     const updated: StudentClassMember = {
       ...cur,
       studentCode: input.studentCode?.trim() || cur.studentCode,
-      fullName: input.fullName?.trim() || cur.fullName,
+      lastName: resolvedName.lastName,
+      firstName: resolvedName.firstName,
+      fullName: resolvedName.fullName || cur.fullName,
       email: input.email ? normalizeEmail(input.email) : cur.email,
       status: input.status ?? cur.status,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nowIso,
     };
     this.demoStudentMembers[idx] = updated;
+    if (updated.email !== cur.email) {
+      this.store.saveAllowlist(
+        this.store
+          .getAllowlist()
+          .filter(
+            (e) =>
+              !(
+                normalizeEmail(e.email) === normalizeEmail(cur.email) &&
+                e.classId === linkedClassId
+              ),
+          ),
+      );
+    }
+    this.syncMockMemberToAllowlist({
+      linkedClassId,
+      email: updated.email,
+      lastName: updated.lastName,
+      firstName: updated.firstName,
+      fullName: updated.fullName,
+      studentCode: updated.studentCode,
+      status: updated.status,
+      actorEmail: actor.email,
+      nowIso,
+    });
     return updated;
   }
 
   public async deleteStudentClassMember(studentClassId: string, memberId: string): Promise<void> {
     await this.requireTeacher();
+    const sc = this.demoStudentClasses.find((c) => c.id === studentClassId);
+    const target = this.demoStudentMembers.find(
+      (m) => m.id === memberId && m.studentClassId === studentClassId,
+    );
     this.demoStudentMembers = this.demoStudentMembers.filter(
       (m) => !(m.id === memberId && m.studentClassId === studentClassId),
     );
+    if (target && sc?.linkedClassId) {
+      this.store.saveAllowlist(
+        this.store
+          .getAllowlist()
+          .filter(
+            (e) =>
+              !(
+                normalizeEmail(e.email) === normalizeEmail(target.email) &&
+                e.classId === sc.linkedClassId
+              ),
+          ),
+      );
+    }
   }
 
   public async listTeacherCourses(): Promise<Course[]> {
@@ -2365,6 +2840,8 @@ export class MockDataService implements IDataService {
         studentMemberId: m.id,
         email: m.email,
         studentCode: m.studentCode,
+        lastName: m.lastName,
+        firstName: m.firstName,
         fullName: m.fullName,
         status: m.status === 'blocked' ? 'blocked' : 'active',
         createdAt: nowIso,

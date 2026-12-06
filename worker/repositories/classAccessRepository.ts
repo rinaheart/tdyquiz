@@ -16,6 +16,7 @@ import { isValidEmail, normalizeEmail, parseBulkEmails } from '../../src/utils/e
 import { ApiHttpError } from '../api/httpError';
 import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
 import type { VerifiedPrincipal } from '../middleware/authMiddleware';
+import { resolveVietnameseNameParts } from '../utils/lessonParser';
 import {
   MAX_BULK_ALLOWLIST_EMAILS,
   assertClassManagePermission,
@@ -524,6 +525,8 @@ export async function listAllowlistEntries(
       `SELECT
          ea.id,
          ea.email,
+         ea.last_name,
+         ea.first_name,
          ea.display_name,
          ea.student_code,
          ea.class_id,
@@ -542,6 +545,8 @@ export async function listAllowlistEntries(
     .all<{
       id: string;
       email: string;
+      last_name: string | null;
+      first_name: string | null;
       display_name: string;
       student_code: string | null;
       class_id: string;
@@ -560,25 +565,34 @@ export async function listAllowlistEntries(
         return false;
       }
       if (searchLower) {
-        const hay = `${row.email} ${row.display_name} ${row.student_code ?? ''}`.toLowerCase();
+        const hay = `${row.email} ${row.display_name} ${row.last_name ?? ''} ${row.first_name ?? ''} ${row.student_code ?? ''}`.toLowerCase();
         if (!hay.includes(searchLower)) {
           return false;
         }
       }
       return true;
     })
-    .map((row) => ({
-      id: row.id,
-      email: row.email,
-      displayName: row.display_name,
-      ...(row.student_code ? { studentCode: row.student_code } : {}),
-      classId: row.class_id,
-      role: 'student',
-      status: row.status,
-      createdAt: row.created_at,
-      approvedAt: row.approved_at,
-      approvedBy: row.added_by_email,
-    }));
+    .map((row) => {
+      const parts = resolveVietnameseNameParts({
+        lastName: row.last_name,
+        firstName: row.first_name,
+        fullName: row.display_name,
+      });
+      return {
+        id: row.id,
+        email: row.email,
+        ...(parts.lastName ? { lastName: parts.lastName } : {}),
+        ...(parts.firstName ? { firstName: parts.firstName } : {}),
+        displayName: parts.fullName || row.display_name,
+        ...(row.student_code ? { studentCode: row.student_code } : {}),
+        classId: row.class_id,
+        role: 'student',
+        status: row.status,
+        createdAt: row.created_at,
+        approvedAt: row.approved_at,
+        approvedBy: row.added_by_email,
+      };
+    });
 }
 
 async function hasOtherActiveClassMembership(
@@ -688,6 +702,8 @@ async function syncUserMembershipFromAllowlistChange(
     email: string;
     classId: string;
     allowlistStatus: AccessStatus;
+    lastName?: string;
+    firstName?: string;
     displayName: string;
     studentCode?: string;
     actorUserId: string;
@@ -743,26 +759,72 @@ async function syncUserMembershipFromAllowlistChange(
         )
         .bind(crypto.randomUUID(), userRow.id, params.classId, params.nowIso, params.actorUserId),
     );
+    const resolvedName = resolveVietnameseNameParts({
+      lastName: params.lastName,
+      firstName: params.firstName,
+      fullName: params.displayName,
+    });
+    const trimmedDisplayName = (resolvedName.fullName || params.displayName || '').trim();
+    const emailPrefix = params.email.split('@')[0]?.toLowerCase() ?? '';
+    const hasAuthoritativeName =
+      trimmedDisplayName.length > 0 && trimmedDisplayName.toLowerCase() !== emailPrefix;
+    const trimmedStudentCode = (params.studentCode ?? '').trim();
+    const canReactivateAllowlistBlock =
+      userRow.account_status === 'blocked' &&
+      userRow.block_scope === 'allowlist' &&
+      params.allowReactivateBlocked;
+
     if (
-      userRow.account_status === 'pending' ||
-      (userRow.account_status === 'blocked' &&
-        userRow.block_scope === 'allowlist' &&
-        params.allowReactivateBlocked &&
-        userRow.system_role === 'student')
+      userRow.system_role === 'student' &&
+      (userRow.account_status === 'pending' ||
+        canReactivateAllowlistBlock ||
+        hasAuthoritativeName ||
+        trimmedStudentCode.length > 0)
     ) {
       stmts.push(
         db
           .prepare(
             `UPDATE app_users
-             SET account_status = 'active',
-                 block_scope = NULL,
-                 student_code = COALESCE(student_code, ?2),
-                 updated_at = ?3
+             SET account_status = CASE
+                   WHEN account_status = 'pending'
+                     OR (account_status = 'blocked' AND block_scope = 'allowlist' AND ?5 = 1)
+                   THEN 'active'
+                   ELSE account_status
+                 END,
+                 block_scope = CASE
+                   WHEN account_status = 'pending'
+                     OR (account_status = 'blocked' AND block_scope = 'allowlist' AND ?5 = 1)
+                   THEN NULL
+                   ELSE block_scope
+                 END,
+                 last_name = CASE
+                   WHEN ?6 = 1 THEN ?7
+                   ELSE last_name
+                 END,
+                 first_name = CASE
+                   WHEN ?6 = 1 THEN ?8
+                   ELSE first_name
+                 END,
+                 display_name = CASE
+                   WHEN ?6 = 1 THEN ?2
+                   ELSE display_name
+                 END,
+                 student_code = COALESCE(NULLIF(?3, ''), student_code),
+                 updated_at = ?4
              WHERE id = ?1
                AND system_role = 'student'
-               AND (account_status = 'pending' OR (account_status = 'blocked' AND block_scope = 'allowlist'))`,
+               AND NOT (account_status = 'blocked' AND block_scope = 'global')`,
           )
-          .bind(userRow.id, params.studentCode ?? null, params.nowIso),
+          .bind(
+            userRow.id,
+            trimmedDisplayName,
+            trimmedStudentCode,
+            params.nowIso,
+            canReactivateAllowlistBlock ? 1 : 0,
+            hasAuthoritativeName ? 1 : 0,
+            resolvedName.lastName,
+            resolvedName.firstName,
+          ),
       );
     }
   } else if (params.allowlistStatus === 'pending') {
@@ -1101,7 +1163,12 @@ export async function addAllowlistEntryRecord(
     );
   }
 
-  const displayName = (input.displayName ?? '').trim() || email.split('@')[0];
+  const nameParts = resolveVietnameseNameParts({
+    lastName: input.lastName,
+    firstName: input.firstName,
+    fullName: (input.displayName ?? '').trim() || email.split('@')[0],
+  });
+  const displayName = nameParts.fullName || email.split('@')[0];
   const studentCode = input.studentCode?.trim() || undefined;
   const status: AccessStatus =
     input.status === 'pending' || input.status === 'blocked' ? input.status : 'active';
@@ -1112,6 +1179,8 @@ export async function addAllowlistEntryRecord(
     email,
     classId: input.classId,
     allowlistStatus: status,
+    lastName: nameParts.lastName,
+    firstName: nameParts.firstName,
     displayName,
     studentCode,
     actorUserId: principal.userId,
@@ -1123,13 +1192,15 @@ export async function addAllowlistEntryRecord(
     db
       .prepare(
         `INSERT INTO email_allowlist (
-           id, email, display_name, student_code, class_id, status, created_at, updated_at, approved_at, added_by_user_id
+           id, email, last_name, first_name, display_name, student_code, class_id, status, created_at, updated_at, approved_at, added_by_user_id
          )
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9)`,
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, ?11)`,
       )
       .bind(
         id,
         email,
+        nameParts.lastName,
+        nameParts.firstName,
         displayName,
         studentCode ?? null,
         input.classId,
@@ -1153,6 +1224,8 @@ export async function addAllowlistEntryRecord(
   return {
     id,
     email,
+    ...(nameParts.lastName ? { lastName: nameParts.lastName } : {}),
+    ...(nameParts.firstName ? { firstName: nameParts.firstName } : {}),
     displayName,
     ...(studentCode ? { studentCode } : {}),
     classId: input.classId,
@@ -1297,6 +1370,8 @@ export async function updateAllowlistEntryRecord(
       `SELECT
          ea.id,
          ea.email,
+         ea.last_name,
+         ea.first_name,
          ea.display_name,
          ea.student_code,
          ea.class_id,
@@ -1313,6 +1388,8 @@ export async function updateAllowlistEntryRecord(
     .first<{
       id: string;
       email: string;
+      last_name: string | null;
+      first_name: string | null;
       display_name: string;
       student_code: string | null;
       class_id: string;
@@ -1371,10 +1448,20 @@ export async function updateAllowlistEntryRecord(
     }
   }
 
-  const nextDisplayName =
-    input.displayName !== undefined
-      ? input.displayName.trim() || current.display_name
-      : current.display_name;
+  const hasNameUpdate =
+    input.lastName !== undefined || input.firstName !== undefined || input.displayName !== undefined;
+  const resolvedName = hasNameUpdate
+    ? resolveVietnameseNameParts({
+        lastName: input.lastName,
+        firstName: input.firstName,
+        fullName: input.displayName?.trim() || current.display_name,
+      })
+    : resolveVietnameseNameParts({
+        lastName: current.last_name,
+        firstName: current.first_name,
+        fullName: current.display_name,
+      });
+  const nextDisplayName = resolvedName.fullName || current.display_name;
   const nextStudentCode =
     input.studentCode !== undefined
       ? input.studentCode.trim() || null
@@ -1403,6 +1490,8 @@ export async function updateAllowlistEntryRecord(
     email: nextEmail,
     classId: nextClassId,
     allowlistStatus: nextStatus,
+    lastName: resolvedName.lastName,
+    firstName: resolvedName.firstName,
     displayName: nextDisplayName,
     studentCode: nextStudentCode ?? undefined,
     actorUserId: principal.userId,
@@ -1423,17 +1512,21 @@ export async function updateAllowlistEntryRecord(
       .prepare(
         `UPDATE email_allowlist
          SET email = ?2,
-             display_name = ?3,
-             student_code = ?4,
-             class_id = ?5,
-             status = ?6,
-             approved_at = ?7,
-             updated_at = ?8
+             last_name = ?3,
+             first_name = ?4,
+             display_name = ?5,
+             student_code = ?6,
+             class_id = ?7,
+             status = ?8,
+             approved_at = ?9,
+             updated_at = ?10
          WHERE id = ?1`,
       )
       .bind(
         id,
         nextEmail,
+        resolvedName.lastName,
+        resolvedName.firstName,
         nextDisplayName,
         nextStudentCode,
         nextClassId,
@@ -1443,6 +1536,30 @@ export async function updateAllowlistEntryRecord(
       ),
     ...oldReconcileStmts,
     ...syncStmts,
+    db
+      .prepare(
+        `UPDATE student_class_members
+         SET last_name = ?3,
+             first_name = ?4,
+             full_name = ?5,
+             student_code = COALESCE(NULLIF(?6, ''), student_code),
+             status = ?7,
+             updated_at = ?8
+         WHERE email = ?2
+           AND student_class_id IN (
+             SELECT id FROM student_classes WHERE linked_class_id = ?1
+           )`,
+      )
+      .bind(
+        nextClassId,
+        nextEmail,
+        resolvedName.lastName,
+        resolvedName.firstName,
+        nextDisplayName,
+        nextStudentCode ?? '',
+        nextStatus,
+        nowIso,
+      ),
     buildAuditLogStatement(db, {
       actorUserId: principal.userId,
       actorEmail: principal.email,
@@ -1464,6 +1581,8 @@ export async function updateAllowlistEntryRecord(
   return {
     id,
     email: nextEmail,
+    ...(resolvedName.lastName ? { lastName: resolvedName.lastName } : {}),
+    ...(resolvedName.firstName ? { firstName: resolvedName.firstName } : {}),
     displayName: nextDisplayName,
     ...(nextStudentCode ? { studentCode: nextStudentCode } : {}),
     classId: nextClassId,
@@ -1534,6 +1653,8 @@ export async function createStudentAccessRequest(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
   input: {
+    lastName?: string;
+    firstName?: string;
     displayName: string;
     studentCode?: string;
     requestedClassId: string;
@@ -1543,12 +1664,19 @@ export async function createStudentAccessRequest(
   if (
     typeof input.displayName !== 'string' ||
     typeof input.requestedClassId !== 'string' ||
+    (input.lastName !== undefined && typeof input.lastName !== 'string') ||
+    (input.firstName !== undefined && typeof input.firstName !== 'string') ||
     (input.studentCode !== undefined && typeof input.studentCode !== 'string') ||
     (input.note !== undefined && typeof input.note !== 'string')
   ) {
     throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Dữ liệu yêu cầu cấp quyền không hợp lệ.');
   }
-  const displayName = input.displayName.trim();
+  const nameParts = resolveVietnameseNameParts({
+    lastName: input.lastName,
+    firstName: input.firstName,
+    fullName: input.displayName,
+  });
+  const displayName = nameParts.fullName;
   if (displayName.length < 2 || displayName.length > 120) {
     throw new ApiHttpError(
       400,
@@ -1613,20 +1741,50 @@ export async function createStudentAccessRequest(
   const nowIso = new Date().toISOString();
 
   if (existingPending) {
-    await db
-      .prepare(
-        `UPDATE access_requests
-         SET display_name = ?2,
-             student_code = ?3,
-             student_note = ?4
-         WHERE id = ?1 AND status = 'pending'`,
-      )
-      .bind(existingPending.id, displayName, studentCode ?? null, studentNote ?? null)
-      .run();
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE access_requests
+           SET last_name = ?2,
+               first_name = ?3,
+               display_name = ?4,
+               student_code = ?5,
+               student_note = ?6
+           WHERE id = ?1 AND status = 'pending'`,
+        )
+        .bind(
+          existingPending.id,
+          nameParts.lastName,
+          nameParts.firstName,
+          displayName,
+          studentCode ?? null,
+          studentNote ?? null,
+        ),
+      db
+        .prepare(
+          `UPDATE app_users
+           SET last_name = ?2,
+               first_name = ?3,
+               display_name = ?4,
+               student_code = COALESCE(?5, student_code),
+               updated_at = ?6
+           WHERE id = ?1`,
+        )
+        .bind(
+          principal.userId,
+          nameParts.lastName,
+          nameParts.firstName,
+          displayName,
+          studentCode ?? null,
+          nowIso,
+        ),
+    ]);
 
     return {
       id: existingPending.id,
       email: principal.storedProfileEmail,
+      ...(nameParts.lastName ? { lastName: nameParts.lastName } : {}),
+      ...(nameParts.firstName ? { firstName: nameParts.firstName } : {}),
       displayName,
       ...(studentCode ? { studentCode } : {}),
       requestedClassId: input.requestedClassId,
@@ -1643,14 +1801,16 @@ export async function createStudentAccessRequest(
     db
       .prepare(
         `INSERT INTO access_requests (
-           id, user_id, email, display_name, student_code, requested_class_id, status, student_note, created_at
+           id, user_id, email, last_name, first_name, display_name, student_code, requested_class_id, status, student_note, created_at
          )
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7, ?8)`,
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', ?9, ?10)`,
       )
       .bind(
         reqId,
         principal.userId,
         principal.storedProfileEmail,
+        nameParts.lastName,
+        nameParts.firstName,
         displayName,
         studentCode ?? null,
         input.requestedClassId,
@@ -1660,17 +1820,28 @@ export async function createStudentAccessRequest(
     db
       .prepare(
         `UPDATE app_users
-         SET display_name = ?2,
-             student_code = COALESCE(?3, student_code),
-             updated_at = ?4
+         SET last_name = ?2,
+             first_name = ?3,
+             display_name = ?4,
+             student_code = COALESCE(?5, student_code),
+             updated_at = ?6
          WHERE id = ?1`,
       )
-      .bind(principal.userId, displayName, studentCode ?? null, nowIso),
+      .bind(
+        principal.userId,
+        nameParts.lastName,
+        nameParts.firstName,
+        displayName,
+        studentCode ?? null,
+        nowIso,
+      ),
   ]);
 
   return {
     id: reqId,
     email: principal.storedProfileEmail,
+    ...(nameParts.lastName ? { lastName: nameParts.lastName } : {}),
+    ...(nameParts.firstName ? { firstName: nameParts.firstName } : {}),
     displayName,
     ...(studentCode ? { studentCode } : {}),
     requestedClassId: input.requestedClassId,
@@ -1691,6 +1862,8 @@ export async function listMyAccessRequestRecords(
       `SELECT
          ar.id,
          ar.email,
+         ar.last_name,
+         ar.first_name,
          ar.display_name,
          ar.student_code,
          ar.requested_class_id,
@@ -1709,6 +1882,8 @@ export async function listMyAccessRequestRecords(
     .all<{
       id: string;
       email: string;
+      last_name: string | null;
+      first_name: string | null;
       display_name: string;
       student_code: string | null;
       requested_class_id: string;
@@ -1720,18 +1895,27 @@ export async function listMyAccessRequestRecords(
       reviewed_by_email: string | null;
     }>();
 
-  return (res.results ?? []).map((row) => ({
-    id: row.id,
-    email: row.email,
-    displayName: row.display_name,
-    ...(row.student_code ? { studentCode: row.student_code } : {}),
-    requestedClassId: row.requested_class_id,
-    status: row.status,
-    createdAt: row.created_at,
-    reviewedAt: row.reviewed_at,
-    reviewedBy: row.reviewed_by_email,
-    ...(row.student_note ? { note: row.student_note } : {}),
-  }));
+  return (res.results ?? []).map((row) => {
+    const parts = resolveVietnameseNameParts({
+      lastName: row.last_name,
+      firstName: row.first_name,
+      fullName: row.display_name,
+    });
+    return {
+      id: row.id,
+      email: row.email,
+      ...(parts.lastName ? { lastName: parts.lastName } : {}),
+      ...(parts.firstName ? { firstName: parts.firstName } : {}),
+      displayName: parts.fullName || row.display_name,
+      ...(row.student_code ? { studentCode: row.student_code } : {}),
+      requestedClassId: row.requested_class_id,
+      status: row.status,
+      createdAt: row.created_at,
+      reviewedAt: row.reviewed_at,
+      reviewedBy: row.reviewed_by_email,
+      ...(row.student_note ? { note: row.student_note } : {}),
+    };
+  });
 }
 
 export async function listTeacherAccessRequestRecords(
@@ -1758,6 +1942,8 @@ export async function listTeacherAccessRequestRecords(
       `SELECT
          ar.id,
          ar.email,
+         ar.last_name,
+         ar.first_name,
          ar.display_name,
          ar.student_code,
          ar.requested_class_id,
@@ -1778,6 +1964,8 @@ export async function listTeacherAccessRequestRecords(
     .all<{
       id: string;
       email: string;
+      last_name: string | null;
+      first_name: string | null;
       display_name: string;
       student_code: string | null;
       requested_class_id: string;
@@ -1792,18 +1980,27 @@ export async function listTeacherAccessRequestRecords(
 
   return (res.results ?? [])
     .filter((row) => principal.role === 'owner' || row.owner_teacher_id === principal.userId)
-    .map((row) => ({
-      id: row.id,
-      email: row.email,
-      displayName: row.display_name,
-      ...(row.student_code ? { studentCode: row.student_code } : {}),
-      requestedClassId: row.requested_class_id,
-      status: row.status,
-      createdAt: row.created_at,
-      reviewedAt: row.reviewed_at,
-      reviewedBy: row.reviewed_by_email,
-      ...(row.student_note ? { note: row.student_note } : {}),
-    }));
+    .map((row) => {
+      const parts = resolveVietnameseNameParts({
+        lastName: row.last_name,
+        firstName: row.first_name,
+        fullName: row.display_name,
+      });
+      return {
+        id: row.id,
+        email: row.email,
+        ...(parts.lastName ? { lastName: parts.lastName } : {}),
+        ...(parts.firstName ? { firstName: parts.firstName } : {}),
+        displayName: parts.fullName || row.display_name,
+        ...(row.student_code ? { studentCode: row.student_code } : {}),
+        requestedClassId: row.requested_class_id,
+        status: row.status,
+        createdAt: row.created_at,
+        reviewedAt: row.reviewed_at,
+        reviewedBy: row.reviewed_by_email,
+        ...(row.student_note ? { note: row.student_note } : {}),
+      };
+    });
 }
 
 export async function approveAccessRequestRecord(
@@ -1821,6 +2018,8 @@ export async function approveAccessRequestRecord(
          id,
          user_id,
          email,
+         last_name,
+         first_name,
          display_name,
          student_code,
          requested_class_id,
@@ -1835,6 +2034,8 @@ export async function approveAccessRequestRecord(
       id: string;
       user_id: string;
       email: string;
+      last_name: string | null;
+      first_name: string | null;
       display_name: string;
       student_code: string | null;
       requested_class_id: string;
@@ -1874,6 +2075,13 @@ export async function approveAccessRequestRecord(
       'Tài khoản sinh viên này đang bị khóa toàn cục (blocked), không thể phê duyệt yêu cầu.',
     );
   }
+
+  const resolvedName = resolveVietnameseNameParts({
+    lastName: reqRow.last_name,
+    firstName: reqRow.first_name,
+    fullName: reqRow.display_name,
+  });
+  const finalDisplayName = resolvedName.fullName || reqRow.display_name;
 
   const nowIso = new Date().toISOString();
   const allowlistId = crypto.randomUUID();
@@ -1943,14 +2151,16 @@ export async function approveAccessRequestRecord(
     db
       .prepare(
         `INSERT INTO email_allowlist (
-           id, email, display_name, student_code, class_id, status, created_at, updated_at, approved_at, added_by_user_id
+           id, email, last_name, first_name, display_name, student_code, class_id, status, created_at, updated_at, approved_at, added_by_user_id
          )
-         SELECT ?1, ?2, ?3, ?4, ?5, 'active', ?6, ?6, ?6, ?7
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'active', ?8, ?8, ?8, ?9
          FROM access_requests ar
-         WHERE ar.id = ?8
+         WHERE ar.id = ?10
            AND ar.status = 'approved'
-           AND ar.decision_nonce = ?9
+           AND ar.decision_nonce = ?11
          ON CONFLICT (email, class_id) DO UPDATE SET
+           last_name = excluded.last_name,
+           first_name = excluded.first_name,
            display_name = excluded.display_name,
            student_code = COALESCE(excluded.student_code, email_allowlist.student_code),
            status = 'active',
@@ -1959,15 +2169,17 @@ export async function approveAccessRequestRecord(
            added_by_user_id = excluded.added_by_user_id
          WHERE EXISTS (
            SELECT 1 FROM access_requests ar2
-           WHERE ar2.id = ?8
+           WHERE ar2.id = ?10
              AND ar2.status = 'approved'
-             AND ar2.decision_nonce = ?9
+             AND ar2.decision_nonce = ?11
          )`,
       )
       .bind(
         allowlistId,
         reqRow.email,
-        reqRow.display_name,
+        resolvedName.lastName,
+        resolvedName.firstName,
+        finalDisplayName,
         reqRow.student_code,
         targetClassId,
         nowIso,
@@ -1980,9 +2192,11 @@ export async function approveAccessRequestRecord(
         `UPDATE app_users
          SET account_status = 'active',
              block_scope = NULL,
-             display_name = ?2,
-             student_code = COALESCE(?3, student_code),
-             updated_at = ?4
+             last_name = ?2,
+             first_name = ?3,
+             display_name = ?4,
+             student_code = COALESCE(?5, student_code),
+             updated_at = ?6
          WHERE id = ?1
            AND (
              account_status = 'pending'
@@ -1990,19 +2204,38 @@ export async function approveAccessRequestRecord(
            )
            AND EXISTS (
              SELECT 1 FROM access_requests ar
-             WHERE ar.id = ?5
+             WHERE ar.id = ?7
                AND ar.status = 'approved'
-               AND ar.decision_nonce = ?6
+               AND ar.decision_nonce = ?8
            )`,
       )
       .bind(
         reqRow.user_id,
-        reqRow.display_name,
+        resolvedName.lastName,
+        resolvedName.firstName,
+        finalDisplayName,
         reqRow.student_code,
         nowIso,
         requestId,
         decisionNonce,
       ),
+    db
+      .prepare(
+        `UPDATE student_class_members
+         SET status = 'active',
+             updated_at = ?3
+         WHERE email = ?2
+           AND student_class_id IN (
+             SELECT id FROM student_classes WHERE linked_class_id = ?1
+           )
+           AND EXISTS (
+             SELECT 1 FROM access_requests ar
+             WHERE ar.id = ?4
+               AND ar.status = 'approved'
+               AND ar.decision_nonce = ?5
+           )`,
+      )
+      .bind(targetClassId, reqRow.email, nowIso, requestId, decisionNonce),
     db
       .prepare(
         `INSERT INTO audit_logs (
@@ -2046,7 +2279,9 @@ export async function approveAccessRequestRecord(
   return {
     id: finalAllowRow?.id ?? allowlistId,
     email: reqRow.email,
-    displayName: reqRow.display_name,
+    ...(resolvedName.lastName ? { lastName: resolvedName.lastName } : {}),
+    ...(resolvedName.firstName ? { firstName: resolvedName.firstName } : {}),
+    displayName: finalDisplayName,
     ...(reqRow.student_code ? { studentCode: reqRow.student_code } : {}),
     classId: targetClassId,
     role: 'student',
@@ -2071,6 +2306,8 @@ export async function rejectAccessRequestRecord(
          id,
          user_id,
          email,
+         last_name,
+         first_name,
          display_name,
          student_code,
          requested_class_id,
@@ -2086,6 +2323,8 @@ export async function rejectAccessRequestRecord(
       id: string;
       user_id: string;
       email: string;
+      last_name: string | null;
+      first_name: string | null;
       display_name: string;
       student_code: string | null;
       requested_class_id: string;
@@ -2160,10 +2399,18 @@ export async function rejectAccessRequestRecord(
     );
   }
 
+  const parts = resolveVietnameseNameParts({
+    lastName: reqRow.last_name,
+    firstName: reqRow.first_name,
+    fullName: reqRow.display_name,
+  });
+
   return {
     id: reqRow.id,
     email: reqRow.email,
-    displayName: reqRow.display_name,
+    ...(parts.lastName ? { lastName: parts.lastName } : {}),
+    ...(parts.firstName ? { firstName: parts.firstName } : {}),
+    displayName: parts.fullName || reqRow.display_name,
     ...(reqRow.student_code ? { studentCode: reqRow.student_code } : {}),
     requestedClassId: reqRow.requested_class_id,
     status: 'rejected',

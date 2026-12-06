@@ -14,6 +14,7 @@ const MIGRATION_0003_PATH = path.resolve(process.cwd(), 'migrations', '0003_phas
 const MIGRATION_0004_PATH = path.resolve(process.cwd(), 'migrations', '0004_question_import_chunk_idempotency.sql');
 const MIGRATION_0005_PATH = path.resolve(process.cwd(), 'migrations', '0005_scope_external_code_per_topic.sql');
 const MIGRATION_0006_PATH = path.resolve(process.cwd(), 'migrations', '0006_academic_hierarchy_v2.sql');
+const MIGRATION_0007_PATH = path.resolve(process.cwd(), 'migrations', '0007_student_roster_import_sync.sql');
 
 async function applySqlFile(db: D1DatabaseLike, filePath: string): Promise<void> {
   const raw = fs.readFileSync(filePath, 'utf8');
@@ -53,6 +54,7 @@ async function createBusinessD1Harness(): Promise<{
     await applySqlFile(db, MIGRATION_0004_PATH);
     await applySqlFile(db, MIGRATION_0005_PATH);
     await applySqlFile(db, MIGRATION_0006_PATH);
+    await applySqlFile(db, MIGRATION_0007_PATH);
 
     const tokens = new Map<string, VerifiedTokenIdentity>();
     const verifier: TokenVerifier = {
@@ -251,9 +253,28 @@ test('GET /api/ready verifies all 22 D1 tables, 7 triggers, 0003/0004 schemas, a
     assert.equal(pre0006InitJson.error?.code, 'SERVICE_UNAVAILABLE');
     assert.equal(pre0006InitJson.error?.message?.includes('section_enrollments'), false);
 
-    // 5. Apply 0005 & 0006, missing INITIAL_OWNER_EMAIL before bootstrap -> 503 not_ready
+    // 5. Apply 0005 & 0006 without 0007 -> 503 not_ready (schema0006: true, schema0007: false)
     await applySqlFile(db, MIGRATION_0005_PATH);
     await applySqlFile(db, MIGRATION_0006_PATH);
+    const pre0007Res = await handleApiRequest(
+      new Request('https://quiz.tdy.io.vn/api/ready', { method: 'GET' }),
+      {
+        DB: db,
+        FIREBASE_PROJECT_ID: 'tdyquiz-test-project',
+        INITIAL_OWNER_EMAIL: 'owner@tdy.local',
+      }
+    );
+    assert.equal(pre0007Res.status, 503);
+    const pre0007Json = (await pre0007Res.json()) as {
+      ready: boolean;
+      checks: Record<string, boolean>;
+    };
+    assert.equal(pre0007Json.ready, false);
+    assert.equal(pre0007Json.checks.schema0006, true);
+    assert.equal(pre0007Json.checks.schema0007, false);
+
+    // 6. Apply 0007, missing INITIAL_OWNER_EMAIL before bootstrap -> 503 not_ready
+    await applySqlFile(db, MIGRATION_0007_PATH);
     const missingOwnerCfgRes = await handleApiRequest(
       new Request('https://quiz.tdy.io.vn/api/ready', { method: 'GET' }),
       {
@@ -269,7 +290,7 @@ test('GET /api/ready verifies all 22 D1 tables, 7 triggers, 0003/0004 schemas, a
     assert.equal(missingOwnerCfgJson.ready, false);
     assert.equal(missingOwnerCfgJson.checks.ownerConfigured, false);
 
-    // 6. All migrations + FIREBASE_PROJECT_ID + INITIAL_OWNER_EMAIL -> 200 ready (22 tables, 7 triggers, schema0006: true)
+    // 7. All migrations + FIREBASE_PROJECT_ID + INITIAL_OWNER_EMAIL -> 200 ready (22 tables, 7 triggers, schema0006/schema0007: true)
     const readyRes = await handleApiRequest(
       new Request('https://quiz.tdy.io.vn/api/ready', { method: 'GET' }),
       {
@@ -310,6 +331,7 @@ test('GET /api/ready verifies all 22 D1 tables, 7 triggers, 0003/0004 schemas, a
     assert.equal(readyJson.checks.schema0003, true);
     assert.equal(readyJson.checks.schema0004, true);
     assert.equal(readyJson.checks.schema0006, true);
+    assert.equal(readyJson.checks.schema0007, true);
     assert.equal(readyJson.checks.ownerConfigured, true);
 
     // 5. After owner bootstrap in DB, /api/ready stays 200 even if INITIAL_OWNER_EMAIL is omitted

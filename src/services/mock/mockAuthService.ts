@@ -4,6 +4,7 @@ import {
   normalizeEmail,
   resolveAccessStatus,
 } from '../../utils/email';
+import { resolveVietnameseNameParts } from '../../utils/lessonParser';
 import type { IAuthService } from '../interfaces/authService';
 import type { MockDemoStore } from './mockStore';
 
@@ -27,20 +28,34 @@ export class MockAuthService implements IAuthService {
     const requests = this.store.getRequests();
     const status = resolveAccessStatus(email, allowlist, requests);
 
-    const allowlistMatch = allowlist.find(
+    const matchingEntries = allowlist.filter(
       (entry) => normalizeEmail(entry.email) === email
+    );
+    const activeEntries = matchingEntries.filter(
+      (entry) => entry.status === 'active'
+    );
+    const allowlistMatch = activeEntries[0] ?? matchingEntries[0];
+    const activeClassIds = Array.from(
+      new Set(activeEntries.map((entry) => entry.classId).filter(Boolean))
     );
 
     let user: AppUser | null = null;
     if (allowlistMatch) {
+      const nameParts = resolveVietnameseNameParts({
+        lastName: allowlistMatch.lastName,
+        firstName: allowlistMatch.firstName,
+        fullName: allowlistMatch.displayName,
+      });
       user = {
         id: allowlistMatch.id,
         email: normalizeEmail(allowlistMatch.email),
-        displayName: allowlistMatch.displayName,
+        ...(nameParts.lastName ? { lastName: nameParts.lastName } : {}),
+        ...(nameParts.firstName ? { firstName: nameParts.firstName } : {}),
+        displayName: nameParts.fullName || allowlistMatch.displayName,
         studentCode: allowlistMatch.studentCode,
         role: allowlistMatch.role,
-        accessStatus: allowlistMatch.status,
-        classIds: [allowlistMatch.classId],
+        accessStatus: status === 'active' || status === 'blocked' ? status : allowlistMatch.status,
+        classIds: activeClassIds.length > 0 ? activeClassIds : [allowlistMatch.classId],
       };
     }
 

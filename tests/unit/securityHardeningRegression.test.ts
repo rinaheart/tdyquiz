@@ -18,6 +18,7 @@ const MIGRATION_PATHS = [
   '0004_question_import_chunk_idempotency.sql',
   '0005_scope_external_code_per_topic.sql',
   '0006_academic_hierarchy_v2.sql',
+  '0007_student_roster_import_sync.sql',
 ].map((name) => path.resolve(process.cwd(), 'migrations', name));
 
 async function applyMigrations(db: D1DatabaseLike): Promise<void> {

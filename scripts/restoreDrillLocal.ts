@@ -36,6 +36,11 @@ const MIGRATION_0006_PATH = path.resolve(
   'migrations',
   '0006_academic_hierarchy_v2.sql',
 );
+const MIGRATION_0007_PATH = path.resolve(
+  process.cwd(),
+  'migrations',
+  '0007_student_roster_import_sync.sql',
+);
 
 const EXPECTED_TABLES: readonly string[] = [
   'system_settings',
@@ -427,7 +432,7 @@ async function collectRowCounts(db: D1DatabaseLike): Promise<Record<string, numb
 }
 
 async function verifySchemaCompleteness(db: D1DatabaseLike): Promise<void> {
-  const [tablesRes, triggersRes, attemptsCols, reqCols, userCols, chunkCols] =
+  const [tablesRes, triggersRes, attemptsCols, reqCols, userCols, chunkCols, studentClassCols] =
     await Promise.all([
       db
         .prepare(
@@ -445,6 +450,7 @@ async function verifySchemaCompleteness(db: D1DatabaseLike): Promise<void> {
       db.prepare(`PRAGMA table_info(access_requests)`).all<{ name: string }>(),
       db.prepare(`PRAGMA table_info(app_users)`).all<{ name: string }>(),
       db.prepare(`PRAGMA table_info(question_import_job_chunks)`).all<{ name: string }>(),
+      db.prepare(`PRAGMA table_info(student_classes)`).all<{ name: string }>(),
     ]);
 
   const tableSet = new Set((tablesRes.results ?? []).map((r) => r.name));
@@ -469,14 +475,18 @@ async function verifySchemaCompleteness(db: D1DatabaseLike): Promise<void> {
   const rCols = new Set((reqCols.results ?? []).map((r) => r.name));
   const uCols = new Set((userCols.results ?? []).map((r) => r.name));
   const cCols = new Set((chunkCols.results ?? []).map((r) => r.name));
+  const scCols = new Set((studentClassCols.results ?? []).map((r) => r.name));
   assert.equal(aCols.has('submission_started_at'), true);
   assert.equal(aCols.has('submission_lease_token'), true);
   assert.equal(aCols.has('submission_lease_expires_at'), true);
   assert.equal(rCols.has('decision_nonce'), true);
   assert.equal(uCols.has('block_scope'), true);
+  assert.equal(uCols.has('last_name'), true);
+  assert.equal(uCols.has('first_name'), true);
   assert.equal(cCols.has('payload_sha256'), true);
   assert.equal(cCols.has('claim_token'), true);
   assert.equal(cCols.has('committed_row_indices_json'), true);
+  assert.equal(scCols.has('linked_class_id'), true);
 }
 
 async function runRestoreDrill(): Promise<void> {
@@ -530,6 +540,7 @@ async function runRestoreDrill(): Promise<void> {
     await applyMigrationFile(sourceDb, MIGRATION_0004_PATH);
     await applyMigrationFile(sourceDb, MIGRATION_0005_PATH);
     await applyMigrationFile(sourceDb, MIGRATION_0006_PATH);
+    await applyMigrationFile(sourceDb, MIGRATION_0007_PATH);
     await seedSourceDatabase(sourceDb, { include0003Data: true, include0004Data: true });
 
     const exportedSql = await exportDataSqlFromDatabase(sourceDb);
@@ -542,6 +553,7 @@ async function runRestoreDrill(): Promise<void> {
     await applyMigrationFile(targetDb, MIGRATION_0004_PATH);
     await applyMigrationFile(targetDb, MIGRATION_0005_PATH);
     await applyMigrationFile(targetDb, MIGRATION_0006_PATH);
+    await applyMigrationFile(targetDb, MIGRATION_0007_PATH);
 
     const backupContent = fs.readFileSync(backupFilePath, 'utf8');
     const restoreStatements = unstable_splitSqlQuery(backupContent)
@@ -610,6 +622,7 @@ async function runRestoreDrill(): Promise<void> {
     await applyMigrationFile(upgradeDb, MIGRATION_0004_PATH);
     await applyMigrationFile(upgradeDb, MIGRATION_0005_PATH);
     await applyMigrationFile(upgradeDb, MIGRATION_0006_PATH);
+    await applyMigrationFile(upgradeDb, MIGRATION_0007_PATH);
 
     await verifySchemaCompleteness(upgradeDb);
     const upgradeFkRes = await upgradeDb
@@ -635,6 +648,7 @@ async function runRestoreDrill(): Promise<void> {
     await applyMigrationFile(upgrade0003Db, MIGRATION_0004_PATH);
     await applyMigrationFile(upgrade0003Db, MIGRATION_0005_PATH);
     await applyMigrationFile(upgrade0003Db, MIGRATION_0006_PATH);
+    await applyMigrationFile(upgrade0003Db, MIGRATION_0007_PATH);
 
     await verifySchemaCompleteness(upgrade0003Db);
     const upgrade0003FkRes = await upgrade0003Db

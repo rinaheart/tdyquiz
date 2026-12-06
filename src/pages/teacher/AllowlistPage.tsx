@@ -186,13 +186,15 @@ export function AllowlistPage() {
     setFeedback(null);
     setError(null);
     const nextStatus: AccessStatus =
-      entry.status === 'blocked' ? 'active' : 'blocked';
+      entry.status === 'active' ? 'blocked' : 'active';
     try {
       await dataService.updateAllowlist(entry.id, { status: nextStatus });
       setFeedback(
         nextStatus === 'blocked'
           ? `Đã khóa quyền truy cập tài khoản ${entry.email}.`
-          : `Đã kích hoạt lại tài khoản ${entry.email}.`
+          : entry.status === 'pending'
+            ? `Đã duyệt tài khoản ${entry.email}.`
+            : `Đã kích hoạt lại tài khoản ${entry.email}.`
       );
       await loadData();
     } catch (err) {
@@ -462,16 +464,18 @@ export function AllowlistPage() {
                               disabled={isSelf}
                               onClick={() => void handleToggleBlock(entry)}
                               aria-label={
-                                entry.status === 'blocked'
-                                  ? `Kích hoạt lại ${entry.email}`
-                                  : `Khóa ${entry.email}`
+                                entry.status === 'active'
+                                  ? `Khóa ${entry.email}`
+                                  : entry.status === 'pending'
+                                    ? `Duyệt ${entry.email}`
+                                    : `Kích hoạt lại ${entry.email}`
                               }
                               className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#5A6B68] hover:bg-[#EBF0EE] hover:text-[#172422] disabled:opacity-30"
                             >
-                              {entry.status === 'blocked' ? (
-                                <Unlock className="h-4 w-4 text-[#0B5D56]" />
-                              ) : (
+                              {entry.status === 'active' ? (
                                 <Lock className="h-4 w-4 text-[#B45309]" />
+                              ) : (
+                                <Unlock className="h-4 w-4 text-[#0B5D56]" />
                               )}
                             </button>
                             <button
@@ -544,9 +548,11 @@ export function AllowlistPage() {
                             onClick={() => void handleToggleBlock(entry)}
                             className="min-h-[38px] rounded-lg border border-[#DFE6E3] px-3 text-xs font-medium text-[#172422]"
                           >
-                            {entry.status === 'blocked'
-                              ? 'Kích hoạt lại'
-                              : 'Khóa'}
+                            {entry.status === 'active'
+                              ? 'Khóa'
+                              : entry.status === 'pending'
+                                ? 'Duyệt'
+                                : 'Kích hoạt lại'}
                           </button>
                           <button
                             type="button"

@@ -1,4 +1,5 @@
 import type {
+  AcceptStudentClassMembersResult,
   AccessRequest,
   ActiveAttemptPayload,
   AllowlistEntry,
@@ -7,6 +8,8 @@ import type {
   AttemptHistoryRow,
   AttemptResultPayload,
   BulkStudentClassMembersResult,
+  BulkStudentRosterImportInput,
+  BulkStudentRosterImportResult,
   ChapterSetupInput,
   ClassInput,
   Course,
@@ -156,6 +159,12 @@ export interface IDataService {
     studentClassId: string,
     rawText: string,
   ): Promise<BulkStudentClassMembersResult>;
+  bulkImportStudentRosterCsv(
+    input: BulkStudentRosterImportInput,
+  ): Promise<BulkStudentRosterImportResult>;
+  acceptAllPendingStudentClassMembers(
+    studentClassId: string,
+  ): Promise<AcceptStudentClassMembersResult>;
   updateStudentClassMember(
     studentClassId: string,
     memberId: string,

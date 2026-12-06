@@ -5,9 +5,17 @@ import test from 'node:test';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import { unstable_splitSqlQuery } from 'wrangler';
 import {
+  normalizeStudentClassCode,
+  splitVietnameseFullName,
   validateAndParseLessonLines,
   validateAndParseStudentMemberLines,
+  validateAndParseStudentRoster,
+  validateAndParseStudentRoster4Col,
 } from '../../src/utils/lessonParser';
+import { MockAuthService } from '../../src/services/mock/mockAuthService';
+import { MockDataService } from '../../src/services/mock/mockDataService';
+import { MockDemoStore } from '../../src/services/mock/mockStore';
+import { createMemoryStorage } from '../../src/utils/persistence';
 import type { D1DatabaseLike } from '../../worker/auth/d1Types';
 import type { TokenVerifier, VerifiedTokenIdentity } from '../../worker/auth/authSession';
 import { handleApiRequest, type WorkerEnv } from '../../worker/index';
@@ -19,6 +27,7 @@ const MIGRATION_PATHS = [
   '0004_question_import_chunk_idempotency.sql',
   '0005_scope_external_code_per_topic.sql',
   '0006_academic_hierarchy_v2.sql',
+  '0007_student_roster_import_sync.sql',
 ].map((name) => path.resolve(process.cwd(), 'migrations', name));
 
 async function applyMigrations(db: D1DatabaseLike): Promise<void> {
@@ -509,3 +518,575 @@ test('2-4. D1 4-Tier Academic Hierarchy: 32 SV -> 2 LHP (16/nhóm), 100-question
     await mf.dispose();
   }
 });
+
+test('5. Roster CSV/TSV Parser handles UMS 5-col TSV, Họ/Tên split, 4-col Họ Tên auto-split, BOM, RFC-4180 quotes, and validation errors', () => {
+  assert.equal(normalizeStudentClassCode('  đd   19a '), 'ĐD 19A');
+  assert.deepEqual(splitVietnameseFullName('Nguyễn Văn An'), {
+    lastName: 'Nguyễn Văn',
+    firstName: 'An',
+    fullName: 'Nguyễn Văn An',
+  });
+  assert.deepEqual(splitVietnameseFullName('Nguyễn Văn, An'), {
+    lastName: 'Nguyễn Văn',
+    firstName: 'An',
+    fullName: 'Nguyễn Văn An',
+  });
+
+  // Exact UMS 5-column TSV (Lớp SV | Mã SV | Họ lót | Tên | email)
+  const umsTsv = [
+    'ĐD 19A\t241010001\tNguyễn Thị Kim\tÂn\t241010001@huemed-univ.edu.vn',
+    'ĐD 19A\t241010003\tPhạm Phong\tChương\t241010003@huemed-univ.edu.vn',
+  ].join('\n');
+  const parsedUms = validateAndParseStudentRoster(umsTsv);
+  assert.equal(parsedUms.errors.length, 0);
+  assert.deepEqual(parsedUms.classCodes, ['ĐD 19A']);
+  assert.deepEqual(
+    parsedUms.rows.map((r) => [r.classCode, r.studentCode, r.lastName, r.firstName, r.fullName, r.email]),
+    [
+      ['ĐD 19A', '241010001', 'Nguyễn Thị Kim', 'Ân', 'Nguyễn Thị Kim Ân', '241010001@huemed-univ.edu.vn'],
+      ['ĐD 19A', '241010003', 'Phạm Phong', 'Chương', 'Phạm Phong Chương', '241010003@huemed-univ.edu.vn'],
+    ],
+  );
+
+  // Mixed BOM, RFC-4180 quotes ("Nguyễn Văn, An"), 5-col CSV (Họ, Tên), 4-col Họ Tên auto-split, and 4-col code-first TSV
+  const csvWithBomAndQuotes =
+    '\uFEFFLớp SV, Họ Tên, Mã SV, email\r\n' +
+    '"đd  19a", "Nguyễn Văn, An", 241010001, NVA@GMAIL.COM\r\n' +
+    'ĐD 19A; Trần Thị B; 241010002; ttb@school.edu.vn\r\n' +
+    'YHDP 20A, Lê Văn, Cường, 241010003, lvc@gmail.com\r\n' +
+    'YHDP 20A\t241010004\tHoàng Minh Đức\thmd@gmail.com\r\n';
+
+  const parsed = validateAndParseStudentRoster4Col(csvWithBomAndQuotes);
+  assert.equal(parsed.errors.length, 0);
+  assert.deepEqual(parsed.classCodes, ['ĐD 19A', 'YHDP 20A']);
+  assert.equal(parsed.rows.length, 4);
+  assert.deepEqual(
+    parsed.rows.map((r) => [r.classCode, r.lastName, r.firstName, r.fullName, r.studentCode, r.email]),
+    [
+      ['ĐD 19A', 'Nguyễn Văn', 'An', 'Nguyễn Văn An', '241010001', 'nva@gmail.com'],
+      ['ĐD 19A', 'Trần Thị', 'B', 'Trần Thị B', '241010002', 'ttb@school.edu.vn'],
+      ['YHDP 20A', 'Lê Văn', 'Cường', 'Lê Văn Cường', '241010003', 'lvc@gmail.com'],
+      ['YHDP 20A', 'Hoàng Minh', 'Đức', 'Hoàng Minh Đức', '241010004', 'hmd@gmail.com'],
+    ],
+  );
+
+  // Selected-class member parser supports 4-col UMS TSV (Mã SV | Họ lót | Tên | email) and 4-col CSV (Họ, Tên, Mã SV, email)
+  const selectedMembers = validateAndParseStudentMemberLines(
+    [
+      '241010001\tNguyễn Thị Kim\tÂn\t241010001@huemed-univ.edu.vn',
+      'Phạm Phong, Chương, 241010003, 241010003@huemed-univ.edu.vn',
+      '241010005, Nguyễn Văn An, 241010005@huemed-univ.edu.vn',
+    ].join('\n'),
+  );
+  assert.equal(selectedMembers.errors.length, 0);
+  assert.deepEqual(
+    selectedMembers.members.map((m) => [m.studentCode, m.lastName, m.firstName, m.fullName, m.email]),
+    [
+      ['241010001', 'Nguyễn Thị Kim', 'Ân', 'Nguyễn Thị Kim Ân', '241010001@huemed-univ.edu.vn'],
+      ['241010003', 'Phạm Phong', 'Chương', 'Phạm Phong Chương', '241010003@huemed-univ.edu.vn'],
+      ['241010005', 'Nguyễn Văn', 'An', 'Nguyễn Văn An', '241010005@huemed-univ.edu.vn'],
+    ],
+  );
+
+  // Headerless 4-column input should NOT skip first data row
+  const noHeader = validateAndParseStudentRoster4Col(
+    'ĐD 19A, Nguyễn Văn A, 241010001, email@gmail.com',
+  );
+  assert.equal(noHeader.errors.length, 0);
+  assert.equal(noHeader.rows.length, 1);
+  assert.equal(noHeader.rows[0].lastName, 'Nguyễn Văn');
+  assert.equal(noHeader.rows[0].firstName, 'A');
+
+  // Duplicate email, duplicate student code within same class, wrong col count, invalid email
+  const badCsv = [
+    'ĐD 19A, Nguyễn Văn A, 241010001, a@gmail.com',
+    'ĐD 19A, Nguyễn Văn A2, 241010002, a@gmail.com',
+    'ĐD 19A, Trần Thị B, 241010001, b@gmail.com',
+    'ĐD 19A, Thiếu Cột, 241010004',
+    'ĐD 19A, Sai Email, 241010005, not-an-email',
+  ].join('\n');
+  const badResult = validateAndParseStudentRoster4Col(badCsv);
+  assert.equal(badResult.rows.length, 1);
+  assert.equal(badResult.errors.length, 4);
+  assert.deepEqual(
+    badResult.errors.map((e) => e.lineNumber),
+    [2, 3, 4, 5],
+  );
+});
+
+test('6. D1 4-Col Roster Import -> Auto-create Lớp SV -> Accept List Sync -> Authoritative Name/MSSV Overwrite, RBAC & Global Block Guard', async () => {
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: 'export default { fetch() { return new Response("ok"); } }',
+      d1Databases: { DB: `roster-sync-${crypto.randomUUID()}` },
+    }),
+  );
+
+  try {
+    const db = (await mf.getD1Database('DB')) as unknown as D1DatabaseLike;
+    await applyMigrations(db);
+
+    const tokens = new Map<string, VerifiedTokenIdentity>();
+    const verifier: TokenVerifier = {
+      async verifyIdToken(token: string): Promise<VerifiedTokenIdentity> {
+        const found = tokens.get(token);
+        if (!found) throw new Error('Invalid token');
+        return found;
+      },
+    };
+
+    const env: WorkerEnv = {
+      DB: db,
+      FIREBASE_PROJECT_ID: 'tdyquiz-roster-sync',
+      INITIAL_OWNER_EMAIL: 'owner@tdy.local',
+    };
+
+    const callApi = async (
+      pathAndQuery: string,
+      options?: { method?: string; token?: string; body?: unknown },
+    ) => {
+      const headers = new Headers();
+      if (options?.token) headers.set('Authorization', `Bearer ${options.token}`);
+      if (options?.body !== undefined) headers.set('Content-Type', 'application/json');
+      const req = new Request(`https://quiz.tdy.io.vn${pathAndQuery}`, {
+        method: options?.method ?? 'GET',
+        headers,
+        body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,
+      });
+      const res = await handleApiRequest(req, env, { tokenVerifier: verifier });
+      return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+    };
+
+    const nowSec = Math.floor(Date.now() / 1000) - 20;
+    tokens.set('tok-owner', {
+      uid: 'uid-owner',
+      email: 'owner@tdy.local',
+      emailVerified: true,
+      authTime: nowSec,
+      displayName: 'Owner',
+    });
+    tokens.set('tok-teacher', {
+      uid: 'uid-teacher',
+      email: 'gv@tdy.local',
+      emailVerified: true,
+      authTime: nowSec,
+      displayName: 'GV',
+    });
+    tokens.set('tok-sva', {
+      uid: 'uid-sva',
+      email: '241010001@huemed-univ.edu.vn',
+      emailVerified: true,
+      authTime: nowSec,
+      displayName: 'Google Raw Name A',
+    });
+    tokens.set('tok-svb', {
+      uid: 'uid-svb',
+      email: 'ttb@gmail.com',
+      emailVerified: true,
+      authTime: nowSec,
+      displayName: 'Google Raw Name B',
+    });
+    tokens.set('tok-sv-blocked', {
+      uid: 'uid-sv-blocked',
+      email: 'blocked@gmail.com',
+      emailVerified: true,
+      authTime: nowSec,
+      displayName: 'Global Blocked SV',
+    });
+    tokens.set('tok-sv-bulk', {
+      uid: 'uid-sv-bulk',
+      email: 'realgoogle@gmail.com',
+      emailVerified: true,
+      authTime: nowSec,
+      displayName: 'Real Google Display Name',
+    });
+    tokens.set('tok-sv-mobile', {
+      uid: 'uid-sv-mobile',
+      email: 'mobile.student@gmail.com',
+      emailVerified: true,
+      authTime: nowSec,
+      displayName: 'Mobile Google Account',
+    });
+
+    assert.equal(
+      (
+        await callApi('/api/auth/bootstrap-owner', {
+          method: 'POST',
+          token: 'tok-owner',
+          body: { confirmBootstrap: true, displayName: 'Owner Chính' },
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await callApi('/api/owner/teachers', {
+          method: 'POST',
+          token: 'tok-owner',
+          body: { email: 'gv@tdy.local', displayName: 'Giảng viên A' },
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await callApi('/api/auth/initialize', {
+          method: 'POST',
+          token: 'tok-teacher',
+          body: { displayName: 'Giảng viên A' },
+        })
+      ).status,
+      200,
+    );
+
+    // Mix UMS 5-column TSV (Họ lót + Tên separated) and 4-column CSV (Họ Tên single phrase)
+    const rosterCsv = [
+      'đd 19a\t241010001\tNguyễn Thị Kim\tÂn\t241010001@huemed-univ.edu.vn',
+      'ĐD 19A, Trần Thị B, 241010002, ttb@gmail.com',
+      'ĐD 19A, Lê Văn Khóa, 241010003, blocked@gmail.com',
+    ].join('\n');
+
+    // RBAC: Teacher CANNOT bulk import roster CSV/TSV (403)
+    assert.equal(
+      (
+        await callApi('/api/teacher/student-classes/bulk-import-csv', {
+          method: 'POST',
+          token: 'tok-teacher',
+          body: { rawText: rosterCsv, initialStatus: 'pending' },
+        })
+      ).status,
+      403,
+    );
+
+    // Owner imports UMS TSV + CSV with initialStatus: 'pending' (ĐD 19A does NOT exist yet)
+    const importRes = await callApi('/api/teacher/student-classes/bulk-import-csv', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: { rawText: rosterCsv, initialStatus: 'pending' },
+    });
+    assert.equal(importRes.status, 200);
+    assert.equal(importRes.json.totalProcessed, 3);
+    assert.equal(importRes.json.initialStatus, 'pending');
+    const createdClasses = importRes.json.classSummaries as Array<{
+      studentClassId: string;
+      linkedClassId: string;
+      code: string;
+      createdNew: boolean;
+      addedCount: number;
+    }>;
+    assert.equal(createdClasses.length, 1);
+    assert.equal(createdClasses[0].code, 'ĐD 19A');
+    assert.equal(createdClasses[0].createdNew, true);
+    assert.equal(createdClasses[0].addedCount, 3);
+    const dd19aStudentClassId = createdClasses[0].studentClassId;
+    const dd19aLinkedClassId = createdClasses[0].linkedClassId;
+    assert.ok(dd19aLinkedClassId);
+
+    // Verify unified last_name / first_name persisted in student_class_members & email_allowlist
+    const dbMemberA = await db
+      .prepare(
+        `SELECT last_name, first_name, full_name FROM student_class_members WHERE email = '241010001@huemed-univ.edu.vn' LIMIT 1`,
+      )
+      .first<{ last_name: string; first_name: string; full_name: string }>();
+    assert.deepEqual(dbMemberA, {
+      last_name: 'Nguyễn Thị Kim',
+      first_name: 'Ân',
+      full_name: 'Nguyễn Thị Kim Ân',
+    });
+
+    const dbMemberB = await db
+      .prepare(
+        `SELECT last_name, first_name, full_name FROM student_class_members WHERE email = 'ttb@gmail.com' LIMIT 1`,
+      )
+      .first<{ last_name: string; first_name: string; full_name: string }>();
+    assert.deepEqual(dbMemberB, {
+      last_name: 'Trần Thị',
+      first_name: 'B',
+      full_name: 'Trần Thị B',
+    });
+
+    // Verify synced into Accept List as 'pending' with unified lastName + firstName
+    const allowlistPendingRes = await callApi('/api/teacher/allowlist', { token: 'tok-owner' });
+    assert.equal(allowlistPendingRes.status, 200);
+    const allowlistPending = allowlistPendingRes.json.entries as Array<{
+      id: string;
+      email: string;
+      status: string;
+      classId: string;
+      studentCode?: string;
+      lastName?: string;
+      firstName?: string;
+      displayName: string;
+    }>;
+    const nvaAllow = allowlistPending.find((e) => e.email === '241010001@huemed-univ.edu.vn');
+    assert.equal(nvaAllow?.status, 'pending');
+    assert.equal(nvaAllow?.classId, dd19aLinkedClassId);
+    assert.equal(nvaAllow?.studentCode, '241010001');
+    assert.equal(nvaAllow?.lastName, 'Nguyễn Thị Kim');
+    assert.equal(nvaAllow?.firstName, 'Ân');
+    assert.equal(nvaAllow?.displayName, 'Nguyễn Thị Kim Ân');
+
+    // Student A logs in BEFORE Accept -> must be 'pending' (NOT 'unregistered')
+    const svaPreInit = await callApi('/api/auth/initialize', {
+      method: 'POST',
+      token: 'tok-sva',
+      body: { displayName: 'Google Raw Name A' },
+    });
+    assert.equal(svaPreInit.status, 200);
+    assert.equal(svaPreInit.json.status, 'pending');
+    assert.equal((svaPreInit.json.user as { displayName: string }).displayName, 'Google Raw Name A');
+    assert.deepEqual((svaPreInit.json.user as { classIds: string[] }).classIds, []);
+
+    // Block member 3 ('blocked@gmail.com') individually and set global block on app_users after init
+    const membersListRes = await callApi(
+      `/api/teacher/student-classes/${dd19aStudentClassId}/members`,
+      { token: 'tok-teacher' },
+    );
+    const membersList = membersListRes.json.members as Array<{
+      id: string;
+      email: string;
+      status: string;
+    }>;
+    const blockedMember = membersList.find((m) => m.email === 'blocked@gmail.com')!;
+    assert.equal(
+      (
+        await callApi(
+          `/api/teacher/student-classes/${dd19aStudentClassId}/members/${blockedMember.id}`,
+          {
+            method: 'PATCH',
+            token: 'tok-teacher',
+            body: { status: 'blocked' },
+          },
+        )
+      ).status,
+      200,
+    );
+
+    // Log in blocked@gmail.com and globally block via Owner API to verify global block guard
+    const blockedInit = await callApi('/api/auth/initialize', {
+      method: 'POST',
+      token: 'tok-sv-blocked',
+      body: { displayName: 'Global Blocked SV' },
+    });
+    assert.equal(blockedInit.status, 200);
+    assert.equal(blockedInit.json.status, 'blocked');
+    const blockedRow = await db
+      .prepare(`SELECT id FROM app_users WHERE email = 'blocked@gmail.com' LIMIT 1`)
+      .first<{ id: string }>();
+    assert.ok(blockedRow?.id);
+    assert.equal(
+      (
+        await callApi(`/api/owner/users/${blockedRow.id}/block`, {
+          method: 'POST',
+          token: 'tok-owner',
+          body: { blocked: true },
+        })
+      ).status,
+      200,
+    );
+
+    // Teacher triggers "Accept cả lớp" -> accepts pending members (nva, ttb), keeps blockedMember blocked
+    const acceptAllRes = await callApi(
+      `/api/teacher/student-classes/${dd19aStudentClassId}/members/accept-all`,
+      {
+        method: 'POST',
+        token: 'tok-teacher',
+      },
+    );
+    assert.equal(acceptAllRes.status, 200);
+    assert.equal(acceptAllRes.json.acceptedCount, 2);
+
+    // Student A (previously initialized with Google Raw Name A) re-initializes -> now active + overwritten name/MSSV + classIds
+    const svaPostInit = await callApi('/api/auth/initialize', {
+      method: 'POST',
+      token: 'tok-sva',
+      body: { displayName: 'Google Raw Name A' },
+    });
+    assert.equal(svaPostInit.status, 200);
+    assert.equal(svaPostInit.json.status, 'active');
+    const svaUser = svaPostInit.json.user as {
+      displayName: string;
+      lastName?: string;
+      firstName?: string;
+      studentCode?: string;
+      classIds: string[];
+    };
+    assert.equal(svaUser.displayName, 'Nguyễn Thị Kim Ân');
+    assert.equal(svaUser.lastName, 'Nguyễn Thị Kim');
+    assert.equal(svaUser.firstName, 'Ân');
+    assert.equal(svaUser.studentCode, '241010001');
+    assert.equal(svaUser.classIds.includes(dd19aLinkedClassId), true);
+
+    // Student B logs in for the FIRST TIME after Accept -> roster name/MSSV wins over Google Raw Name B
+    const svbFirstInit = await callApi('/api/auth/initialize', {
+      method: 'POST',
+      token: 'tok-svb',
+      body: { displayName: 'Google Raw Name B' },
+    });
+    assert.equal(svbFirstInit.status, 200);
+    assert.equal(svbFirstInit.json.status, 'active');
+    const svbUser = svbFirstInit.json.user as {
+      displayName: string;
+      lastName?: string;
+      firstName?: string;
+      studentCode?: string;
+      classIds: string[];
+    };
+    assert.equal(svbUser.displayName, 'Trần Thị B');
+    assert.equal(svbUser.lastName, 'Trần Thị');
+    assert.equal(svbUser.firstName, 'B');
+    assert.equal(svbUser.studentCode, '241010002');
+    assert.equal(svbUser.classIds.includes(dd19aLinkedClassId), true);
+
+    // Mobile single-field access request auto-splits Họ Tên into last_name + first_name in D1
+    assert.equal(
+      (
+        await callApi('/api/auth/initialize', {
+          method: 'POST',
+          token: 'tok-sv-mobile',
+          body: { displayName: 'Mobile Google Account' },
+        })
+      ).status,
+      200,
+    );
+    const mobileReqRes = await callApi('/api/access-requests', {
+      method: 'POST',
+      token: 'tok-sv-mobile',
+      body: {
+        displayName: 'Trần Minh Tuấn',
+        studentCode: '241010099',
+        requestedClassId: dd19aLinkedClassId,
+      },
+    });
+    assert.equal(mobileReqRes.status, 201);
+    const dbAccessReq = await db
+      .prepare(
+        `SELECT last_name, first_name, display_name FROM access_requests WHERE email = 'mobile.student@gmail.com' LIMIT 1`,
+      )
+      .first<{ last_name: string; first_name: string; display_name: string }>();
+    assert.deepEqual(dbAccessReq, {
+      last_name: 'Trần Minh',
+      first_name: 'Tuấn',
+      display_name: 'Trần Minh Tuấn',
+    });
+    const dbMobileUser = await db
+      .prepare(
+        `SELECT last_name, first_name, display_name FROM app_users WHERE email = 'mobile.student@gmail.com' LIMIT 1`,
+      )
+      .first<{ last_name: string; first_name: string; display_name: string }>();
+    assert.deepEqual(dbMobileUser, {
+      last_name: 'Trần Minh',
+      first_name: 'Tuấn',
+      display_name: 'Trần Minh Tuấn',
+    });
+
+    // Global block guard: Owner re-importing with initialStatus: 'active' must NOT unblock global-blocked user
+    const bypassAttempt = await callApi('/api/teacher/student-classes/bulk-import-csv', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: {
+        rawText: 'ĐD 19A, Lê Văn Khóa, 241010003, blocked@gmail.com',
+        initialStatus: 'active',
+      },
+    });
+    assert.equal(bypassAttempt.status, 200);
+    const blockedAfterImport = await callApi('/api/auth/initialize', {
+      method: 'POST',
+      token: 'tok-sv-blocked',
+      body: { displayName: 'Global Blocked SV' },
+    });
+    assert.equal(blockedAfterImport.json.status, 'blocked');
+
+    // Email-prefix protection: plain bulk email add via /api/allowlist/bulk must NOT overwrite existing Google name
+    assert.equal(
+      (
+        await callApi('/api/auth/initialize', {
+          method: 'POST',
+          token: 'tok-sv-bulk',
+          body: { displayName: 'Real Google Display Name' },
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await callApi('/api/allowlist/bulk', {
+          method: 'POST',
+          token: 'tok-owner',
+          body: { classId: dd19aLinkedClassId, rawEmails: ['realgoogle@gmail.com'] },
+        })
+      ).status,
+      200,
+    );
+    const bulkReInit = await callApi('/api/auth/initialize', {
+      method: 'POST',
+      token: 'tok-sv-bulk',
+      body: { displayName: 'Real Google Display Name' },
+    });
+    assert.equal(
+      (bulkReInit.json.user as { displayName: string }).displayName,
+      'Real Google Display Name',
+    );
+  } finally {
+    await mf.dispose();
+  }
+});
+
+test('7. Demo Mode UMS TSV + CSV Import & Accept All syncs unified lastName/firstName across StudentClasses -> Allowlist -> signInDemo', async () => {
+  const store = new MockDemoStore(createMemoryStorage());
+  const auth = new MockAuthService(store);
+  const data = new MockDataService(store, auth);
+
+  await auth.signInDemo('teacher@example.test');
+
+  const importRes = await data.bulkImportStudentRosterCsv({
+    rawText: [
+      'ĐD 19A\t241010001\tNguyễn Thị Kim\tÂn\t241010001@huemed-univ.edu.vn',
+      'ĐD 19A, Trần Thị Bình, 241010002, demo.sv2@gmail.com',
+    ].join('\n'),
+    initialStatus: 'pending',
+  });
+  assert.equal(importRes.totalProcessed, 2);
+  assert.equal(importRes.classSummaries[0].code, 'ĐD 19A');
+  assert.equal(importRes.classSummaries[0].createdNew, true);
+
+  const studentClasses = await data.listStudentClasses();
+  const dd19a = studentClasses.find((sc) => sc.code === 'ĐD 19A');
+  assert.ok(dd19a);
+  assert.ok(dd19a.linkedClassId);
+
+  // Student signs in BEFORE Accept -> pending
+  const preSession = await auth.signInDemo('241010001@huemed-univ.edu.vn');
+  assert.equal(preSession.status, 'pending');
+
+  // Teacher runs Accept cả lớp
+  await auth.signInDemo('teacher@example.test');
+  const acceptRes = await data.acceptAllPendingStudentClassMembers(dd19a.id);
+  assert.equal(acceptRes.acceptedCount, 2);
+
+  // Verify Allowlist reflects active status + linkedClassId + studentCode + unified lastName/firstName
+  const allowlist = await data.listAllowlist();
+  const sv1Allow = allowlist.find((e) => e.email === '241010001@huemed-univ.edu.vn');
+  assert.equal(sv1Allow?.status, 'active');
+  assert.equal(sv1Allow?.classId, dd19a.linkedClassId);
+  assert.equal(sv1Allow?.studentCode, '241010001');
+  assert.equal(sv1Allow?.lastName, 'Nguyễn Thị Kim');
+  assert.equal(sv1Allow?.firstName, 'Ân');
+  assert.equal(sv1Allow?.displayName, 'Nguyễn Thị Kim Ân');
+
+  const sv2Allow = allowlist.find((e) => e.email === 'demo.sv2@gmail.com');
+  assert.equal(sv2Allow?.lastName, 'Trần Thị');
+  assert.equal(sv2Allow?.firstName, 'Bình');
+  assert.equal(sv2Allow?.displayName, 'Trần Thị Bình');
+
+  // Student signs in AFTER Accept -> active with unified lastName/firstName/displayName & ĐD 19A classId
+  const postSession = await auth.signInDemo('241010001@huemed-univ.edu.vn');
+  assert.equal(postSession.status, 'active');
+  assert.equal(postSession.user?.lastName, 'Nguyễn Thị Kim');
+  assert.equal(postSession.user?.firstName, 'Ân');
+  assert.equal(postSession.user?.displayName, 'Nguyễn Thị Kim Ân');
+  assert.equal(postSession.user?.studentCode, '241010001');
+  assert.equal(postSession.user?.classIds.includes(dd19a.linkedClassId!), true);
+});
+

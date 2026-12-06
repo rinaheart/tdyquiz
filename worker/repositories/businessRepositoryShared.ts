@@ -104,6 +104,7 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
   schema0003Ready: boolean;
   schema0004Ready: boolean;
   schema0006Ready: boolean;
+  schema0007Ready: boolean;
   ownerBootstrapped: boolean;
 }> {
   try {
@@ -116,6 +117,8 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       importChunksInfo,
       coursesInfo,
       questionsInfo,
+      studentClassesInfo,
+      studentMembersSqlRow,
       bootstrapRow,
     ] = await Promise.all([
       db
@@ -143,6 +146,16 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
         .all<{ name: string }>(),
       db.prepare(`PRAGMA table_info(courses)`).all<{ name: string }>(),
       db.prepare(`PRAGMA table_info(questions)`).all<{ name: string }>(),
+      db.prepare(`PRAGMA table_info(student_classes)`).all<{ name: string }>(),
+      db
+        .prepare(
+          `SELECT sql
+           FROM sqlite_master
+           WHERE type = 'table'
+             AND name = 'student_class_members'
+           LIMIT 1`,
+        )
+        .first<{ sql: string | null }>(),
       db
         .prepare(
           `SELECT
@@ -166,6 +179,7 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
     const importChunkCols = new Set((importChunksInfo.results ?? []).map((r) => r.name));
     const courseCols = new Set((coursesInfo.results ?? []).map((r) => r.name));
     const questionCols = new Set((questionsInfo.results ?? []).map((r) => r.name));
+    const studentClassCols = new Set((studentClassesInfo.results ?? []).map((r) => r.name));
 
     const schema0003Ready =
       presentSet.has('question_import_jobs') &&
@@ -193,6 +207,17 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       questionCols.has('lesson_id') &&
       questionCols.has('tags');
 
+    const schema0007Ready =
+      schema0006Ready &&
+      studentClassCols.has('linked_class_id') &&
+      userCols.has('last_name') &&
+      userCols.has('first_name') &&
+      Boolean(
+        studentMembersSqlRow?.sql &&
+          studentMembersSqlRow.sql.includes("'pending'") &&
+          studentMembersSqlRow.sql.includes('first_name'),
+      );
+
     const ownerBootstrapped =
       Number(bootstrapRow?.has_marker ?? 0) === 1 ||
       Number(bootstrapRow?.has_owner ?? 0) === 1;
@@ -202,7 +227,8 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       missingTriggers.length === 0 &&
       schema0003Ready &&
       schema0004Ready &&
-      schema0006Ready;
+      schema0006Ready &&
+      schema0007Ready;
 
     return {
       ready,
@@ -215,6 +241,7 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       schema0003Ready,
       schema0004Ready,
       schema0006Ready,
+      schema0007Ready,
       ownerBootstrapped,
     };
   } catch {
@@ -229,6 +256,7 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       schema0003Ready: false,
       schema0004Ready: false,
       schema0006Ready: false,
+      schema0007Ready: false,
       ownerBootstrapped: false,
     };
   }

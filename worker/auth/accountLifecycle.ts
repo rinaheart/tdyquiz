@@ -9,6 +9,7 @@ import { ApiHttpError } from '../api/httpError';
 import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
 import type { NormalizedTokenIdentity } from './authSession';
 import { buildAuditLogStatement } from '../repositories/businessRepository';
+import { resolveVietnameseNameParts } from '../utils/lessonParser';
 
 export interface InitializeAccountResult {
   ok: true;
@@ -44,6 +45,8 @@ function isSqliteUniqueConstraintError(err: unknown): boolean {
 interface VerifiedIdentityUserRow {
   id: string;
   email: string;
+  last_name: string | null;
+  first_name: string | null;
   display_name: string;
   student_code: string | null;
   system_role: UserRole;
@@ -63,6 +66,8 @@ async function findLinkedUserByFirebaseUid(
       `SELECT
          u.id,
          u.email,
+         u.last_name,
+         u.first_name,
          u.display_name,
          u.student_code,
          u.system_role,
@@ -200,10 +205,10 @@ async function syncAllowlistEntriesToUser(
     return 'blocked';
   }
 
-  const [allowRowsRes, sectionRowsRes] = await Promise.all([
+  const [allowRowsRes, sectionRowsRes, studentClassRowsRes] = await Promise.all([
     db
       .prepare(
-        `SELECT id, class_id, status, display_name, student_code, added_by_user_id
+        `SELECT id, class_id, status, last_name, first_name, display_name, student_code, added_by_user_id
          FROM email_allowlist
          WHERE email = ?1`,
       )
@@ -212,13 +217,15 @@ async function syncAllowlistEntriesToUser(
         id: string;
         class_id: string;
         status: AccessStatus;
+        last_name: string | null;
+        first_name: string | null;
         display_name: string;
         student_code: string | null;
         added_by_user_id: string | null;
       }>(),
     db
       .prepare(
-        `SELECT se.id, se.section_id, se.status, se.full_name AS display_name, se.student_code
+        `SELECT se.id, se.section_id, se.status, se.last_name, se.first_name, se.full_name AS display_name, se.student_code
          FROM section_enrollments se
          INNER JOIN course_sections cs ON cs.id = se.section_id
          WHERE se.email = ?1
@@ -229,8 +236,28 @@ async function syncAllowlistEntriesToUser(
         id: string;
         section_id: string;
         status: AccessStatus;
+        last_name: string | null;
+        first_name: string | null;
         display_name: string;
         student_code: string;
+      }>(),
+    db
+      .prepare(
+        `SELECT scm.id, scm.student_class_id, scm.student_code, scm.last_name, scm.first_name, scm.full_name AS display_name, scm.status, sc.linked_class_id
+         FROM student_class_members scm
+         INNER JOIN student_classes sc ON sc.id = scm.student_class_id
+         WHERE scm.email = ?1`,
+      )
+      .bind(params.email)
+      .all<{
+        id: string;
+        student_class_id: string;
+        student_code: string;
+        last_name: string | null;
+        first_name: string | null;
+        display_name: string;
+        status: AccessStatus;
+        linked_class_id: string | null;
       }>(),
   ]);
 
@@ -242,10 +269,16 @@ async function syncAllowlistEntriesToUser(
   const activeSectionRows = sectionRows.filter((r) => r.status === 'active');
   const blockedSectionRows = sectionRows.filter((r) => r.status === 'blocked');
 
+  const studentClassRows = studentClassRowsRes.results ?? [];
+  const activeStudentClassRows = studentClassRows.filter((r) => r.status === 'active');
+  const blockedStudentClassRows = studentClassRows.filter((r) => r.status === 'blocked');
+
   const stmts: D1PreparedStatement[] = [];
   let nextStatus: AccessStatus = params.currentStatus;
 
+  const activeLinkedClassIds = new Set<string>();
   for (const row of activeAllowRows) {
+    activeLinkedClassIds.add(row.class_id);
     stmts.push(
       db
         .prepare(
@@ -268,6 +301,31 @@ async function syncAllowlistEntriesToUser(
     );
   }
 
+  for (const row of activeStudentClassRows) {
+    if (!row.linked_class_id || activeLinkedClassIds.has(row.linked_class_id)) {
+      continue;
+    }
+    activeLinkedClassIds.add(row.linked_class_id);
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO class_memberships (
+             id, user_id, class_id, membership_role, membership_status, source, joined_at, updated_at, approved_by_user_id
+           )
+           VALUES (?1, ?2, ?3, 'student', 'active', 'allowlist_auto', ?4, ?4, NULL)
+           ON CONFLICT (user_id, class_id) DO UPDATE SET
+             membership_status = 'active',
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          crypto.randomUUID(),
+          params.userId,
+          row.linked_class_id,
+          params.nowIso,
+        ),
+    );
+  }
+
   for (const row of blockedAllowRows) {
     stmts.push(
       db
@@ -281,38 +339,140 @@ async function syncAllowlistEntriesToUser(
     );
   }
 
-  if ((activeAllowRows.length > 0 || activeSectionRows.length > 0) && params.currentStatus === 'pending') {
-    nextStatus = 'active';
-    const firstActive = activeAllowRows[0] ?? activeSectionRows[0];
+  for (const row of blockedStudentClassRows) {
+    if (!row.linked_class_id || activeLinkedClassIds.has(row.linked_class_id)) {
+      continue;
+    }
     stmts.push(
       db
         .prepare(
-          `UPDATE app_users
-           SET account_status = 'active',
-               block_scope = NULL,
-               display_name = CASE
-                 WHEN length(trim(display_name)) > 0 THEN display_name
-                 ELSE ?2
-               END,
-               student_code = COALESCE(student_code, ?3),
-               updated_at = ?4
-           WHERE id = ?1 AND account_status = 'pending'`,
+          `UPDATE class_memberships
+           SET membership_status = 'suspended',
+               updated_at = ?3
+           WHERE user_id = ?1 AND class_id = ?2`,
         )
-        .bind(
-          params.userId,
-          firstActive.display_name,
-          firstActive.student_code || null,
-          params.nowIso,
-        ),
+        .bind(params.userId, row.linked_class_id, params.nowIso),
     );
+  }
+
+  const hasAnyActiveSource =
+    activeStudentClassRows.length > 0 ||
+    activeAllowRows.length > 0 ||
+    activeSectionRows.length > 0;
+
+  if (hasAnyActiveSource) {
+    if (params.currentStatus === 'pending') {
+      nextStatus = 'active';
+    }
+    const primaryRosterRow = activeStudentClassRows[0];
+    const fallbackAllowOrSection = activeAllowRows[0] ?? activeSectionRows[0];
+    const sourceRow = primaryRosterRow ?? fallbackAllowOrSection;
+    const resolvedName = resolveVietnameseNameParts({
+      lastName: sourceRow?.last_name,
+      firstName: sourceRow?.first_name,
+      fullName: sourceRow?.display_name ?? '',
+    });
+    const sourceDisplayName = (resolvedName.fullName || sourceRow?.display_name || '').trim();
+    const sourceStudentCode = (
+      primaryRosterRow?.student_code ??
+      fallbackAllowOrSection?.student_code ??
+      ''
+    ).trim();
+    const emailPrefix = params.email.split('@')[0]?.toLowerCase() ?? '';
+    const hasAuthoritativeName =
+      Boolean(primaryRosterRow) ||
+      (sourceDisplayName.length > 0 && sourceDisplayName.toLowerCase() !== emailPrefix);
+
+    if (params.systemRole === 'student') {
+      stmts.push(
+        db
+          .prepare(
+            `UPDATE app_users
+             SET account_status = CASE
+                   WHEN account_status = 'pending' THEN 'active'
+                   ELSE account_status
+                 END,
+                 block_scope = CASE
+                   WHEN account_status = 'pending' THEN NULL
+                   ELSE block_scope
+                 END,
+                 last_name = CASE
+                   WHEN ?5 = 1 THEN ?6
+                   WHEN length(trim(last_name)) > 0 THEN last_name
+                   ELSE ?6
+                 END,
+                 first_name = CASE
+                   WHEN ?5 = 1 THEN ?7
+                   WHEN length(trim(first_name)) > 0 THEN first_name
+                   ELSE ?7
+                 END,
+                 display_name = CASE
+                   WHEN ?5 = 1 THEN ?2
+                   WHEN length(trim(display_name)) > 0 THEN display_name
+                   ELSE ?2
+                 END,
+                 student_code = COALESCE(NULLIF(?3, ''), student_code),
+                 updated_at = ?4
+             WHERE id = ?1
+               AND system_role = 'student'
+               AND NOT (account_status = 'blocked' AND block_scope = 'global')`,
+          )
+          .bind(
+            params.userId,
+            sourceDisplayName,
+            sourceStudentCode,
+            params.nowIso,
+            hasAuthoritativeName ? 1 : 0,
+            resolvedName.lastName,
+            resolvedName.firstName,
+          ),
+      );
+    } else if (params.currentStatus === 'pending') {
+      stmts.push(
+        db
+          .prepare(
+            `UPDATE app_users
+             SET account_status = 'active',
+                 block_scope = NULL,
+                 last_name = CASE
+                   WHEN length(trim(last_name)) > 0 THEN last_name
+                   ELSE ?5
+                 END,
+                 first_name = CASE
+                   WHEN length(trim(first_name)) > 0 THEN first_name
+                   ELSE ?6
+                 END,
+                 display_name = CASE
+                   WHEN length(trim(display_name)) > 0 THEN display_name
+                   ELSE ?2
+                 END,
+                 student_code = COALESCE(student_code, NULLIF(?3, '')),
+                 updated_at = ?4
+             WHERE id = ?1 AND account_status = 'pending'`,
+          )
+          .bind(
+            params.userId,
+            sourceDisplayName || params.email.split('@')[0],
+            sourceStudentCode,
+            params.nowIso,
+            resolvedName.lastName,
+            resolvedName.firstName,
+          ),
+      );
+    }
   } else if (
-    (allowRows.length > 0 || sectionRows.length > 0) &&
-    activeAllowRows.length === 0 &&
-    activeSectionRows.length === 0 &&
-    (blockedAllowRows.length > 0 || blockedSectionRows.length > 0) &&
+    (allowRows.length > 0 || sectionRows.length > 0 || studentClassRows.length > 0) &&
+    (blockedAllowRows.length > 0 ||
+      blockedSectionRows.length > 0 ||
+      blockedStudentClassRows.length > 0) &&
     params.systemRole === 'student'
   ) {
-    const blockedClassSet = new Set(blockedAllowRows.map((r) => r.class_id));
+    const blockedClassSet = new Set([
+      ...blockedAllowRows.map((r) => r.class_id),
+      ...blockedStudentClassRows
+        .map((r) => r.linked_class_id)
+        .filter((id): id is string => Boolean(id)),
+    ]);
     const activeClassRows = await db
       .prepare(
         `SELECT cm.class_id
@@ -382,15 +542,22 @@ async function resolvePendingOrUnregisteredStatus(
       `SELECT
          (SELECT 1 FROM access_requests WHERE user_id = ?1 LIMIT 1) AS has_req,
          (SELECT 1 FROM email_allowlist WHERE email = ?2 LIMIT 1) AS has_allow,
-         (SELECT 1 FROM section_enrollments WHERE email = ?2 LIMIT 1) AS has_enroll`,
+         (SELECT 1 FROM section_enrollments WHERE email = ?2 LIMIT 1) AS has_enroll,
+         (SELECT 1 FROM student_class_members WHERE email = ?2 LIMIT 1) AS has_scm`,
     )
     .bind(userId, email)
-    .first<{ has_req: number | null; has_allow: number | null; has_enroll: number | null }>();
+    .first<{
+      has_req: number | null;
+      has_allow: number | null;
+      has_enroll: number | null;
+      has_scm: number | null;
+    }>();
 
   if (
     hasRequestOrAllowlist?.has_req ||
     hasRequestOrAllowlist?.has_allow ||
-    hasRequestOrAllowlist?.has_enroll
+    hasRequestOrAllowlist?.has_enroll ||
+    hasRequestOrAllowlist?.has_scm
   ) {
     return 'pending';
   }
@@ -481,13 +648,15 @@ async function buildExistingUserSessionResult(
 
   const refreshedRow = await db
     .prepare(
-      `SELECT id, email, display_name, student_code, system_role, account_status
+      `SELECT id, email, last_name, first_name, display_name, student_code, system_role, account_status
        FROM app_users WHERE id = ?1 LIMIT 1`,
     )
     .bind(row.id)
     .first<{
       id: string;
       email: string;
+      last_name: string | null;
+      first_name: string | null;
       display_name: string;
       student_code: string | null;
       system_role: UserRole;
@@ -496,6 +665,11 @@ async function buildExistingUserSessionResult(
 
   const classIds = await readActiveClassIdsForUser(db, row.id);
   const userRow = refreshedRow ?? row;
+  const userNameParts = resolveVietnameseNameParts({
+    lastName: userRow.last_name,
+    firstName: userRow.first_name,
+    fullName: userRow.display_name,
+  });
 
   return {
     ok: true,
@@ -506,7 +680,9 @@ async function buildExistingUserSessionResult(
     user: {
       id: userRow.id,
       email: userRow.email,
-      displayName: userRow.display_name,
+      ...(userNameParts.lastName ? { lastName: userNameParts.lastName } : {}),
+      ...(userNameParts.firstName ? { firstName: userNameParts.firstName } : {}),
+      displayName: userNameParts.fullName || userRow.display_name,
       ...(userRow.student_code ? { studentCode: userRow.student_code } : {}),
       role: userRow.system_role,
       accessStatus: userRow.account_status,
@@ -521,6 +697,8 @@ async function linkAndResolvePreprovisionedUser(
     byEmail: {
       id: string;
       email: string;
+      last_name?: string | null;
+      first_name?: string | null;
       display_name: string;
       student_code: string | null;
       system_role: UserRole;
@@ -683,19 +861,45 @@ async function linkAndResolvePreprovisionedUser(
     };
   }
 
-  const classIds = await readActiveClassIdsForUser(db, byEmail.id);
+  const [refreshedRow, classIds] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, email, last_name, first_name, display_name, student_code, system_role, account_status
+         FROM app_users WHERE id = ?1 LIMIT 1`,
+      )
+      .bind(byEmail.id)
+      .first<{
+        id: string;
+        email: string;
+        last_name: string | null;
+        first_name: string | null;
+        display_name: string;
+        student_code: string | null;
+        system_role: UserRole;
+        account_status: AccessStatus;
+      }>(),
+    readActiveClassIdsForUser(db, byEmail.id),
+  ]);
+  const userRow = refreshedRow ?? byEmail;
+  const userNameParts = resolveVietnameseNameParts({
+    lastName: userRow.last_name,
+    firstName: userRow.first_name,
+    fullName: userRow.display_name,
+  });
   return {
     ok: true,
     status: resolutionStatus,
-    email: byEmail.email,
+    email: userRow.email,
     tokenEmail: identity.normalizedEmail,
     user: {
-      id: byEmail.id,
-      email: byEmail.email,
-      displayName: byEmail.display_name,
-      ...(byEmail.student_code ? { studentCode: byEmail.student_code } : {}),
-      role: byEmail.system_role,
-      accessStatus: effectiveStatus,
+      id: userRow.id,
+      email: userRow.email,
+      ...(userNameParts.lastName ? { lastName: userNameParts.lastName } : {}),
+      ...(userNameParts.firstName ? { firstName: userNameParts.firstName } : {}),
+      displayName: userNameParts.fullName || userRow.display_name,
+      ...(userRow.student_code ? { studentCode: userRow.student_code } : {}),
+      role: userRow.system_role,
+      accessStatus: userRow.account_status,
       classIds,
     },
   };
@@ -746,6 +950,8 @@ export async function initializeAccountSession(
         `SELECT
            u.id,
            u.email,
+           u.last_name,
+           u.first_name,
            u.display_name,
            u.student_code,
            u.system_role,
@@ -762,6 +968,8 @@ export async function initializeAccountSession(
       .first<{
         id: string;
         email: string;
+        last_name: string | null;
+        first_name: string | null;
         display_name: string;
         student_code: string | null;
         system_role: UserRole;
@@ -803,17 +1011,25 @@ export async function initializeAccountSession(
     params.displayName && params.displayName.trim().length > 0
       ? params.displayName.trim()
       : identity.normalizedEmail.split('@')[0] || 'Sinh viên';
+  const initialNameParts = resolveVietnameseNameParts({ fullName: displayName });
 
   try {
     await db.batch([
       db
         .prepare(
           `INSERT INTO app_users (
-             id, email, display_name, system_role, account_status, created_at, updated_at, last_login_at
+             id, email, last_name, first_name, display_name, system_role, account_status, created_at, updated_at, last_login_at
            )
-           VALUES (?1, ?2, ?3, 'student', 'pending', ?4, ?4, ?4)`,
+           VALUES (?1, ?2, ?3, ?4, ?5, 'student', 'pending', ?6, ?6, ?6)`,
         )
-        .bind(newUserId, identity.normalizedEmail, displayName, nowIso),
+        .bind(
+          newUserId,
+          identity.normalizedEmail,
+          initialNameParts.lastName,
+          initialNameParts.firstName,
+          initialNameParts.fullName || displayName,
+          nowIso,
+        ),
       db
         .prepare(
           `INSERT INTO user_identities (
@@ -889,18 +1105,45 @@ export async function initializeAccountSession(
     };
   }
 
-  const classIds = await readActiveClassIdsForUser(db, newUserId);
+  const [refreshedRow, classIds] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, email, last_name, first_name, display_name, student_code, system_role, account_status
+         FROM app_users WHERE id = ?1 LIMIT 1`,
+      )
+      .bind(newUserId)
+      .first<{
+        id: string;
+        email: string;
+        last_name: string | null;
+        first_name: string | null;
+        display_name: string;
+        student_code: string | null;
+        system_role: UserRole;
+        account_status: AccessStatus;
+      }>(),
+    readActiveClassIdsForUser(db, newUserId),
+  ]);
+  const finalNameParts = resolveVietnameseNameParts({
+    lastName: refreshedRow?.last_name ?? initialNameParts.lastName,
+    firstName: refreshedRow?.first_name ?? initialNameParts.firstName,
+    fullName: refreshedRow?.display_name ?? displayName,
+  });
+
   return {
     ok: true,
     status: resolutionStatus,
     email: identity.normalizedEmail,
     tokenEmail: identity.normalizedEmail,
     user: {
-      id: newUserId,
-      email: identity.normalizedEmail,
-      displayName,
-      role: 'student',
-      accessStatus: effectiveStatus,
+      id: refreshedRow?.id ?? newUserId,
+      email: refreshedRow?.email ?? identity.normalizedEmail,
+      ...(finalNameParts.lastName ? { lastName: finalNameParts.lastName } : {}),
+      ...(finalNameParts.firstName ? { firstName: finalNameParts.firstName } : {}),
+      displayName: finalNameParts.fullName || refreshedRow?.display_name || displayName,
+      ...(refreshedRow?.student_code ? { studentCode: refreshedRow.student_code } : {}),
+      role: refreshedRow?.system_role ?? 'student',
+      accessStatus: refreshedRow?.account_status ?? effectiveStatus,
       classIds,
     },
   };
@@ -983,7 +1226,14 @@ export async function synchronizeAccountEmail(
     );
   }
 
-  const [oldAllowRowsRes, nextAllowRowsRes, oldEnrollRowsRes, nextEnrollRowsRes] = await Promise.all([
+  const [
+    oldAllowRowsRes,
+    nextAllowRowsRes,
+    oldEnrollRowsRes,
+    nextEnrollRowsRes,
+    oldScmRowsRes,
+    nextScmRowsRes,
+  ] = await Promise.all([
     db
       .prepare(`SELECT id, class_id, status FROM email_allowlist WHERE email = ?1`)
       .bind(previousEmail)
@@ -1000,6 +1250,14 @@ export async function synchronizeAccountEmail(
       .prepare(`SELECT id, section_id, status FROM section_enrollments WHERE email = ?1`)
       .bind(nextEmail)
       .all<{ id: string; section_id: string; status: AccessStatus }>(),
+    db
+      .prepare(`SELECT id, student_class_id, status FROM student_class_members WHERE email = ?1`)
+      .bind(previousEmail)
+      .all<{ id: string; student_class_id: string; status: AccessStatus }>(),
+    db
+      .prepare(`SELECT id, student_class_id, status FROM student_class_members WHERE email = ?1`)
+      .bind(nextEmail)
+      .all<{ id: string; student_class_id: string; status: AccessStatus }>(),
   ]);
 
   const nextAllowByClass = new Map(
@@ -1078,6 +1336,35 @@ export async function synchronizeAccountEmail(
     }
   }
 
+  const nextScmByClass = new Map(
+    (nextScmRowsRes.results ?? []).map((entry) => [entry.student_class_id, entry]),
+  );
+  for (const oldScm of oldScmRowsRes.results ?? []) {
+    const existingTarget = nextScmByClass.get(oldScm.student_class_id);
+    if (existingTarget) {
+      if (oldScm.status === 'blocked' && existingTarget.status !== 'blocked') {
+        batchStmts.push(
+          db
+            .prepare(
+              `UPDATE student_class_members SET status = 'blocked', updated_at = ?2 WHERE id = ?1`,
+            )
+            .bind(existingTarget.id, nowIso),
+        );
+      }
+      batchStmts.push(
+        db.prepare(`DELETE FROM student_class_members WHERE id = ?1`).bind(oldScm.id),
+      );
+    } else {
+      batchStmts.push(
+        db
+          .prepare(
+            `UPDATE student_class_members SET email = ?2, updated_at = ?3 WHERE id = ?1`,
+          )
+          .bind(oldScm.id, nextEmail, nowIso),
+      );
+    }
+  }
+
   batchStmts.push(
     buildAuditLogStatement(db, {
       actorUserId: row.id,
@@ -1120,7 +1407,31 @@ export async function synchronizeAccountEmail(
     nextEmail,
     effectiveStatus,
   );
-  const classIds = await readActiveClassIdsForUser(db, row.id);
+  const [refreshedRow, classIds] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, email, last_name, first_name, display_name, student_code, system_role, account_status
+         FROM app_users WHERE id = ?1 LIMIT 1`,
+      )
+      .bind(row.id)
+      .first<{
+        id: string;
+        email: string;
+        last_name: string | null;
+        first_name: string | null;
+        display_name: string;
+        student_code: string | null;
+        system_role: UserRole;
+        account_status: AccessStatus;
+      }>(),
+    readActiveClassIdsForUser(db, row.id),
+  ]);
+  const userRow = refreshedRow ?? row;
+  const userNameParts = resolveVietnameseNameParts({
+    lastName: userRow.last_name,
+    firstName: userRow.first_name,
+    fullName: userRow.display_name,
+  });
 
   return {
     ok: true,
@@ -1132,12 +1443,14 @@ export async function synchronizeAccountEmail(
       resolutionStatus === 'blocked' || resolutionStatus === 'unregistered'
         ? null
         : {
-            id: row.id,
+            id: userRow.id,
             email: nextEmail,
-            displayName: row.display_name,
-            ...(row.student_code ? { studentCode: row.student_code } : {}),
-            role: row.system_role,
-            accessStatus: effectiveStatus,
+            ...(userNameParts.lastName ? { lastName: userNameParts.lastName } : {}),
+            ...(userNameParts.firstName ? { firstName: userNameParts.firstName } : {}),
+            displayName: userNameParts.fullName || userRow.display_name,
+            ...(userRow.student_code ? { studentCode: userRow.student_code } : {}),
+            role: userRow.system_role,
+            accessStatus: userRow.account_status,
             classIds,
           },
   };
