@@ -22,6 +22,8 @@
     "d1:migrate:local": "wrangler d1 migrations apply tdyquiz-local-dev --local",
     "d1:migrate:staging": "wrangler d1 migrations apply tdyquiz-staging --remote --config wrangler.staging.jsonc",
     "d1:migrate:remote": "wrangler d1 migrations apply tdyquiz-prod --remote --config wrangler.production.jsonc",
+    "d1:setup:prod": "tsx scripts/setupRemoteD1.ts --env=production",
+    "d1:setup:staging": "tsx scripts/setupRemoteD1.ts --env=staging",
     "deploy:staging": "wrangler deploy --config wrangler.staging.jsonc",
     "restore:drill:local": "tsx scripts/restoreDrillLocal.ts",
     "load:test:local": "tsx scripts/loadTestHarness.ts",

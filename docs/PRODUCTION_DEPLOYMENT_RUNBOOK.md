@@ -31,6 +31,12 @@ Tài liệu này hướng dẫn từng bước triển khai **TdyQuiz Production
 
 ## 3. Khởi tạo Cloudflare D1 Production Database
 
+> **Cách nhanh (Tự động — Khuyến nghị):** Sau khi đăng nhập Wrangler (`bunx wrangler login`), có thể chạy một lệnh duy nhất để tự tạo (hoặc tái sử dụng) D1 `tdyquiz-prod`, sinh `wrangler.production.jsonc` đã điền sẵn `database_id` + `FIREBASE_PROJECT_ID` và kiểm tra hợp lệ:
+> ```bash
+> bun run d1:setup:prod -- --location=apac --apply-migrations
+> ```
+> *(Hoặc bỏ `--apply-migrations` nếu muốn tự chạy migration ở Bước 4. Các bước thủ công bên dưới mô tả chi tiết từng thao tác tương đương.)*
+
 1. Tạo cơ sở dữ liệu D1 Production:
    ```bash
    bunx wrangler d1 create tdyquiz-prod

@@ -37,6 +37,12 @@ VITE_FIREBASE_APP_ID=<STAGING_APP_ID>
 
 ## 3. Tạo D1 Database Staging & Cấu hình Wrangler
 
+> **Cách nhanh (Tự động):** Sau khi có `.env.staging-app.local` (hoặc truyền `--firebase-project-id`), có thể chạy:
+> ```bash
+> bun run d1:setup:staging -- --location=apac --apply-migrations
+> ```
+> *(Các bước thủ công bên dưới mô tả chi tiết từng thao tác tương đương.)*
+
 1. Tạo D1 database riêng cho Staging:
    ```bash
    bunx wrangler d1 create tdyquiz-staging
