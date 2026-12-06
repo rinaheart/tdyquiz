@@ -1,0 +1,130 @@
+name: TdyQuiz CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: bun run lint
+
+      - name: Verify deployment configuration & secret hygiene (Production + Staging + Cross-Env Rate-Limit Isolation)
+        run: bun run verify:config && bun run verify:staging:config
+
+      - name: Verify dependency security advisories & zero runtime Firestore/gRPC exposure
+        run: bun run verify:audit
+
+      - name: Apply local D1 migrations (0001 + 0002 + 0003 + 0004)
+        run: bun run d1:migrate:local
+
+      - name: Run unit, service & local D1 integration tests
+        run: bun run test
+
+      - name: Run local concurrency load test smoke
+        env:
+          LOAD_TEST_STUDENTS: "15"
+        run: bun run load:test:local
+
+      - name: Run local D1 export/restore drill
+        run: bun run restore:drill:local
+
+      - name: Build Staging bundle & verify production isolation + dist/_headers
+        env:
+          VITE_ALLOW_CI_DUMMY_FIREBASE: "true"
+          VITE_APP_MODE: "production"
+          VITE_FIREBASE_API_KEY: "CI_DUMMY_STAGING_FIREBASE_API_KEY"
+          VITE_FIREBASE_AUTH_DOMAIN: "ci-staging-dummy.firebaseapp.com"
+          VITE_FIREBASE_PROJECT_ID: "ci-staging-dummy-project"
+          VITE_FIREBASE_STORAGE_BUCKET: "ci-staging-dummy.firebasestorage.app"
+          VITE_FIREBASE_MESSAGING_SENDER_ID: "123456789012"
+          VITE_FIREBASE_APP_ID: "1:123456789012:web:stagingdummy"
+        run: bun run build:staging && bun run verify:bundle:production
+
+      - name: Build Production bundle & verify zero demo/seed leakage + dist/_headers
+        env:
+          VITE_ALLOW_CI_DUMMY_FIREBASE: "true"
+          VITE_APP_MODE: "production"
+          VITE_FIREBASE_API_KEY: "CI_DUMMY_FIREBASE_API_KEY"
+          VITE_FIREBASE_AUTH_DOMAIN: "ci-dummy.firebaseapp.com"
+          VITE_FIREBASE_PROJECT_ID: "ci-dummy-project"
+          VITE_FIREBASE_STORAGE_BUCKET: "ci-dummy.firebasestorage.app"
+          VITE_FIREBASE_MESSAGING_SENDER_ID: "123456789012"
+          VITE_FIREBASE_APP_ID: "1:123456789012:web:cidummy"
+        run: bun run build:production && bun run verify:bundle:production && bun run verify:audit
+
+      - name: Build Demo frontend assets
+        run: bun run build:demo
+
+      - name: Run local Worker smoke test
+        run: bun run smoke:worker
+
+  browser-e2e:
+    name: Browser E2E (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    needs: verify
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Provision isolated Playwright Chromium runner
+        run: |
+          rm -rf /tmp/tdyquiz-pw
+          mkdir -p /tmp/tdyquiz-pw
+          (
+            cd /tmp/tdyquiz-pw
+            npm init -y >/dev/null
+            npm install --no-save --no-package-lock playwright-core@1.51.0
+            ./node_modules/.bin/playwright-core install chromium --with-deps
+          )
+          NODE_PATH=/tmp/tdyquiz-pw/node_modules bun -e "const p=require.resolve('playwright-core'); const pkg=require('/tmp/tdyquiz-pw/node_modules/playwright-core/package.json'); const {chromium}=require('playwright-core'); const exe=chromium.executablePath(); if(!p.startsWith('/tmp/tdyquiz-pw/')) throw new Error('Unexpected bun playwright-core resolution: '+p); console.log('bun playwright-core:', p, 'version:', pkg.version, 'chromium:', exe);"
+          NODE_PATH=/tmp/tdyquiz-pw/node_modules ./node_modules/.bin/tsx -e "const p=require.resolve('playwright-core'); const pkg=require('/tmp/tdyquiz-pw/node_modules/playwright-core/package.json'); const {chromium}=require('playwright-core'); const exe=chromium.executablePath(); if(!p.startsWith('/tmp/tdyquiz-pw/')) throw new Error('Unexpected tsx playwright-core resolution: '+p); console.log('tsx playwright-core:', p, 'version:', pkg.version, 'chromium:', exe);"
+          CHROMIUM_BIN="$(NODE_PATH=/tmp/tdyquiz-pw/node_modules bun -e "console.log(require('playwright-core').chromium.executablePath())")"
+          test -x "$CHROMIUM_BIN"
+          "$CHROMIUM_BIN" --version
+
+      - name: Run Browser E2E Suite (Demo Mode + Production Local Worker + Security Invariants + Autosave + Responsive)
+        env:
+          NODE_PATH: /tmp/tdyquiz-pw/node_modules
+          REQUIRE_ISOLATED_PLAYWRIGHT: "true"
+        run: bun run test:e2e
