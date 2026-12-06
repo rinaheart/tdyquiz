@@ -132,8 +132,11 @@ export interface Course {
   title: string;
   description: string;
   instructorName: string;
+  plannedLessonCount?: number;
+  questionCount?: number;
   allowedClassIds: string[];
   chapters: Chapter[];
+  courseLessons?: CourseLesson[];
 }
 
 export interface QuestionOption {
@@ -349,6 +352,7 @@ export interface CourseSetupInput {
   title: string;
   description?: string;
   instructorName?: string;
+  plannedLessonCount?: number;
   classIds?: string[];
 }
 
@@ -401,6 +405,11 @@ export interface ManagedQuestion extends Question {
   version: number;
   externalCode?: string;
   tags?: string[];
+  courseId?: string;
+  lessonId?: string;
+  lessonCode?: string;
+  createdByUserId?: string;
+  createdByRole?: UserRole;
   createdAt: string;
   updatedAt: string;
 }
@@ -409,6 +418,7 @@ export interface QuestionImportPreviewRow {
   rowNumber: number;
   externalCode?: string;
   topicId?: string;
+  topicCode?: string;
   difficulty?: string;
   stemPreview: string;
   tags?: string[];
@@ -416,17 +426,25 @@ export interface QuestionImportPreviewRow {
   errors: string[];
 }
 
+export interface MissingImportLessonError {
+  rowNumber: number;
+  externalCode: string;
+  topic: string;
+}
+
 export interface QuestionImportPreview {
   format: 'csv' | 'json';
   totalRows: number;
   validCount: number;
   invalidCount: number;
+  missingLessons?: MissingImportLessonError[];
   rows: QuestionImportPreviewRow[];
 }
 
 export interface QuestionImportCommitInput {
   format: 'csv' | 'json';
   content: string;
+  courseId?: string;
   defaultTopicId?: string;
   idempotencyKey?: string;
   chunkIndex?: number;
@@ -434,10 +452,19 @@ export interface QuestionImportCommitInput {
   totalRows?: number;
 }
 
+export interface ImportLessonStat {
+  lessonCode: string;
+  lessonName: string;
+  insertedCount: number;
+  updatedCount: number;
+}
+
 export interface QuestionImportCommitResult {
   format: 'csv' | 'json';
   totalRows: number;
   importedCount: number;
+  insertedCount?: number;
+  updatedCount?: number;
   skippedInvalidCount: number;
   chunksCommitted: number;
   importJobId?: string;
@@ -448,4 +475,118 @@ export interface QuestionImportCommitResult {
   status?: 'in_progress' | 'completed' | 'partial' | 'failed';
   deduplicated?: boolean;
   partial?: boolean;
+  lessonStats?: ImportLessonStat[];
+}
+
+// ---------------------------------------------------------------------------
+// 4-Tier Academic Hierarchy v2 (Lớp SV -> Học phần/Bài -> Lớp học phần -> Câu hỏi)
+// ---------------------------------------------------------------------------
+
+export interface StudentClass {
+  id: string;
+  code: string;
+  name: string;
+  declaredSize: number;
+  accountCount: number;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentClassInput {
+  code: string;
+  name: string;
+  declaredSize: number;
+}
+
+export type StudentMemberStatus = 'active' | 'blocked';
+
+export interface StudentClassMember {
+  id: string;
+  studentClassId: string;
+  studentCode: string;
+  fullName: string;
+  email: string;
+  status: StudentMemberStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentClassMemberInput {
+  studentCode: string;
+  fullName: string;
+  email: string;
+  status?: StudentMemberStatus;
+}
+
+export interface BulkStudentClassMembersResult {
+  added: StudentClassMember[];
+  skippedDuplicates: string[];
+  errors: Array<{ lineNumber: number; line: string; message: string }>;
+}
+
+export interface CourseLesson {
+  id: string;
+  courseId: string;
+  lessonCode: string;
+  lessonName: string;
+  sortOrder: number;
+  backingTopicId: string;
+  questionCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CourseLessonsSyncResult {
+  courseId: string;
+  plannedLessonCount: number;
+  lessons: CourseLesson[];
+}
+
+export type CourseSectionStatus = 'active' | 'archived';
+
+export interface CourseSection {
+  id: string;
+  code: string;
+  name: string;
+  courseId: string;
+  courseCode?: string;
+  courseTitle?: string;
+  declaredSize: number;
+  accountCount: number;
+  status: CourseSectionStatus;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CourseSectionInput {
+  code: string;
+  name: string;
+  courseId: string;
+  declaredSize: number;
+  status?: CourseSectionStatus;
+}
+
+export interface SectionEnrollment {
+  id: string;
+  sectionId: string;
+  studentMemberId: string | null;
+  email: string;
+  studentCode: string;
+  fullName: string;
+  status: AccessStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EnrollFromClassInput {
+  studentClassId: string;
+  mode: 'all' | 'selected';
+  memberIds?: string[];
+}
+
+export interface EnrollFromClassResult {
+  enrolled: SectionEnrollment[];
+  skippedDuplicates: string[];
 }

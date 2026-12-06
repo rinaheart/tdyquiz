@@ -662,9 +662,13 @@ function main() {
   );
 }
 
+const resolvedArgv = process.argv[1] ? resolve(process.argv[1]) : '';
+const resolvedTarget = resolve(process.cwd(), 'scripts/verifyDeploymentConfig.ts');
 const isDirectExecution =
-  process.argv[1] &&
-  resolve(process.argv[1]) === resolve(process.cwd(), 'scripts/verifyDeploymentConfig.ts');
+  Boolean(resolvedArgv) &&
+  (process.platform === 'win32'
+    ? resolvedArgv.toLowerCase() === resolvedTarget.toLowerCase()
+    : resolvedArgv === resolvedTarget);
 
 if (isDirectExecution) {
   main();

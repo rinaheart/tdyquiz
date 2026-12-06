@@ -948,6 +948,10 @@ const BOOTSTRAP_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
   'referrer-policy': 'strict-origin-when-cross-origin',
+  'strict-transport-security': 'max-age=31536000',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'cross-origin-resource-policy': 'same-origin',
 };
 
 function jsonBootstrapResponse(
@@ -1027,13 +1031,13 @@ export function createOwnerBootstrapHandler(deps: OwnerBootstrapHandlerDependenc
     try {
       rawIdentity = await deps.tokenVerifier.verifyIdToken(token);
     } catch (error) {
-      if (error instanceof InvalidTokenError) {
-        const rateLimitErrorRes = await enforceBootstrapRateLimit(
-          `auth-bootstrap-unauth:${clientIpKey}`,
-        );
-        if (rateLimitErrorRes) {
-          return rateLimitErrorRes;
-        }
+      const rateLimitErrorRes = await enforceBootstrapRateLimit(
+        `auth-bootstrap-unauth:${clientIpKey}`,
+      );
+      if (rateLimitErrorRes) {
+        return rateLimitErrorRes;
+      }
+      if (error instanceof InvalidTokenError || error instanceof StaleAuthTimeError) {
         return jsonBootstrapResponse({ error: 'Unauthorized' }, 401, {
           'www-authenticate': 'Bearer',
         });
@@ -1120,7 +1124,7 @@ export function createOwnerBootstrapHandler(deps: OwnerBootstrapHandlerDependenc
         auditLogIdGenerator: generateId,
       });
     } catch (error) {
-      if (error instanceof InvalidTokenError) {
+      if (error instanceof InvalidTokenError || error instanceof StaleAuthTimeError) {
         return jsonBootstrapResponse({ error: 'Unauthorized' }, 401, {
           'www-authenticate': 'Bearer',
         });

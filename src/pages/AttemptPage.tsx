@@ -67,6 +67,17 @@ export function AttemptPage() {
   const submittingRef = useRef<boolean>(false);
 
   useEffect(() => {
+    if (!drawerOpen) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [drawerOpen]);
+
+  useEffect(() => {
     if (!attemptId) return;
     let active = true;
 
@@ -115,6 +126,7 @@ export function AttemptPage() {
                 currentUserId,
                 input.attemptId,
                 input.questionId,
+                input.clientRevision,
               );
             }
             return res;
@@ -594,7 +606,10 @@ export function AttemptPage() {
             </section>
 
             {/* Desktop Question Navigator Sidebar */}
-            <aside className="hidden rounded-xl border border-[#DFE6E3] bg-white p-5 lg:col-span-4 lg:block">
+            <aside
+              aria-label="Danh sách câu hỏi"
+              className="hidden rounded-xl border border-[#DFE6E3] bg-white p-5 lg:col-span-4 lg:block"
+            >
               <h2 className="text-sm font-semibold text-[#172422]">
                 Danh sách câu hỏi
               </h2>

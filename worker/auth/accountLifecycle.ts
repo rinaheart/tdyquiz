@@ -200,25 +200,47 @@ async function syncAllowlistEntriesToUser(
     return 'blocked';
   }
 
-  const allowRowsRes = await db
-    .prepare(
-      `SELECT id, class_id, status, display_name, student_code, added_by_user_id
-       FROM email_allowlist
-       WHERE email = ?1`,
-    )
-    .bind(params.email)
-    .all<{
-      id: string;
-      class_id: string;
-      status: AccessStatus;
-      display_name: string;
-      student_code: string | null;
-      added_by_user_id: string | null;
-    }>();
+  const [allowRowsRes, sectionRowsRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, class_id, status, display_name, student_code, added_by_user_id
+         FROM email_allowlist
+         WHERE email = ?1`,
+      )
+      .bind(params.email)
+      .all<{
+        id: string;
+        class_id: string;
+        status: AccessStatus;
+        display_name: string;
+        student_code: string | null;
+        added_by_user_id: string | null;
+      }>(),
+    db
+      .prepare(
+        `SELECT se.id, se.section_id, se.status, se.full_name AS display_name, se.student_code
+         FROM section_enrollments se
+         INNER JOIN course_sections cs ON cs.id = se.section_id
+         WHERE se.email = ?1
+           AND cs.status = 'active'`,
+      )
+      .bind(params.email)
+      .all<{
+        id: string;
+        section_id: string;
+        status: AccessStatus;
+        display_name: string;
+        student_code: string;
+      }>(),
+  ]);
 
   const allowRows = allowRowsRes.results ?? [];
   const activeAllowRows = allowRows.filter((r) => r.status === 'active');
   const blockedAllowRows = allowRows.filter((r) => r.status === 'blocked');
+
+  const sectionRows = sectionRowsRes.results ?? [];
+  const activeSectionRows = sectionRows.filter((r) => r.status === 'active');
+  const blockedSectionRows = sectionRows.filter((r) => r.status === 'blocked');
 
   const stmts: D1PreparedStatement[] = [];
   let nextStatus: AccessStatus = params.currentStatus;
@@ -259,9 +281,9 @@ async function syncAllowlistEntriesToUser(
     );
   }
 
-  if (activeAllowRows.length > 0 && params.currentStatus === 'pending') {
+  if ((activeAllowRows.length > 0 || activeSectionRows.length > 0) && params.currentStatus === 'pending') {
     nextStatus = 'active';
-    const firstActive = activeAllowRows[0];
+    const firstActive = activeAllowRows[0] ?? activeSectionRows[0];
     stmts.push(
       db
         .prepare(
@@ -279,30 +301,35 @@ async function syncAllowlistEntriesToUser(
         .bind(
           params.userId,
           firstActive.display_name,
-          firstActive.student_code,
+          firstActive.student_code || null,
           params.nowIso,
         ),
     );
   } else if (
-    allowRows.length > 0 &&
+    (allowRows.length > 0 || sectionRows.length > 0) &&
     activeAllowRows.length === 0 &&
-    blockedAllowRows.length > 0 &&
+    activeSectionRows.length === 0 &&
+    (blockedAllowRows.length > 0 || blockedSectionRows.length > 0) &&
     params.systemRole === 'student'
   ) {
-    const otherActive = await db
+    const blockedClassSet = new Set(blockedAllowRows.map((r) => r.class_id));
+    const activeClassRows = await db
       .prepare(
-        `SELECT 1 AS has_other
+        `SELECT cm.class_id
          FROM class_memberships cm
          INNER JOIN classes c ON c.id = cm.class_id
          WHERE cm.user_id = ?1
            AND cm.membership_status = 'active'
-           AND c.is_archived = 0
-         LIMIT 1`,
+           AND c.is_archived = 0`,
       )
       .bind(params.userId)
-      .first<{ has_other: number }>();
+      .all<{ class_id: string }>();
 
-    if (!otherActive) {
+    const hasOtherActive = (activeClassRows.results ?? []).some(
+      (r) => !blockedClassSet.has(r.class_id),
+    );
+
+    if (!hasOtherActive) {
       nextStatus = 'blocked';
       stmts.push(
         db
@@ -321,10 +348,16 @@ async function syncAllowlistEntriesToUser(
     }
   }
 
+  const lastLoginCutoffIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
   stmts.push(
     db
-      .prepare(`UPDATE app_users SET last_login_at = ?2 WHERE id = ?1`)
-      .bind(params.userId, params.nowIso),
+      .prepare(
+        `UPDATE app_users
+         SET last_login_at = ?2
+         WHERE id = ?1
+           AND (last_login_at IS NULL OR last_login_at < ?3)`,
+      )
+      .bind(params.userId, params.nowIso, lastLoginCutoffIso),
   );
 
   if (stmts.length > 0) {
@@ -348,12 +381,17 @@ async function resolvePendingOrUnregisteredStatus(
     .prepare(
       `SELECT
          (SELECT 1 FROM access_requests WHERE user_id = ?1 LIMIT 1) AS has_req,
-         (SELECT 1 FROM email_allowlist WHERE email = ?2 LIMIT 1) AS has_allow`,
+         (SELECT 1 FROM email_allowlist WHERE email = ?2 LIMIT 1) AS has_allow,
+         (SELECT 1 FROM section_enrollments WHERE email = ?2 LIMIT 1) AS has_enroll`,
     )
     .bind(userId, email)
-    .first<{ has_req: number | null; has_allow: number | null }>();
+    .first<{ has_req: number | null; has_allow: number | null; has_enroll: number | null }>();
 
-  if (hasRequestOrAllowlist?.has_req || hasRequestOrAllowlist?.has_allow) {
+  if (
+    hasRequestOrAllowlist?.has_req ||
+    hasRequestOrAllowlist?.has_allow ||
+    hasRequestOrAllowlist?.has_enroll
+  ) {
     return 'pending';
   }
   return 'unregistered';
@@ -872,31 +910,7 @@ export async function synchronizeAccountEmail(
   db: D1DatabaseLike,
   identity: NormalizedTokenIdentity,
 ): Promise<SyncProfileEmailResult> {
-  const row = await db
-    .prepare(
-      `SELECT
-         u.id,
-         u.email,
-         u.display_name,
-         u.student_code,
-         u.system_role,
-         u.account_status,
-         u.min_valid_auth_time
-       FROM user_identities ui
-       INNER JOIN app_users u ON u.id = ui.user_id
-       WHERE ui.firebase_uid = ?1
-       LIMIT 1`,
-    )
-    .bind(identity.firebaseUid)
-    .first<{
-      id: string;
-      email: string;
-      display_name: string;
-      student_code: string | null;
-      system_role: UserRole;
-      account_status: AccessStatus;
-      min_valid_auth_time: number | null;
-    }>();
+  const row = await findLinkedUserByFirebaseUid(db, identity.firebaseUid);
 
   if (!row) {
     throw new ApiHttpError(
@@ -906,12 +920,22 @@ export async function synchronizeAccountEmail(
     );
   }
 
+  assertLinkedIdentityIntegrity(row, identity.normalizedEmail);
+
   if (
     row.min_valid_auth_time !== null &&
     row.min_valid_auth_time !== undefined &&
     identity.authTime < row.min_valid_auth_time
   ) {
     throw new ApiHttpError(401, 'UNAUTHORIZED', 'Phiên đăng nhập đã bị thu hồi.');
+  }
+
+  if (row.account_status === 'blocked') {
+    throw new ApiHttpError(
+      403,
+      'ACCOUNT_BLOCKED',
+      'Tài khoản đang bị khóa quyền truy cập, không thể đồng bộ hồ sơ.',
+    );
   }
 
   const previousEmail = normalizeEmail(row.email);
@@ -932,7 +956,7 @@ export async function synchronizeAccountEmail(
       previousEmail,
       status: resolutionStatus,
       user:
-        resolutionStatus === 'blocked' || resolutionStatus === 'unregistered'
+        resolutionStatus === 'unregistered'
           ? null
           : {
               id: row.id,
@@ -959,8 +983,31 @@ export async function synchronizeAccountEmail(
     );
   }
 
+  const [oldAllowRowsRes, nextAllowRowsRes, oldEnrollRowsRes, nextEnrollRowsRes] = await Promise.all([
+    db
+      .prepare(`SELECT id, class_id, status FROM email_allowlist WHERE email = ?1`)
+      .bind(previousEmail)
+      .all<{ id: string; class_id: string; status: AccessStatus }>(),
+    db
+      .prepare(`SELECT id, class_id, status FROM email_allowlist WHERE email = ?1`)
+      .bind(nextEmail)
+      .all<{ id: string; class_id: string; status: AccessStatus }>(),
+    db
+      .prepare(`SELECT id, section_id, status FROM section_enrollments WHERE email = ?1`)
+      .bind(previousEmail)
+      .all<{ id: string; section_id: string; status: AccessStatus }>(),
+    db
+      .prepare(`SELECT id, section_id, status FROM section_enrollments WHERE email = ?1`)
+      .bind(nextEmail)
+      .all<{ id: string; section_id: string; status: AccessStatus }>(),
+  ]);
+
+  const nextAllowByClass = new Map(
+    (nextAllowRowsRes.results ?? []).map((entry) => [entry.class_id, entry]),
+  );
+
   const nowIso = new Date().toISOString();
-  await db.batch([
+  const batchStmts: D1PreparedStatement[] = [
     db
       .prepare(`UPDATE app_users SET email = ?2, updated_at = ?3 WHERE id = ?1`)
       .bind(row.id, nextEmail, nowIso),
@@ -971,9 +1018,67 @@ export async function synchronizeAccountEmail(
       .bind(identity.firebaseUid, nextEmail),
     db
       .prepare(
-        `UPDATE access_requests SET email = ?2 WHERE user_id = ?1`,
+        `UPDATE access_requests SET email = ?2 WHERE user_id = ?1 AND status = 'pending'`,
       )
       .bind(row.id, nextEmail),
+  ];
+
+  for (const oldAllow of oldAllowRowsRes.results ?? []) {
+    const existingTarget = nextAllowByClass.get(oldAllow.class_id);
+    if (existingTarget) {
+      if (oldAllow.status === 'blocked' && existingTarget.status !== 'blocked') {
+        batchStmts.push(
+          db
+            .prepare(
+              `UPDATE email_allowlist SET status = 'blocked', updated_at = ?2 WHERE id = ?1`,
+            )
+            .bind(existingTarget.id, nowIso),
+        );
+      }
+      batchStmts.push(
+        db.prepare(`DELETE FROM email_allowlist WHERE id = ?1`).bind(oldAllow.id),
+      );
+    } else {
+      batchStmts.push(
+        db
+          .prepare(
+            `UPDATE email_allowlist SET email = ?2, updated_at = ?3 WHERE id = ?1`,
+          )
+          .bind(oldAllow.id, nextEmail, nowIso),
+      );
+    }
+  }
+
+  const nextEnrollBySection = new Map(
+    (nextEnrollRowsRes.results ?? []).map((entry) => [entry.section_id, entry]),
+  );
+  for (const oldEnroll of oldEnrollRowsRes.results ?? []) {
+    const existingTarget = nextEnrollBySection.get(oldEnroll.section_id);
+    if (existingTarget) {
+      if (oldEnroll.status === 'blocked' && existingTarget.status !== 'blocked') {
+        batchStmts.push(
+          db
+            .prepare(
+              `UPDATE section_enrollments SET status = 'blocked', updated_at = ?2 WHERE id = ?1`,
+            )
+            .bind(existingTarget.id, nowIso),
+        );
+      }
+      batchStmts.push(
+        db.prepare(`DELETE FROM section_enrollments WHERE id = ?1`).bind(oldEnroll.id),
+      );
+    } else {
+      batchStmts.push(
+        db
+          .prepare(
+            `UPDATE section_enrollments SET email = ?2, updated_at = ?3 WHERE id = ?1`,
+          )
+          .bind(oldEnroll.id, nextEmail, nowIso),
+      );
+    }
+  }
+
+  batchStmts.push(
     buildAuditLogStatement(db, {
       actorUserId: row.id,
       actorEmail: nextEmail,
@@ -986,7 +1091,20 @@ export async function synchronizeAccountEmail(
       },
       createdAt: nowIso,
     }),
-  ]);
+  );
+
+  try {
+    await db.batch(batchStmts);
+  } catch (err) {
+    if (isSqliteUniqueConstraintError(err)) {
+      throw new ApiHttpError(
+        409,
+        'EMAIL_CONFLICT',
+        `Email mới "${nextEmail}" đã thuộc về một tài khoản khác.`,
+      );
+    }
+    throw err;
+  }
 
   const effectiveStatus = await syncAllowlistEntriesToUser(db, {
     userId: row.id,

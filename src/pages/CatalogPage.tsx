@@ -143,7 +143,7 @@ export function CatalogPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm tên chủ đề..."
-              className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white pl-9 pr-3 text-sm text-[#172422] placeholder:text-[#8A9996] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white pl-9 pr-3 text-sm text-[#172422] placeholder:text-[#5A6B68] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
             />
           </div>
         </div>
@@ -220,7 +220,7 @@ export function CatalogPage() {
                                     <div className="min-w-0 flex-1">
                                       <Link
                                         to={`/topic/${topic.id}`}
-                                        className="text-base font-semibold text-[#172422] hover:text-[#0B5D56]"
+                                        className="inline-flex min-h-[28px] items-center text-base font-semibold text-[#172422] hover:text-[#0B5D56]"
                                       >
                                         {topic.title}
                                       </Link>

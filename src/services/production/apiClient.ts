@@ -171,18 +171,36 @@ export class ApiClient {
     options?: {
       method?: string;
       body?: unknown;
+      timeoutMs?: number;
     },
   ): Promise<T> {
     const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
     const method = (options?.method ?? 'GET').toUpperCase();
     const hasBody = options?.body !== undefined;
     const bodyString = hasBody ? JSON.stringify(options.body) : undefined;
+    const timeoutMs = options?.timeoutMs ?? 30_000;
 
-    let res = await this.fetchImpl(url, {
-      method,
-      headers: await this.buildHeaders(false, hasBody),
-      body: bodyString,
-    });
+    const fetchWithTimeout = async (headers: Record<string, string>): Promise<Response> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await this.fetchImpl(url, {
+          method,
+          headers,
+          body: bodyString,
+          signal: controller.signal,
+        });
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          throw new ApiClientError(408, 'REQUEST_TIMEOUT', 'Yêu cầu quá thời gian chờ. Vui lòng thử lại.');
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    let res = await fetchWithTimeout(await this.buildHeaders(false, hasBody));
 
     // Retry once on 401 by forcing a fresh Firebase ID Token
     if (res.status === 401) {
@@ -194,11 +212,7 @@ export class ApiClient {
         if (hasBody) {
           retryHeaders['content-type'] = 'application/json';
         }
-        res = await this.fetchImpl(url, {
-          method,
-          headers: retryHeaders,
-          body: bodyString,
-        });
+        res = await fetchWithTimeout(retryHeaders);
       }
     }
 
@@ -214,7 +228,15 @@ export class ApiClient {
     if (!text) {
       return undefined as T;
     }
-    return JSON.parse(text) as T;
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw new ApiClientError(
+        res.status,
+        'INVALID_JSON',
+        'Phản hồi từ máy chủ không đúng định dạng JSON.',
+      );
+    }
   }
 
   public get<T>(path: string): Promise<T> {

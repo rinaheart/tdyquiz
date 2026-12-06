@@ -165,6 +165,10 @@ const AUTH_SESSION_SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
   'referrer-policy': 'strict-origin-when-cross-origin',
+  'strict-transport-security': 'max-age=31536000',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'cross-origin-resource-policy': 'same-origin',
 };
 
 function jsonResponse(
@@ -388,13 +392,13 @@ export function createAuthSessionHandler(deps: AuthSessionDependencies) {
     try {
       rawIdentity = await deps.tokenVerifier.verifyIdToken(token);
     } catch (err) {
+      const rateLimitErrorRes = await enforceSessionRateLimit(
+        `auth-session-unauth:${clientIpKey}`,
+      );
+      if (rateLimitErrorRes) {
+        return rateLimitErrorRes;
+      }
       if (err instanceof InvalidTokenError) {
-        const rateLimitErrorRes = await enforceSessionRateLimit(
-          `auth-session-unauth:${clientIpKey}`,
-        );
-        if (rateLimitErrorRes) {
-          return rateLimitErrorRes;
-        }
         return jsonResponse(
           401,
           { error: 'Unauthorized' },

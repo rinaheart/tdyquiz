@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     name: Verify (${{ matrix.os }})
@@ -41,7 +44,7 @@ jobs:
       - name: Verify dependency security advisories & zero runtime Firestore/gRPC exposure
         run: bun run verify:audit
 
-      - name: Apply local D1 migrations (0001 + 0002 + 0003 + 0004)
+      - name: Apply local D1 migrations (0001–0006)
         run: bun run d1:migrate:local
 
       - name: Run unit, service & local D1 integration tests

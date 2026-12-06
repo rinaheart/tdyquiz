@@ -232,6 +232,7 @@ export class FirebaseAuthService implements IAuthService {
 
     // Account switched or signed in cleanly in this or another tab
     this.clearCachedSessionAndBumpGeneration();
+    this.notifySubscribers(null);
     try {
       const session = await this.initializeFromCurrentUser(
         fbUser,

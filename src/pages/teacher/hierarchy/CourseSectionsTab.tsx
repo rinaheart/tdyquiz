@@ -1,0 +1,614 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  Ban,
+  CheckCircle2,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { useAppServices } from '../../../app/providers';
+import { ModalDialog } from '../../../components/common/ModalDialog';
+import type {
+  Course,
+  CourseSection,
+  SectionEnrollment,
+  StudentClass,
+  StudentClassMember,
+} from '../../../types/domain';
+
+export function CourseSectionsTab() {
+  const { user, dataService } = useAppServices();
+  const isOwner = user?.role === 'owner';
+
+  const [sections, setSections] = useState<CourseSection[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [studentClasses, setStudentClasses] = useState<StudentClass[]>([]);
+  const [selectedSectionId, setSelectedSectionId] = useState('');
+  const [enrollments, setEnrollments] = useState<SectionEnrollment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [enrollLoading, setEnrollLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Create Section form (Owner only)
+  const [secCode, setSecCode] = useState('');
+  const [secName, setSecName] = useState('');
+  const [secCourseId, setSecCourseId] = useState('');
+  const [secSize, setSecSize] = useState('32');
+  const [creatingSec, setCreatingSec] = useState(false);
+
+  // Enroll from Lớp SV modal (Owner only)
+  const [enrollModalOpen, setEnrollModalOpen] = useState(false);
+  const [sourceClassId, setSourceClassId] = useState('');
+  const [sourceMembers, setSourceMembers] = useState<StudentClassMember[]>([]);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [enrolling, setEnrolling] = useState(false);
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [secList, courseList, scList] = await Promise.all([
+        dataService.listCourseSections(),
+        dataService.listTeacherCourses(),
+        dataService.listStudentClasses(),
+      ]);
+      setSections(secList);
+      setCourses(courseList);
+      setStudentClasses(scList);
+      setSecCourseId((prev) => prev || courseList[0]?.id || '');
+      setSourceClassId((prev) => prev || scList[0]?.id || '');
+      setSelectedSectionId((prev) =>
+        prev && secList.some((s) => s.id === prev) ? prev : (secList[0]?.id ?? ''),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tải danh sách Lớp học phần.');
+    } finally {
+      setLoading(false);
+    }
+  }, [dataService]);
+
+  const loadEnrollments = useCallback(
+    async (sectionId: string) => {
+      if (!sectionId) {
+        setEnrollments([]);
+        return;
+      }
+      setEnrollLoading(true);
+      try {
+        const list = await dataService.listSectionEnrollments(sectionId);
+        setEnrollments(list);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Không thể tải danh sách sinh viên LHP.');
+      } finally {
+        setEnrollLoading(false);
+      }
+    },
+    [dataService],
+  );
+
+  useEffect(() => {
+    void loadOverview();
+  }, [loadOverview]);
+
+  useEffect(() => {
+    if (selectedSectionId) {
+      void loadEnrollments(selectedSectionId);
+    } else {
+      setEnrollments([]);
+    }
+  }, [selectedSectionId, loadEnrollments]);
+
+  useEffect(() => {
+    if (!enrollModalOpen || !sourceClassId) {
+      setSourceMembers([]);
+      setSelectedMemberIds([]);
+      return;
+    }
+    void dataService.listStudentClassMembers(sourceClassId).then((list) => {
+      setSourceMembers(list);
+      setSelectedMemberIds([]);
+    });
+  }, [enrollModalOpen, sourceClassId, dataService]);
+
+  const handleCreateSection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    const declaredSize = Number(secSize);
+    if (!secCode.trim() || !secName.trim() || !secCourseId) {
+      setError('Vui lòng nhập Mã LHP, Tên LHP và chọn Học phần.');
+      return;
+    }
+    try {
+      setCreatingSec(true);
+      const created = await dataService.createCourseSection({
+        code: secCode.trim(),
+        name: secName.trim(),
+        courseId: secCourseId,
+        declaredSize: Number.isInteger(declaredSize) && declaredSize >= 0 ? declaredSize : 0,
+      });
+      setSecCode('');
+      setSecName('');
+      setSecSize('32');
+      setSelectedSectionId(created.id);
+      setNotice(`Đã tạo Lớp học phần ${created.code} — ${created.name}.`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tạo Lớp học phần.');
+    } finally {
+      setCreatingSec(false);
+    }
+  };
+
+  const handleDeleteSection = async (sec: CourseSection) => {
+    setError(null);
+    setNotice(null);
+    try {
+      await dataService.deleteCourseSection(sec.id);
+      setNotice(`Đã xóa Lớp học phần ${sec.code}.`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xóa Lớp học phần.');
+    }
+  };
+
+  const handleEnrollFromClass = async (mode: 'all' | 'selected') => {
+    if (!selectedSectionId || !sourceClassId) return;
+    setError(null);
+    setNotice(null);
+    try {
+      setEnrolling(true);
+      const res = await dataService.enrollSectionFromClass(selectedSectionId, {
+        studentClassId: sourceClassId,
+        mode,
+        ...(mode === 'selected' ? { memberIds: selectedMemberIds } : {}),
+      });
+      setEnrollModalOpen(false);
+      setNotice(
+        `Đã gán ${res.enrolled.length} sinh viên vào LHP (bỏ qua ${res.skippedDuplicates.length} trùng email).`,
+      );
+      await Promise.all([loadOverview(), loadEnrollments(selectedSectionId)]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể gán sinh viên từ Lớp SV.');
+    } finally {
+      setEnrolling(false);
+    }
+  };
+
+  const handleUpdateEnrollmentStatus = async (
+    enr: SectionEnrollment,
+    nextStatus: SectionEnrollment['status'],
+  ) => {
+    if (!selectedSectionId) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await dataService.updateSectionEnrollment(selectedSectionId, enr.id, {
+        status: nextStatus,
+      });
+      setNotice(
+        nextStatus === 'active'
+          ? `Đã chấp nhận Gmail ${enr.email}.`
+          : `Đã cấm Gmail ${enr.email} khỏi LHP.`,
+      );
+      await Promise.all([loadOverview(), loadEnrollments(selectedSectionId)]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể cập nhật trạng thái ghi danh.');
+    }
+  };
+
+  const handleDeleteEnrollment = async (enr: SectionEnrollment) => {
+    if (!selectedSectionId) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await dataService.deleteSectionEnrollment(selectedSectionId, enr.id);
+      setNotice(`Đã xóa ${enr.email} khỏi LHP.`);
+      await Promise.all([loadOverview(), loadEnrollments(selectedSectionId)]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xóa sinh viên khỏi LHP.');
+    }
+  };
+
+  const selectedSection = sections.find((s) => s.id === selectedSectionId) ?? null;
+
+  return (
+    <div className="space-y-6">
+      {notice ? (
+        <div
+          className="flex items-center gap-2 rounded-lg border border-[#C6E4DC] bg-[#EBF5F3] px-4 py-3 text-sm text-[#0B5D56]"
+          role="status"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      ) : null}
+
+      {error ? (
+        <div
+          className="flex items-center gap-2 rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]"
+          role="alert"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Left: Form + Danh sách LHP */}
+        <div className="min-w-0 space-y-4 lg:col-span-5">
+          {isOwner ? (
+            <form
+              onSubmit={(e) => void handleCreateSection(e)}
+              className="rounded-xl border border-[#DFE6E3] bg-white p-5 space-y-3"
+            >
+              <h2 className="text-base font-semibold text-[#172422]">
+                Tạo Lớp học phần (LHP) mới (Owner)
+              </h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="cs-sec-code"
+                    className="block text-xs font-medium text-[#5A6B68]"
+                  >
+                    Mã LHP
+                  </label>
+                  <input
+                    id="cs-sec-code"
+                    type="text"
+                    value={secCode}
+                    onChange={(e) => setSecCode(e.target.value)}
+                    placeholder="LHP-DTH-N1"
+                    className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DFE6E3] px-3 text-sm uppercase focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                    required
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="cs-sec-size"
+                    className="block text-xs font-medium text-[#5A6B68]"
+                  >
+                    Sĩ số
+                  </label>
+                  <input
+                    id="cs-sec-size"
+                    type="number"
+                    min={0}
+                    max={10000}
+                    value={secSize}
+                    onChange={(e) => setSecSize(e.target.value)}
+                    className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DFE6E3] px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <label
+                  htmlFor="cs-sec-name"
+                  className="block text-xs font-medium text-[#5A6B68]"
+                >
+                  Tên Lớp học phần
+                </label>
+                <input
+                  id="cs-sec-name"
+                  type="text"
+                  value={secName}
+                  onChange={(e) => setSecName(e.target.value)}
+                  placeholder="Dịch tễ học & THNCKH - Nhóm 1"
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DFE6E3] px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                  required
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="cs-sec-course"
+                  className="block text-xs font-medium text-[#5A6B68]"
+                >
+                  Thuộc Học phần
+                </label>
+                <select
+                  id="cs-sec-course"
+                  value={secCourseId}
+                  onChange={(e) => setSecCourseId(e.target.value)}
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                  required
+                >
+                  <option value="">-- Chọn Học phần --</option>
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} — {c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="submit"
+                disabled={creatingSec}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#0B5D56] px-4 py-1.5 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {creatingSec ? 'Đang tạo...' : 'Tạo Lớp học phần'}
+              </button>
+            </form>
+          ) : (
+            <div className="rounded-xl border border-[#DFE6E3] bg-[#F6F8F7] p-4 text-xs text-[#5A6B68]">
+              Chỉ <strong>Owner</strong> mới được tạo/xóa LHP và gán danh sách SV. Giảng viên có quyền chấp nhận hoặc cấm Gmail SV trong LHP.
+            </div>
+          )}
+
+          <div className="rounded-xl border border-[#DFE6E3] bg-white p-5">
+            <h2 className="text-sm font-semibold text-[#172422]">
+              Danh sách Lớp học phần ({sections.length})
+            </h2>
+            {loading ? (
+              <p className="mt-3 text-xs text-[#5A6B68]">Đang tải...</p>
+            ) : sections.length === 0 ? (
+              <p className="mt-3 text-xs text-[#5A6B68]">Chưa có Lớp học phần nào.</p>
+            ) : (
+              <div className="mt-3 space-y-2">
+                {sections.map((sec) => {
+                  const selected = sec.id === selectedSectionId;
+                  return (
+                    <div
+                      key={sec.id}
+                      className={`flex items-center justify-between gap-2 rounded-lg border p-3 transition-colors ${
+                        selected
+                          ? 'border-[#0B5D56] bg-[#EBF5F3]'
+                          : 'border-[#EBF0EE] bg-white hover:bg-[#F6F8F7]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSectionId(sec.id)}
+                        className="flex-1 text-left"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-[#0B5D56]">
+                            {sec.code}
+                          </span>
+                          <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#5A6B68]">
+                            {sec.courseCode}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-sm font-medium text-[#172422]">{sec.name}</p>
+                        <p className="mt-1 text-xs text-[#5A6B68]">
+                          Sĩ số: <strong>{sec.declaredSize}</strong> · Số tài khoản:{' '}
+                          <strong className="text-[#0B5D56]">{sec.accountCount}</strong>
+                        </p>
+                      </button>
+                      {isOwner ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteSection(sec)}
+                          aria-label={`Xóa ${sec.code}`}
+                          className="rounded p-1.5 text-[#B91C1C] hover:bg-white"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right: Ghi danh & Chọn Lớp SV nguồn */}
+        <div className="min-w-0 space-y-4 lg:col-span-7">
+          {selectedSection ? (
+            <div className="rounded-xl border border-[#DFE6E3] bg-white p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-[#172422]">
+                    {selectedSection.code} — {selectedSection.name}
+                  </h2>
+                  <p className="text-xs text-[#5A6B68]">
+                    Học phần: <strong>{selectedSection.courseCode}</strong> ({selectedSection.courseTitle})
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EBF5F3] px-2.5 py-1 text-xs font-medium text-[#0B5D56]">
+                    <Users className="h-3.5 w-3.5" />
+                    {selectedSection.accountCount}/{selectedSection.declaredSize} tài khoản
+                  </span>
+                  {isOwner ? (
+                    <button
+                      type="button"
+                      onClick={() => setEnrollModalOpen(true)}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#0B5D56] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#084741]"
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      Gán SV từ Lớp SV
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {enrollLoading ? (
+                <p className="text-xs text-[#5A6B68]">Đang tải danh sách sinh viên...</p>
+              ) : enrollments.length === 0 ? (
+                <p className="text-xs text-[#5A6B68]">
+                  LHP chưa có sinh viên nào. Nhấn &quot;Gán SV từ Lớp SV&quot; để nạp toàn bộ lớp hoặc chia nhóm.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-[#EBF0EE] text-[#5A6B68]">
+                      <tr>
+                        <th className="py-2 pr-3 font-medium">Mã SV</th>
+                        <th className="py-2 pr-3 font-medium">Họ tên</th>
+                        <th className="py-2 pr-3 font-medium">Email Gmail</th>
+                        <th className="py-2 pr-3 font-medium">Trạng thái</th>
+                        <th className="py-2 text-right font-medium">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EBF0EE]">
+                      {enrollments.map((enr) => (
+                        <tr key={enr.id}>
+                          <td className="py-2 pr-3 font-mono font-medium text-[#172422]">
+                            {enr.studentCode || '—'}
+                          </td>
+                          <td className="py-2 pr-3 text-[#172422]">{enr.fullName}</td>
+                          <td className="py-2 pr-3 font-mono text-[#5A6B68]">{enr.email}</td>
+                          <td className="py-2 pr-3">
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                enr.status === 'active'
+                                  ? 'bg-[#EBF5F3] text-[#0B5D56]'
+                                  : enr.status === 'blocked'
+                                    ? 'bg-[#FEF2F2] text-[#B91C1C]'
+                                    : 'bg-[#FEF3C7] text-[#B45309]'
+                              }`}
+                            >
+                              {enr.status === 'active'
+                                ? 'Được phép'
+                                : enr.status === 'blocked'
+                                  ? 'Đã cấm'
+                                  : 'Chờ duyệt'}
+                            </span>
+                          </td>
+                          <td className="py-2 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              {enr.status !== 'active' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleUpdateEnrollmentStatus(enr, 'active')}
+                                  className="inline-flex items-center gap-1 rounded border border-[#C6E4DC] px-2 py-1 text-[11px] font-medium text-[#0B5D56] hover:bg-[#EBF5F3]"
+                                >
+                                  <ShieldCheck className="h-3 w-3" /> Accept
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleUpdateEnrollmentStatus(enr, 'blocked')}
+                                  className="inline-flex items-center gap-1 rounded border border-[#F5C6C6] px-2 py-1 text-[11px] font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
+                                >
+                                  <Ban className="h-3 w-3" /> Cấm
+                                </button>
+                              )}
+                              {isOwner ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteEnrollment(enr)}
+                                  aria-label={`Xóa ${enr.email}`}
+                                  className="rounded p-1 text-[#B91C1C] hover:bg-[#FEF2F2]"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-[#DFE6E3] bg-white p-6 text-sm text-[#5A6B68]">
+              Chọn hoặc tạo một Lớp học phần (LHP) ở bên trái để gán sinh viên.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Modal: Chọn Lớp SV nguồn (Gán toàn bộ hoặc Tick nhóm con) */}
+      <ModalDialog
+        open={Boolean(enrollModalOpen && selectedSection)}
+        title={selectedSection ? `Gán sinh viên vào ${selectedSection.code}` : 'Gán sinh viên từ Lớp SV'}
+        onClose={() => setEnrollModalOpen(false)}
+        busy={enrolling}
+        maxWidthClass="max-w-2xl"
+        closeLabel="Đóng hộp thoại gán sinh viên"
+      >
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="cs-source-class"
+                  className="block text-xs font-medium text-[#5A6B68]"
+                >
+                  Chọn Lớp SV nguồn
+                </label>
+                <select
+                  id="cs-source-class"
+                  value={sourceClassId}
+                  onChange={(e) => setSourceClassId(e.target.value)}
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                >
+                  {studentClasses.map((sc) => (
+                    <option key={sc.id} value={sc.id}>
+                      {sc.code} — {sc.name} ({sc.accountCount} SV)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="max-h-64 overflow-y-auto rounded-lg border border-[#DFE6E3] p-2 space-y-1">
+                {sourceMembers.length === 0 ? (
+                  <p className="p-3 text-xs text-[#5A6B68]">Lớp SV nguồn chưa có sinh viên.</p>
+                ) : (
+                  sourceMembers.map((m) => {
+                    const checked = selectedMemberIds.includes(m.id);
+                    return (
+                      <label
+                        key={m.id}
+                        className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-xs hover:bg-[#F6F8F7]"
+                      >
+                        <span className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              setSelectedMemberIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, m.id]
+                                  : prev.filter((id) => id !== m.id),
+                              );
+                            }}
+                          />
+                          <span className="font-mono font-medium">{m.studentCode}</span>
+                          <span>{m.fullName}</span>
+                        </span>
+                        <span className="font-mono text-[#5A6B68]">{m.email}</span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEnrollModalOpen(false)}
+                className="min-h-[40px] rounded-lg border border-[#DFE6E3] px-4 py-2 text-sm text-[#172422]"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={enrolling || selectedMemberIds.length === 0}
+                onClick={() => void handleEnrollFromClass('selected')}
+                className="min-h-[40px] rounded-lg border border-[#0B5D56] bg-white px-4 py-2 text-sm font-medium text-[#0B5D56] hover:bg-[#EBF5F3] disabled:opacity-50"
+              >
+                Gán nhóm đã tick ({selectedMemberIds.length})
+              </button>
+              <button
+                type="button"
+                disabled={enrolling || sourceMembers.length === 0}
+                onClick={() => void handleEnrollFromClass('all')}
+                className="min-h-[40px] rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
+              >
+                Gán toàn bộ lớp
+              </button>
+            </div>
+      </ModalDialog>
+    </div>
+  );
+}

@@ -1,18 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Archive,
+  BookOpen,
   CheckCircle2,
   Edit3,
   FileSpreadsheet,
   Plus,
   Search,
   Send,
+  Trash2,
   Upload,
-  X,
 } from 'lucide-react';
 import { useAppServices } from '../../app/providers';
 import { MarkdownContent } from '../../components/common/MarkdownContent';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import {
   DemoModeBanner,
   EmptyState,
@@ -21,6 +23,8 @@ import {
 } from '../../components/common/StateViews';
 import { AppShell } from '../../components/layout/AppShell';
 import type {
+  Course,
+  CourseLesson,
   Difficulty,
   ManagedQuestion,
   QuestionImportPreview,
@@ -54,18 +58,23 @@ function getQuestionStatusBadge(status: QuestionStatus): {
 }
 
 export function QuestionBankPage() {
-  const { dataService } = useAppServices();
+  const { user, dataService } = useAppServices();
+  const isOwner = user?.role === 'owner';
 
   const [questions, setQuestions] = useState<ManagedQuestion[]>([]);
   const [topics, setTopics] = useState<TopicWithStats[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   // Filters
+  const [courseFilter, setCourseFilter] = useState('all');
+  const [lessonFilter, setLessonFilter] = useState('all');
   const [topicFilter, setTopicFilter] = useState('all');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | Difficulty>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | QuestionStatus>('all');
+  const [tagFilter, setTagFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Create / Edit modal state
@@ -87,7 +96,8 @@ export function QuestionBankPage() {
 
   // Import modal state
   const [importOpen, setImportOpen] = useState(false);
-  const [importFormat, setImportFormat] = useState<'csv' | 'json'>('csv');
+  const [importFormat, setImportFormat] = useState<'csv' | 'json'>('json');
+  const [importCourseId, setImportCourseId] = useState('');
   const [importDefaultTopicId, setImportDefaultTopicId] = useState('');
   const [importContent, setImportContent] = useState('');
   const [previewResult, setPreviewResult] = useState<QuestionImportPreview | null>(null);
@@ -95,23 +105,39 @@ export function QuestionBankPage() {
   const [previewing, setPreviewing] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [importProgress, setImportProgress] = useState<string | null>(null);
+  const importIdempotencyRef = useRef<{ signature: string; key: string } | null>(null);
+
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [topicList, questionList] = await Promise.all([
+      const [courseList, topicList, questionList] = await Promise.all([
+        dataService.listTeacherCourses().catch(() => [] as Course[]),
         dataService.listTopics(),
         dataService.listTeacherQuestions({
+          courseId: courseFilter !== 'all' ? courseFilter : undefined,
+          lessonId: lessonFilter !== 'all' ? lessonFilter : undefined,
           topicId: topicFilter !== 'all' ? topicFilter : undefined,
           difficulty: difficultyFilter !== 'all' ? difficultyFilter : undefined,
           status: statusFilter !== 'all' ? statusFilter : undefined,
-          search: searchQuery.trim() || undefined,
+          tag: tagFilter.trim() || undefined,
+          search: debouncedSearch || undefined,
         }),
       ]);
+      setCourses(courseList);
       setTopics(topicList);
       setQuestions(questionList);
       setQTopicId((prev) => prev || topicList[0]?.id || '');
+      setImportCourseId((prev) => prev || courseList[0]?.id || '');
       setImportDefaultTopicId((prev) => prev || topicList[0]?.id || '');
     } catch (err) {
       setError(
@@ -120,7 +146,16 @@ export function QuestionBankPage() {
     } finally {
       setLoading(false);
     }
-  }, [dataService, topicFilter, difficultyFilter, statusFilter, searchQuery]);
+  }, [
+    dataService,
+    courseFilter,
+    lessonFilter,
+    topicFilter,
+    difficultyFilter,
+    statusFilter,
+    tagFilter,
+    debouncedSearch,
+  ]);
 
   useEffect(() => {
     void loadData();
@@ -231,6 +266,27 @@ export function QuestionBankPage() {
     }
   };
 
+  const selectedCourseObj = useMemo(
+    () => courses.find((c) => c.id === courseFilter) ?? null,
+    [courses, courseFilter],
+  );
+  const availableCourseLessons: CourseLesson[] = useMemo(
+    () => selectedCourseObj?.courseLessons ?? [],
+    [selectedCourseObj],
+  );
+
+  const handleDeleteQuestion = async (q: ManagedQuestion) => {
+    setNotice(null);
+    setError(null);
+    try {
+      await dataService.deleteQuestion(q.id);
+      setNotice(`Đã xóa câu hỏi${q.externalCode ? ` ${q.externalCode}` : ''}.`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xóa câu hỏi.');
+    }
+  };
+
   const handleArchive = async (id: string) => {
     setNotice(null);
     try {
@@ -289,6 +345,7 @@ export function QuestionBankPage() {
     setImportContent(text);
     setPreviewResult(null);
     setImportError(null);
+    e.target.value = '';
   };
 
   const handlePreviewImport = async () => {
@@ -302,6 +359,7 @@ export function QuestionBankPage() {
       const result = await dataService.previewQuestionImport({
         format: importFormat,
         content: importContent,
+        ...(importCourseId ? { courseId: importCourseId } : {}),
         ...(importDefaultTopicId ? { defaultTopicId: importDefaultTopicId } : {}),
       });
       setPreviewResult(result);
@@ -319,11 +377,19 @@ export function QuestionBankPage() {
     setImportProgress(null);
     try {
       setCommitting(true);
-      const idempotencyKey = crypto.randomUUID();
+      const signature = `${importFormat}::${importCourseId}::${importDefaultTopicId}::${importContent}`;
+      if (importIdempotencyRef.current?.signature !== signature) {
+        importIdempotencyRef.current = {
+          signature,
+          key: crypto.randomUUID(),
+        };
+      }
+      const idempotencyKey = importIdempotencyRef.current.key;
       const res = await dataService.commitQuestionImport(
         {
           format: importFormat,
           content: importContent,
+          ...(importCourseId ? { courseId: importCourseId } : {}),
           ...(importDefaultTopicId ? { defaultTopicId: importDefaultTopicId } : {}),
           idempotencyKey,
         },
@@ -335,12 +401,22 @@ export function QuestionBankPage() {
           },
         },
       );
+      importIdempotencyRef.current = null;
       setImportOpen(false);
       setPreviewResult(null);
       setImportProgress(null);
       setImportContent('');
+      const lessonBreakdown = res.lessonStats && res.lessonStats.length > 0
+        ? ` · Theo bài: ${res.lessonStats
+            .map((ls) => `${ls.lessonCode} (+${ls.insertedCount}/↻${ls.updatedCount})`)
+            .join(', ')}`
+        : '';
       setNotice(
-        `Đã nhập thành công ${res.importedCount}/${res.totalRows} câu hỏi (${res.skippedInvalidCount} dòng lỗi bị bỏ qua).`
+        `Đã nhập ${res.importedCount}/${res.totalRows} câu hỏi` +
+          (res.insertedCount !== undefined || res.updatedCount !== undefined
+            ? ` (${res.insertedCount ?? 0} thêm mới, ${res.updatedCount ?? 0} cập nhật)`
+            : '') +
+          ` (${res.skippedInvalidCount} dòng lỗi bị bỏ qua)${lessonBreakdown}.`,
       );
       await loadData();
     } catch (err) {
@@ -394,16 +470,94 @@ export function QuestionBankPage() {
           </div>
         </div>
 
+        {/* Course -> Lesson (B01..B08) Hierarchy Strip */}
+        {courses.length > 0 ? (
+          <section className="rounded-xl border border-[#DFE6E3] bg-white p-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#172422]">
+                <BookOpen className="h-4 w-4 text-[#0B5D56]" />
+                Học phần:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setCourseFilter('all');
+                  setLessonFilter('all');
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-medium ${
+                  courseFilter === 'all'
+                    ? 'bg-[#0B5D56] text-white'
+                    : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
+                }`}
+              >
+                Tất cả Học phần
+              </button>
+              {courses.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    setCourseFilter(c.id);
+                    setLessonFilter('all');
+                  }}
+                  className={`rounded-full px-3 py-1 text-xs font-medium ${
+                    courseFilter === c.id
+                      ? 'bg-[#0B5D56] text-white'
+                      : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
+                  }`}
+                >
+                  {c.code} ({c.questionCount ?? 0})
+                </button>
+              ))}
+            </div>
+
+            {availableCourseLessons.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#EBF0EE] pt-2.5">
+                <span className="text-xs font-medium text-[#5A6B68] mr-1">Bài học:</span>
+                <button
+                  type="button"
+                  onClick={() => setLessonFilter('all')}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                    lessonFilter === 'all'
+                      ? 'bg-[#EBF5F3] text-[#0B5D56] border border-[#C6E4DC]'
+                      : 'bg-[#F6F8F7] text-[#5A6B68] hover:text-[#172422]'
+                  }`}
+                >
+                  Tất cả bài
+                </button>
+                {availableCourseLessons.map((les) => (
+                  <button
+                    key={les.id}
+                    type="button"
+                    onClick={() => setLessonFilter(les.id)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                      lessonFilter === les.id
+                        ? 'bg-[#EBF5F3] text-[#0B5D56] border border-[#C6E4DC]'
+                        : 'bg-[#F6F8F7] text-[#5A6B68] hover:text-[#172422]'
+                    }`}
+                  >
+                    <span className="font-mono font-bold">{les.lessonCode}</span> · {les.lessonName} ({les.questionCount})
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
         {/* Filter Bar */}
-        <section className="grid gap-3 rounded-xl border border-[#DFE6E3] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="grid gap-3 rounded-xl border border-[#DFE6E3] bg-white p-4 sm:grid-cols-2 lg:grid-cols-5">
           <div>
-            <label className="block text-xs font-medium text-[#5A6B68]">
+            <label
+              htmlFor="qb-filter-topic"
+              className="block text-xs font-medium text-[#5A6B68]"
+            >
               Chủ đề
             </label>
             <select
+              id="qb-filter-topic"
               value={topicFilter}
               onChange={(e) => setTopicFilter(e.target.value)}
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
+              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
             >
               <option value="all">Tất cả chủ đề</option>
               {topics.map((t) => (
@@ -415,15 +569,19 @@ export function QuestionBankPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#5A6B68]">
+            <label
+              htmlFor="qb-filter-difficulty"
+              className="block text-xs font-medium text-[#5A6B68]"
+            >
               Độ khó
             </label>
             <select
+              id="qb-filter-difficulty"
               value={difficultyFilter}
               onChange={(e) =>
                 setDifficultyFilter(e.target.value as 'all' | Difficulty)
               }
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
+              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
             >
               <option value="all">Tất cả độ khó</option>
               <option value="easy">Dễ (Easy)</option>
@@ -433,15 +591,19 @@ export function QuestionBankPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#5A6B68]">
+            <label
+              htmlFor="qb-filter-status"
+              className="block text-xs font-medium text-[#5A6B68]"
+            >
               Trạng thái
             </label>
             <select
+              id="qb-filter-status"
               value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(e.target.value as 'all' | QuestionStatus)
               }
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
+              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="published">Đã xuất bản</option>
@@ -451,20 +613,41 @@ export function QuestionBankPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#5A6B68]">
+            <label
+              htmlFor="qb-filter-tag"
+              className="block text-xs font-medium text-[#5A6B68]"
+            >
+              Lọc theo Tag
+            </label>
+            <input
+              id="qb-filter-tag"
+              type="text"
+              value={tagFilter}
+              onChange={(e) => setTagFilter(e.target.value)}
+              placeholder="mon-dth, bang-so-lieu..."
+              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm placeholder:text-[#5A6B68] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="qb-filter-search"
+              className="block text-xs font-medium text-[#5A6B68]"
+            >
               Tìm kiếm câu hỏi / mã
             </label>
             <div className="relative mt-1">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A9996]"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6B68]"
                 aria-hidden="true"
               />
               <input
+                id="qb-filter-search"
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm nội dung hoặc external_code..."
-                className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white pl-9 pr-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
+                className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white pl-9 pr-3 py-1.5 text-sm placeholder:text-[#5A6B68] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
               />
             </div>
           </div>
@@ -553,6 +736,23 @@ export function QuestionBankPage() {
                           Lưu trữ
                         </button>
                       ) : null}
+                      {isOwner || q.createdByRole !== 'owner' ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteQuestion(q)}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#F5C6C6] bg-white px-3 py-1.5 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Xóa
+                        </button>
+                      ) : (
+                        <span
+                          title="Giảng viên không được phép xóa câu hỏi do Owner đưa lên"
+                          className="inline-flex min-h-[36px] items-center rounded-lg border border-[#EBF0EE] bg-[#F6F8F7] px-2.5 text-[11px] text-[#8A9996]"
+                        >
+                          Khóa (Owner)
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -565,11 +765,10 @@ export function QuestionBankPage() {
                       {q.tags.map((tag) => (
                         <span
                           key={tag}
-                          className={`rounded border px-2 py-0.5 font-mono text-[11px] ${
-                            tag === 'test-table'
+                          className={`rounded border px-2 py-0.5 font-mono text-[11px] ${tag === 'test-table'
                               ? 'border-[#C6E4DC] bg-[#EBF5F3] font-medium text-[#0B5D56]'
                               : 'border-[#EBF0EE] bg-[#F6F8F7] text-[#5A6B68]'
-                          }`}
+                            }`}
                         >
                           #{tag}
                         </span>
@@ -584,11 +783,10 @@ export function QuestionBankPage() {
                       return (
                         <li
                           key={opt.id}
-                          className={`rounded-lg border px-3 py-2 text-xs ${
-                            isCorrect
+                          className={`rounded-lg border px-3 py-2 text-xs ${isCorrect
                               ? 'border-[#0B5D56] bg-[#EBF5F3] font-medium text-[#0B5D56]'
                               : 'border-[#EBF0EE] bg-[#F6F8F7] text-[#5A6B68]'
-                          }`}
+                            }`}
                         >
                           <span className="font-mono font-semibold">
                             {opt.id}.
@@ -613,242 +811,256 @@ export function QuestionBankPage() {
       </div>
 
       {/* Create / Edit Question Modal */}
-      {formOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog"
-          aria-modal="true"
+      <ModalDialog
+        open={formOpen}
+        title={editingQuestion ? 'Chỉnh sửa câu hỏi' : 'Tạo câu hỏi mới'}
+        onClose={() => setFormOpen(false)}
+        busy={savingForm}
+        maxWidthClass="max-w-2xl"
+        closeLabel="Đóng biểu mẫu câu hỏi"
+      >
+        <form
+          onSubmit={(e) => void handleSaveQuestion(e)}
+          className="space-y-4"
         >
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#DFE6E3] bg-white p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-[#172422]">
-                {editingQuestion ? 'Chỉnh sửa câu hỏi' : 'Tạo câu hỏi mới'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setFormOpen(false)}
-                className="rounded-lg p-1.5 text-[#5A6B68] hover:bg-[#F6F8F7]"
-                aria-label="Đóng"
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="qb-q-topic"
+                className="block text-xs font-medium text-[#172422]"
               >
-                <X className="h-4 w-4" />
-              </button>
+                Chủ đề *
+              </label>
+              <select
+                id="qb-q-topic"
+                value={qTopicId}
+                onChange={(e) => setQTopicId(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              >
+                {topics.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.title}
+                  </option>
+                ))}
+              </select>
             </div>
-
-            <form
-              onSubmit={(e) => void handleSaveQuestion(e)}
-              className="mt-4 space-y-4"
-            >
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[#172422]">
-                    Chủ đề *
-                  </label>
-                  <select
-                    value={qTopicId}
-                    onChange={(e) => setQTopicId(e.target.value)}
-                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
-                  >
-                    {topics.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#172422]">
-                    Độ khó *
-                  </label>
-                  <select
-                    value={qDifficulty}
-                    onChange={(e) => setQDifficulty(e.target.value as Difficulty)}
-                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
-                  >
-                    <option value="easy">Dễ (Easy)</option>
-                    <option value="medium">Trung bình (Medium)</option>
-                    <option value="hard">Khó (Hard)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#172422]">
-                  Nội dung câu hỏi (Stem) *
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={qStem}
-                  onChange={(e) => setQStem(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-[#172422]">
-                    Phương án A *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={optA}
-                    onChange={(e) => setOptA(e.target.value)}
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#172422]">
-                    Phương án B *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={optB}
-                    onChange={(e) => setOptB(e.target.value)}
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#172422]">
-                    Phương án C *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={optC}
-                    onChange={(e) => setOptC(e.target.value)}
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#172422]">
-                    Phương án D *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={optD}
-                    onChange={(e) => setOptD(e.target.value)}
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="block text-xs font-medium text-[#172422]">
-                    Đáp án đúng *
-                  </label>
-                  <select
-                    value={qCorrectId}
-                    onChange={(e) => setQCorrectId(e.target.value)}
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
-                  >
-                    <option value="A">A</option>
-                    <option value="B">B</option>
-                    <option value="C">C</option>
-                    <option value="D">D</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#172422]">
-                    Trạng thái
-                  </label>
-                  <select
-                    value={qStatus}
-                    onChange={(e) =>
-                      setQStatus(e.target.value as QuestionStatus)
-                    }
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
-                  >
-                    <option value="published">Xuất bản ngay</option>
-                    <option value="draft">Lưu bản nháp</option>
-                    <option value="archived">Lưu trữ</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#172422]">
-                    Mã định danh (tùy chọn)
-                  </label>
-                  <input
-                    type="text"
-                    value={qExternalCode}
-                    onChange={(e) => setQExternalCode(e.target.value)}
-                    placeholder="VD: RESP-001"
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 py-1.5 font-mono text-sm focus:border-[#0B5D56] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#172422]">
-                  Giải thích đáp án *
-                </label>
-                <textarea
-                  rows={2}
-                  required
-                  value={qExplanation}
-                  onChange={(e) => setQExplanation(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
-                />
-              </div>
-
-              {formError ? (
-                <div
-                  className="flex items-start gap-2 rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
-                  role="alert"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{formError}</span>
-                </div>
-              ) : null}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setFormOpen(false)}
-                  className="inline-flex min-h-[42px] items-center rounded-lg border border-[#DFE6E3] px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7]"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingForm}
-                  className="inline-flex min-h-[42px] items-center rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-60"
-                >
-                  {savingForm ? 'Đang lưu...' : 'Lưu câu hỏi'}
-                </button>
-              </div>
-            </form>
+            <div>
+              <label
+                htmlFor="qb-q-difficulty"
+                className="block text-xs font-medium text-[#172422]"
+              >
+                Độ khó *
+              </label>
+              <select
+                id="qb-q-difficulty"
+                value={qDifficulty}
+                onChange={(e) => setQDifficulty(e.target.value as Difficulty)}
+                className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              >
+                <option value="easy">Dễ (Easy)</option>
+                <option value="medium">Trung bình (Medium)</option>
+                <option value="hard">Khó (Hard)</option>
+              </select>
+            </div>
           </div>
-        </div>
-      ) : null}
+
+          <div>
+            <label
+              htmlFor="qb-q-stem"
+              className="block text-xs font-medium text-[#172422]"
+            >
+              Nội dung câu hỏi (Stem) *
+            </label>
+            <textarea
+              id="qb-q-stem"
+              rows={3}
+              required
+              value={qStem}
+              onChange={(e) => setQStem(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="qb-opt-a"
+                className="block text-xs font-medium text-[#172422]"
+              >
+                Phương án A *
+              </label>
+              <input
+                id="qb-opt-a"
+                type="text"
+                required
+                value={optA}
+                onChange={(e) => setOptA(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="qb-opt-b"
+                className="block text-xs font-medium text-[#172422]"
+              >
+                Phương án B *
+              </label>
+              <input
+                id="qb-opt-b"
+                type="text"
+                required
+                value={optB}
+                onChange={(e) => setOptB(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="qb-opt-c"
+                className="block text-xs font-medium text-[#172422]"
+              >
+                Phương án C *
+              </label>
+              <input
+                id="qb-opt-c"
+                type="text"
+                required
+                value={optC}
+                onChange={(e) => setOptC(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="qb-opt-d"
+                className="block text-xs font-medium text-[#172422]"
+              >
+                Phương án D *
+              </label>
+              <input
+                id="qb-opt-d"
+                type="text"
+                required
+                value={optD}
+                onChange={(e) => setOptD(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label
+                htmlFor="qb-q-correct"
+                className="block text-xs font-medium text-[#172422]"
+              >
+                Đáp án đúng *
+              </label>
+              <select
+                id="qb-q-correct"
+                value={qCorrectId}
+                onChange={(e) => setQCorrectId(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              >
+                <option value="A">A</option>
+                <option value="B">B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="qb-q-status"
+                className="block text-xs font-medium text-[#172422]"
+              >
+                Trạng thái
+              </label>
+              <select
+                id="qb-q-status"
+                value={qStatus}
+                onChange={(e) =>
+                  setQStatus(e.target.value as QuestionStatus)
+                }
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              >
+                <option value="published">Xuất bản ngay</option>
+                <option value="draft">Lưu bản nháp</option>
+                <option value="archived">Lưu trữ</option>
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="qb-q-code"
+                className="block text-xs font-medium text-[#172422]"
+              >
+                Mã định danh (tùy chọn)
+              </label>
+              <input
+                id="qb-q-code"
+                type="text"
+                value={qExternalCode}
+                onChange={(e) => setQExternalCode(e.target.value)}
+                placeholder="VD: RESP-001"
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 py-1.5 font-mono text-sm placeholder:text-[#5A6B68] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="qb-q-explanation"
+              className="block text-xs font-medium text-[#172422]"
+            >
+              Giải thích đáp án *
+            </label>
+            <textarea
+              id="qb-q-explanation"
+              rows={2}
+              required
+              value={qExplanation}
+              onChange={(e) => setQExplanation(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+            />
+          </div>
+
+          {formError ? (
+            <div
+              className="flex items-start gap-2 rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
+              role="alert"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          ) : null}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setFormOpen(false)}
+              className="inline-flex min-h-[42px] items-center rounded-lg border border-[#DFE6E3] px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7]"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={savingForm}
+              className="inline-flex min-h-[42px] items-center rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-60"
+            >
+              {savingForm ? 'Đang lưu...' : 'Lưu câu hỏi'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Bulk CSV / JSON Import Modal */}
-      {importOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl border border-[#DFE6E3] bg-white p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileSpreadsheet className="h-5 w-5 text-[#0B5D56]" />
-                <h2 className="text-lg font-semibold text-[#172422]">
-                  Nhập câu hỏi hàng loạt (CSV / JSON)
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setImportOpen(false)}
-                className="rounded-lg p-1.5 text-[#5A6B68] hover:bg-[#F6F8F7]"
-                aria-label="Đóng"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      <ModalDialog
+        open={importOpen}
+        title="Nhập câu hỏi hàng loạt (CSV / JSON)"
+        onClose={() => setImportOpen(false)}
+        busy={previewing || committing}
+        maxWidthClass="max-w-3xl"
+        closeLabel="Đóng hộp thoại nhập câu hỏi"
+      >
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -858,11 +1070,10 @@ export function QuestionBankPage() {
                     setImportFormat('csv');
                     setPreviewResult(null);
                   }}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                    importFormat === 'csv'
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium ${importFormat === 'csv'
                       ? 'bg-[#0B5D56] text-white'
                       : 'border border-[#DFE6E3] bg-white text-[#5A6B68]'
-                  }`}
+                    }`}
                 >
                   Định dạng CSV
                 </button>
@@ -872,11 +1083,10 @@ export function QuestionBankPage() {
                     setImportFormat('json');
                     setPreviewResult(null);
                   }}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                    importFormat === 'json'
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium ${importFormat === 'json'
                       ? 'bg-[#0B5D56] text-white'
                       : 'border border-[#DFE6E3] bg-white text-[#5A6B68]'
-                  }`}
+                    }`}
                 >
                   Định dạng JSON
                 </button>
@@ -901,32 +1111,63 @@ export function QuestionBankPage() {
               </label>
             </div>
 
-            <div className="mt-3">
-              <label
-                htmlFor="import-default-topic"
-                className="block text-xs font-medium text-[#172422]"
-              >
-                Chủ đề mặc định (dùng khi tệp không có cột topic_id khớp trực tiếp)
-              </label>
-              <select
-                id="import-default-topic"
-                value={importDefaultTopicId}
-                onChange={(e) => {
-                  setImportDefaultTopicId(e.target.value);
-                  setPreviewResult(null);
-                }}
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
-              >
-                <option value="">-- Yêu cầu tệp chỉ định topic_id --</option>
-                {topics.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title} ({t.id})
-                  </option>
-                ))}
-              </select>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="import-course-id"
+                  className="block text-xs font-medium text-[#172422]"
+                >
+                  Học phần đích (bắt buộc cho JSON 11 cột B01..B08)
+                </label>
+                <select
+                  id="import-course-id"
+                  value={importCourseId}
+                  onChange={(e) => {
+                    setImportCourseId(e.target.value);
+                    setPreviewResult(null);
+                  }}
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none"
+                >
+                  <option value="">-- Nhập theo topic_id thủ công (Legacy) --</option>
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} — {c.title} ({c.courseLessons?.length ?? 0} bài)
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="import-default-topic"
+                  className="block text-xs font-medium text-[#172422]"
+                >
+                  Chủ đề mặc định (khi không chọn Học phần đích)
+                </label>
+                <select
+                  id="import-default-topic"
+                  disabled={Boolean(importCourseId)}
+                  value={importDefaultTopicId}
+                  onChange={(e) => {
+                    setImportDefaultTopicId(e.target.value);
+                    setPreviewResult(null);
+                  }}
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none disabled:bg-[#F6F8F7] disabled:opacity-60"
+                >
+                  <option value="">-- Yêu cầu tệp chỉ định topic_id --</option>
+                  {topics.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title} ({t.id})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
+            <label htmlFor="import-content-textarea" className="sr-only">
+              Nội dung CSV hoặc JSON câu hỏi
+            </label>
             <textarea
+              id="import-content-textarea"
               rows={8}
               value={importContent}
               onChange={(e) => {
@@ -938,7 +1179,7 @@ export function QuestionBankPage() {
                   ? 'external_code,topic_id,difficulty,stem,option_a,option_b,option_c,option_d,correct_option_id,explanation,status (hoặc mẫu 18 cột có question_text, correct_option, topic, tags)'
                   : '[{"topicId":"...","difficulty":"easy","stem":"...","options":[...],"correctOptionId":"A","explanation":"..."}]'
               }
-              className="mt-3 w-full rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-3 font-mono text-xs text-[#172422] focus:border-[#0B5D56] focus:bg-white focus:outline-none"
+              className="mt-3 w-full rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-3 font-mono text-xs text-[#172422] placeholder:text-[#5A6B68] focus:border-[#0B5D56] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
             />
 
             <p className="mt-2 text-xs text-[#5A6B68]">
@@ -981,15 +1222,27 @@ export function QuestionBankPage() {
                     </span>
                   </div>
                 </div>
+                {previewResult.missingLessons && previewResult.missingLessons.length > 0 ? (
+                  <div className="mt-2 rounded-md border border-[#F5C6C6] bg-[#FEF2F2] p-2.5 text-xs text-[#991B1B]">
+                    <p className="font-semibold">
+                      Từ chối atomic: Thiếu {previewResult.missingLessons.length} bài học trong Học phần:
+                    </p>
+                    <p className="mt-1 font-mono">
+                      {previewResult.missingLessons
+                        .slice(0, 8)
+                        .map((m) => `[${m.externalCode}, ${m.topic}]`)
+                        .join(', ')}
+                    </p>
+                  </div>
+                ) : null}
                 <div className="mt-3 max-h-48 space-y-2 overflow-y-auto">
                   {previewResult.rows.map((row) => (
                     <div
                       key={row.rowNumber}
-                      className={`rounded-md border px-3 py-2 text-xs ${
-                        row.isValid
+                      className={`rounded-md border px-3 py-2 text-xs ${row.isValid
                           ? 'border-[#C6E4DC] bg-white text-[#172422]'
                           : 'border-[#F5C6C6] bg-[#FEF2F2] text-[#991B1B]'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between gap-2 font-medium">
                         <span>
@@ -1041,9 +1294,7 @@ export function QuestionBankPage() {
                   : `Nhập ${previewResult?.validCount ?? 0} câu hợp lệ`}
               </button>
             </div>
-          </div>
-        </div>
-      ) : null}
+      </ModalDialog>
     </AppShell>
   );
 }

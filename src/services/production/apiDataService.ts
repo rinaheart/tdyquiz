@@ -6,12 +6,20 @@ import type {
   AssignTeacherInput,
   AttemptHistoryRow,
   AttemptResultPayload,
+  BulkStudentClassMembersResult,
   ChapterSetupInput,
   ClassInput,
   Course,
+  CourseLesson,
+  CourseLessonsSyncResult,
+  CourseSection,
+  CourseSectionInput,
   CourseSetupInput,
   CreateAccessRequestInput,
   DemoClass,
+  EnrollFromClassInput,
+  EnrollFromClassResult,
+  ImportLessonStat,
   LessonSetupInput,
   ManagedClass,
   ManagedQuestion,
@@ -21,7 +29,12 @@ import type {
   QuestionInput,
   SaveResponseInput,
   SaveResponseResult,
+  SectionEnrollment,
   StartAttemptInput,
+  StudentClass,
+  StudentClassInput,
+  StudentClassMember,
+  StudentClassMemberInput,
   StudentDashboardSummary,
   TeacherAccountSummary,
   TeacherDashboardSummary,
@@ -292,9 +305,12 @@ export class ApiDataService implements IDataService {
     filters?: QuestionListFilter,
   ): Promise<ManagedQuestion[]> {
     const params = new URLSearchParams();
+    if (filters?.courseId) params.set('courseId', filters.courseId);
+    if (filters?.lessonId) params.set('lessonId', filters.lessonId);
     if (filters?.topicId) params.set('topicId', filters.topicId);
     if (filters?.difficulty) params.set('difficulty', filters.difficulty);
     if (filters?.status) params.set('status', filters.status);
+    if (filters?.tag) params.set('tag', filters.tag);
     if (filters?.search) params.set('search', filters.search);
     const qs = params.toString();
     const res = await this.client.get<{ questions: ManagedQuestion[] }>(
@@ -338,9 +354,16 @@ export class ApiDataService implements IDataService {
     return res.question;
   }
 
+  public async deleteQuestion(id: string): Promise<void> {
+    await this.client.delete<{ ok: boolean }>(
+      `/api/teacher/questions/${encodeURIComponent(id)}`,
+    );
+  }
+
   public previewQuestionImport(input: {
     format: 'csv' | 'json';
     content: string;
+    courseId?: string;
     defaultTopicId?: string;
   }): Promise<QuestionImportPreview> {
     return this.client.post<QuestionImportPreview>(
@@ -371,10 +394,13 @@ export class ApiDataService implements IDataService {
 
     const totalChunks = input.totalChunks ?? chunks.length;
     let totalImported = 0;
+    let totalInserted = 0;
+    let totalUpdated = 0;
     let totalSkipped = 0;
     let totalBatches = 0;
     let importJobId: string | undefined;
     let allDeduplicated = chunks.length > 0;
+    const mergedLessonStats = new Map<string, ImportLessonStat>();
 
     for (let idx = 0; idx < chunks.length; idx += 1) {
       const effectiveChunkIndex = hasExplicitChunk ? (input.chunkIndex ?? 0) : idx;
@@ -388,6 +414,7 @@ export class ApiDataService implements IDataService {
             {
               format: input.format,
               content: chunks[idx],
+              ...(input.courseId ? { courseId: input.courseId } : {}),
               defaultTopicId: input.defaultTopicId,
               idempotencyKey,
               chunkIndex: effectiveChunkIndex,
@@ -408,13 +435,25 @@ export class ApiDataService implements IDataService {
             err instanceof ApiClientError &&
             err.status === 409 &&
             (details?.recoverable === true || details?.reason === 'CHUNK_IN_PROGRESS');
+          const isRateLimited =
+            err instanceof ApiClientError && err.status === 429;
           const retryable =
             !(err instanceof ApiClientError) ||
             err.status >= 500 ||
-            isRecoverableConflict;
+            isRecoverableConflict ||
+            isRateLimited;
           if (!retryable || attempt === 2) {
             break;
           }
+          const retryAfterSec =
+            typeof details?.retryAfterSeconds === 'number' &&
+            Number.isFinite(details.retryAfterSeconds)
+              ? Math.min(Math.max(details.retryAfterSeconds, 1), 65)
+              : null;
+          const backoffMs = isRateLimited && retryAfterSec !== null
+            ? retryAfterSec * 1000
+            : Math.min(300 * Math.pow(3, attempt), 3000);
+          await new Promise((resolve) => setTimeout(resolve, backoffMs));
         }
       }
 
@@ -437,6 +476,8 @@ export class ApiDataService implements IDataService {
       totalImported = chunkResult.importJobId
         ? chunkResult.importedCount
         : totalImported + (chunkResult.chunkImportedCount ?? chunkResult.importedCount);
+      totalInserted += chunkResult.insertedCount ?? 0;
+      totalUpdated += chunkResult.updatedCount ?? 0;
       totalSkipped = chunkResult.importJobId
         ? chunkResult.skippedInvalidCount
         : totalSkipped + chunkResult.skippedInvalidCount;
@@ -445,6 +486,17 @@ export class ApiDataService implements IDataService {
         : totalBatches + chunkResult.chunksCommitted;
       if (!chunkResult.deduplicated) {
         allDeduplicated = false;
+      }
+      for (const ls of chunkResult.lessonStats ?? []) {
+        const prev = mergedLessonStats.get(ls.lessonCode) ?? {
+          lessonCode: ls.lessonCode,
+          lessonName: ls.lessonName,
+          insertedCount: 0,
+          updatedCount: 0,
+        };
+        prev.insertedCount += ls.insertedCount;
+        prev.updatedCount += ls.updatedCount;
+        mergedLessonStats.set(ls.lessonCode, prev);
       }
 
       options?.onProgress?.({
@@ -459,6 +511,9 @@ export class ApiDataService implements IDataService {
       format: input.format,
       totalRows: totalRows || totalImported + totalSkipped,
       importedCount: totalImported,
+      ...(totalInserted > 0 || totalUpdated > 0
+        ? { insertedCount: totalInserted, updatedCount: totalUpdated }
+        : {}),
       skippedInvalidCount: totalSkipped,
       chunksCommitted: totalBatches,
       importJobId,
@@ -469,6 +524,13 @@ export class ApiDataService implements IDataService {
       status: 'completed',
       deduplicated: allDeduplicated,
       partial: false,
+      ...(mergedLessonStats.size > 0
+        ? {
+            lessonStats: Array.from(mergedLessonStats.values()).sort((a, b) =>
+              a.lessonCode.localeCompare(b.lessonCode),
+            ),
+          }
+        : {}),
     };
   }
 
@@ -558,6 +620,182 @@ export class ApiDataService implements IDataService {
       input,
     );
     return res.topic;
+  }
+
+  public async listStudentClasses(): Promise<StudentClass[]> {
+    const res = await this.client.get<{ studentClasses: StudentClass[] }>(
+      '/api/teacher/student-classes',
+    );
+    return res.studentClasses;
+  }
+
+  public async createStudentClass(input: StudentClassInput): Promise<StudentClass> {
+    const res = await this.client.post<{ studentClass: StudentClass }>(
+      '/api/teacher/student-classes',
+      input,
+    );
+    return res.studentClass;
+  }
+
+  public async updateStudentClass(
+    id: string,
+    input: Partial<StudentClassInput>,
+  ): Promise<StudentClass> {
+    const res = await this.client.patch<{ studentClass: StudentClass }>(
+      `/api/teacher/student-classes/${encodeURIComponent(id)}`,
+      input,
+    );
+    return res.studentClass;
+  }
+
+  public async deleteStudentClass(id: string): Promise<void> {
+    await this.client.delete<{ ok: boolean }>(
+      `/api/teacher/student-classes/${encodeURIComponent(id)}`,
+    );
+  }
+
+  public async listStudentClassMembers(studentClassId: string): Promise<StudentClassMember[]> {
+    const res = await this.client.get<{ members: StudentClassMember[] }>(
+      `/api/teacher/student-classes/${encodeURIComponent(studentClassId)}/members`,
+    );
+    return res.members;
+  }
+
+  public async addStudentClassMember(
+    studentClassId: string,
+    input: StudentClassMemberInput,
+  ): Promise<StudentClassMember> {
+    const res = await this.client.post<{ member: StudentClassMember }>(
+      `/api/teacher/student-classes/${encodeURIComponent(studentClassId)}/members`,
+      input,
+    );
+    return res.member;
+  }
+
+  public async bulkAddStudentClassMembers(
+    studentClassId: string,
+    rawText: string,
+  ): Promise<BulkStudentClassMembersResult> {
+    return this.client.post<BulkStudentClassMembersResult>(
+      `/api/teacher/student-classes/${encodeURIComponent(studentClassId)}/members/bulk`,
+      { rawText },
+    );
+  }
+
+  public async updateStudentClassMember(
+    studentClassId: string,
+    memberId: string,
+    input: Partial<StudentClassMemberInput>,
+  ): Promise<StudentClassMember> {
+    const res = await this.client.patch<{ member: StudentClassMember }>(
+      `/api/teacher/student-classes/${encodeURIComponent(studentClassId)}/members/${encodeURIComponent(memberId)}`,
+      input,
+    );
+    return res.member;
+  }
+
+  public async deleteStudentClassMember(studentClassId: string, memberId: string): Promise<void> {
+    await this.client.delete<{ ok: boolean }>(
+      `/api/teacher/student-classes/${encodeURIComponent(studentClassId)}/members/${encodeURIComponent(memberId)}`,
+    );
+  }
+
+  public async listTeacherCourses(): Promise<Course[]> {
+    const res = await this.client.get<{ courses: Course[] }>('/api/teacher/courses');
+    return res.courses;
+  }
+
+  public async updateCourse(id: string, input: Partial<CourseSetupInput>): Promise<Course> {
+    const res = await this.client.patch<{ course: Course }>(
+      `/api/teacher/courses/${encodeURIComponent(id)}`,
+      input,
+    );
+    return res.course;
+  }
+
+  public async getCourseLessons(courseId: string): Promise<CourseLesson[]> {
+    const res = await this.client.get<{ lessons: CourseLesson[] }>(
+      `/api/teacher/courses/${encodeURIComponent(courseId)}/lessons`,
+    );
+    return res.lessons;
+  }
+
+  public async syncCourseLessons(
+    courseId: string,
+    rawLines: string,
+  ): Promise<CourseLessonsSyncResult> {
+    return this.client.put<CourseLessonsSyncResult>(
+      `/api/teacher/courses/${encodeURIComponent(courseId)}/lessons`,
+      { rawLines },
+    );
+  }
+
+  public async listCourseSections(): Promise<CourseSection[]> {
+    const res = await this.client.get<{ sections: CourseSection[] }>('/api/teacher/sections');
+    return res.sections;
+  }
+
+  public async createCourseSection(input: CourseSectionInput): Promise<CourseSection> {
+    const res = await this.client.post<{ section: CourseSection }>('/api/teacher/sections', input);
+    return res.section;
+  }
+
+  public async updateCourseSection(
+    id: string,
+    input: Partial<CourseSectionInput>,
+  ): Promise<CourseSection> {
+    const res = await this.client.patch<{ section: CourseSection }>(
+      `/api/teacher/sections/${encodeURIComponent(id)}`,
+      input,
+    );
+    return res.section;
+  }
+
+  public async deleteCourseSection(id: string): Promise<void> {
+    await this.client.delete<{ ok: boolean }>(
+      `/api/teacher/sections/${encodeURIComponent(id)}`,
+    );
+  }
+
+  public async listSectionEnrollments(sectionId: string): Promise<SectionEnrollment[]> {
+    const res = await this.client.get<{ enrollments: SectionEnrollment[] }>(
+      `/api/teacher/sections/${encodeURIComponent(sectionId)}/enrollments`,
+    );
+    return res.enrollments;
+  }
+
+  public async enrollSectionFromClass(
+    sectionId: string,
+    input: EnrollFromClassInput,
+  ): Promise<EnrollFromClassResult> {
+    return this.client.post<EnrollFromClassResult>(
+      `/api/teacher/sections/${encodeURIComponent(sectionId)}/enroll-from-class`,
+      input,
+    );
+  }
+
+  public async updateSectionEnrollment(
+    sectionId: string,
+    enrollmentId: string,
+    input: { status: SectionEnrollment['status'] },
+  ): Promise<SectionEnrollment> {
+    const res = await this.client.patch<{ enrollment: SectionEnrollment }>(
+      `/api/teacher/sections/${encodeURIComponent(sectionId)}/enrollments/${encodeURIComponent(enrollmentId)}`,
+      input,
+    );
+    return res.enrollment;
+  }
+
+  public async deleteSectionEnrollment(sectionId: string, enrollmentId: string): Promise<void> {
+    await this.client.delete<{ ok: boolean }>(
+      `/api/teacher/sections/${encodeURIComponent(sectionId)}/enrollments/${encodeURIComponent(enrollmentId)}`,
+    );
+  }
+
+  public async deleteUserAccount(userId: string): Promise<void> {
+    await this.client.delete<{ ok: boolean }>(
+      `/api/owner/users/${encodeURIComponent(userId)}`,
+    );
   }
 
   public async resetDemoData(): Promise<void> {

@@ -6,13 +6,20 @@ import type {
   AssignTeacherInput,
   AttemptHistoryRow,
   AttemptResultPayload,
+  BulkStudentClassMembersResult,
   ChapterSetupInput,
   ClassInput,
   Course,
+  CourseLesson,
+  CourseLessonsSyncResult,
+  CourseSection,
+  CourseSectionInput,
   CourseSetupInput,
   CreateAccessRequestInput,
   DemoClass,
   Difficulty,
+  EnrollFromClassInput,
+  EnrollFromClassResult,
   LessonSetupInput,
   ManagedClass,
   ManagedQuestion,
@@ -23,7 +30,12 @@ import type {
   QuestionStatus,
   SaveResponseInput,
   SaveResponseResult,
+  SectionEnrollment,
   StartAttemptInput,
+  StudentClass,
+  StudentClassInput,
+  StudentClassMember,
+  StudentClassMemberInput,
   StudentDashboardSummary,
   TeacherAccountSummary,
   TeacherDashboardSummary,
@@ -39,9 +51,12 @@ export interface BulkAddAllowlistResult {
 }
 
 export interface QuestionListFilter {
+  courseId?: string;
+  lessonId?: string;
   topicId?: string;
   difficulty?: Difficulty;
   status?: QuestionStatus;
+  tag?: string;
   search?: string;
 }
 
@@ -92,9 +107,11 @@ export interface IDataService {
   ): Promise<ManagedQuestion>;
   publishQuestion(id: string): Promise<ManagedQuestion>;
   archiveQuestion(id: string): Promise<ManagedQuestion>;
+  deleteQuestion(id: string): Promise<void>;
   previewQuestionImport(input: {
     format: 'csv' | 'json';
     content: string;
+    courseId?: string;
     defaultTopicId?: string;
   }): Promise<QuestionImportPreview>;
   commitQuestionImport(
@@ -124,6 +141,50 @@ export interface IDataService {
     input: LessonSetupInput
   ): Promise<{ id: string; title: string; summary: string }>;
   createTopic(input: TopicSetupInput): Promise<Topic>;
+
+  // 4-Tier Academic Hierarchy v2 (Lớp SV -> Học phần/Bài -> Lớp học phần -> Câu hỏi)
+  listStudentClasses(): Promise<StudentClass[]>;
+  createStudentClass(input: StudentClassInput): Promise<StudentClass>;
+  updateStudentClass(id: string, input: Partial<StudentClassInput>): Promise<StudentClass>;
+  deleteStudentClass(id: string): Promise<void>;
+  listStudentClassMembers(studentClassId: string): Promise<StudentClassMember[]>;
+  addStudentClassMember(
+    studentClassId: string,
+    input: StudentClassMemberInput,
+  ): Promise<StudentClassMember>;
+  bulkAddStudentClassMembers(
+    studentClassId: string,
+    rawText: string,
+  ): Promise<BulkStudentClassMembersResult>;
+  updateStudentClassMember(
+    studentClassId: string,
+    memberId: string,
+    input: Partial<StudentClassMemberInput>,
+  ): Promise<StudentClassMember>;
+  deleteStudentClassMember(studentClassId: string, memberId: string): Promise<void>;
+
+  listTeacherCourses(): Promise<Course[]>;
+  updateCourse(id: string, input: Partial<CourseSetupInput>): Promise<Course>;
+  getCourseLessons(courseId: string): Promise<CourseLesson[]>;
+  syncCourseLessons(courseId: string, rawLines: string): Promise<CourseLessonsSyncResult>;
+
+  listCourseSections(): Promise<CourseSection[]>;
+  createCourseSection(input: CourseSectionInput): Promise<CourseSection>;
+  updateCourseSection(id: string, input: Partial<CourseSectionInput>): Promise<CourseSection>;
+  deleteCourseSection(id: string): Promise<void>;
+  listSectionEnrollments(sectionId: string): Promise<SectionEnrollment[]>;
+  enrollSectionFromClass(
+    sectionId: string,
+    input: EnrollFromClassInput,
+  ): Promise<EnrollFromClassResult>;
+  updateSectionEnrollment(
+    sectionId: string,
+    enrollmentId: string,
+    input: { status: SectionEnrollment['status'] },
+  ): Promise<SectionEnrollment>;
+  deleteSectionEnrollment(sectionId: string, enrollmentId: string): Promise<void>;
+
+  deleteUserAccount(userId: string): Promise<void>;
 
   resetDemoData(): Promise<void>;
 }

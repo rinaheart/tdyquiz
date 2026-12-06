@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Ban,
   CheckCircle2,
-  ClipboardCheck,
   Clock,
   LogOut,
   RefreshCw,
@@ -11,12 +10,14 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAppServices } from '../app/providers';
 import { DemoModeBanner, LoadingState } from '../components/common/StateViews';
+import { TdyQuizLogo } from '../components/common/TdyQuizLogo';
 import type { AccessRequest, DemoClass } from '../types/domain';
 import { formatDateTimeVi } from '../utils/format';
 
 export function PendingAccessPage() {
   const {
     isDemoMode,
+    isLoadingAuth,
     session,
     dataService,
     refreshSession,
@@ -41,6 +42,9 @@ export function PendingAccessPage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isLoadingAuth) {
+      return;
+    }
     if (!session || session.status === 'owner_bootstrap_required') {
       navigate('/login', { replace: true });
       return;
@@ -94,7 +98,7 @@ export function PendingAccessPage() {
     return () => {
       active = false;
     };
-  }, [session, dataService, navigate]);
+  }, [isLoadingAuth, session, dataService, navigate]);
 
   if (!session || session.status === 'owner_bootstrap_required') {
     return null;
@@ -188,9 +192,7 @@ export function PendingAccessPage() {
       <header className="border-b border-[#DFE6E3] bg-white">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0B5D56] text-white">
-              <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-            </div>
+            <TdyQuizLogo className="h-8 w-8 shrink-0" />
             <span className="text-lg font-bold tracking-tight">TdyQuiz</span>
           </div>
           <button

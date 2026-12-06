@@ -99,6 +99,7 @@ export async function authenticatePrincipal(
          u.student_code AS student_code,
          u.system_role AS system_role,
          u.account_status AS account_status,
+         u.block_scope AS block_scope,
          u.min_valid_auth_time AS min_valid_auth_time,
          ui.provider AS identity_provider,
          ui.provider_email AS identity_provider_email,
@@ -116,6 +117,7 @@ export async function authenticatePrincipal(
       student_code: string | null;
       system_role: UserRole;
       account_status: AccessStatus;
+      block_scope: string | null;
       min_valid_auth_time: number | null;
       identity_provider: string;
       identity_provider_email: string;
@@ -168,7 +170,9 @@ export async function authenticatePrincipal(
     }
   }
 
-  if (row.account_status === 'blocked') {
+  const isGloballyBlocked =
+    row.account_status === 'blocked' && row.block_scope !== 'allowlist';
+  if (isGloballyBlocked || (row.account_status === 'blocked' && !options?.allowPending)) {
     throw new ApiHttpError(
       403,
       'ACCOUNT_BLOCKED',

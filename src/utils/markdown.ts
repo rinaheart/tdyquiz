@@ -46,8 +46,15 @@ export function isSafeMarkdownHref(href: string | undefined | null): boolean {
   if (!trimmed) {
     return false;
   }
-  if (trimmed.startsWith('#') || trimmed.startsWith('/')) {
-    return !trimmed.startsWith('//');
+  if (trimmed.startsWith('#')) {
+    return !/[\u0000-\u001F\u007F]/.test(trimmed);
+  }
+  if (trimmed.startsWith('/')) {
+    return (
+      !trimmed.startsWith('//') &&
+      !trimmed.includes('\\') &&
+      !/[\u0000-\u001F\u007F]/.test(trimmed)
+    );
   }
   try {
     const parsed = new URL(trimmed);

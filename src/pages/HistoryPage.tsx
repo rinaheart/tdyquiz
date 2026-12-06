@@ -112,7 +112,7 @@ export function HistoryPage() {
               id="history-topic-filter"
               value={topicFilter}
               onChange={(e) => setTopicFilter(e.target.value)}
-              className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm text-[#172422] focus:border-[#0B5D56] focus:outline-none"
+              className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
             >
               <option value="all">Tất cả chủ đề</option>
               {topicOptions.map(([id, title]) => (
@@ -216,7 +216,7 @@ export function HistoryPage() {
                               ? `/result/${row.attemptId}`
                               : `/attempt/${row.attemptId}`
                           }
-                          className="text-xs font-semibold text-[#0B5D56] hover:underline whitespace-nowrap"
+                          className="inline-flex min-h-[28px] items-center text-xs font-semibold text-[#0B5D56] hover:underline whitespace-nowrap"
                         >
                           {row.status === 'submitted'
                             ? 'Xem kết quả'
@@ -265,7 +265,7 @@ export function HistoryPage() {
                           ? `/result/${row.attemptId}`
                           : `/attempt/${row.attemptId}`
                       }
-                      className="font-semibold text-[#0B5D56] hover:underline"
+                      className="inline-flex min-h-[28px] items-center font-semibold text-[#0B5D56] hover:underline"
                     >
                       {row.status === 'submitted' ? 'Xem kết quả' : 'Tiếp tục'}
                     </Link>

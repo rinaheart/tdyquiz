@@ -158,12 +158,12 @@ export class AutosaveCoordinator {
         // Only update revision/error state if no newer selection happened while in-flight
         const latestNow = this.latestRevisions.get(questionId) ?? 0;
         if (latestNow === write.revision) {
-          if (!result.stale) {
-            this.latestRevisions.set(
-              questionId,
-              Math.max(latestNow, result.response.revision)
-            );
-          }
+          // Always advance local revision watermark to at least the server's latest revision
+          // (even when stale: true) so the user's next edit is not rejected as stale.
+          this.latestRevisions.set(
+            questionId,
+            Math.max(latestNow, result.response.revision)
+          );
           this.failedWrites.delete(questionId);
           if (this.failedWrites.size === 0) {
             this.lastErrorMessage = null;

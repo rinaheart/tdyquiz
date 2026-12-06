@@ -88,7 +88,7 @@ function ProtectedRoute({
     return <UnauthorizedView role={session.user.role} />;
   }
 
-  return <>{children}</>;
+  return <React.Fragment key={session.user.id}>{children}</React.Fragment>;
 }
 
 function RootRedirect() {

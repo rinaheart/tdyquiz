@@ -46,12 +46,35 @@ export function parseSemicolonTags(raw: unknown): string[] {
   return tags;
 }
 
-export function parseCsvMatrix(rawContent: string): string[][] {
+export function parseCsvMatrix(
+  rawContent: string,
+  options?: { maxColumns?: number; maxRows?: number },
+): string[][] {
+  const maxColumns = options?.maxColumns ?? 100;
+  const maxRows = options?.maxRows ?? 2000;
   const content = rawContent.replace(/^\uFEFF/, '');
   const rows: string[][] = [];
   let currentRow: string[] = [];
   let currentField = '';
   let inQuotes = false;
+
+  const pushCell = (cell: string) => {
+    if (currentRow.length >= maxColumns) {
+      throw new Error(`Số cột CSV vượt quá giới hạn cho phép (${maxColumns} cột).`);
+    }
+    currentRow.push(cell);
+  };
+
+  const pushCompletedRow = () => {
+    if (currentRow.some((cell) => cell.length > 0)) {
+      if (rows.length >= maxRows) {
+        throw new Error(`Số dòng CSV vượt quá giới hạn cho phép (${maxRows} dòng).`);
+      }
+      rows.push(currentRow);
+    }
+    currentRow = [];
+    currentField = '';
+  };
 
   for (let i = 0; i < content.length; i += 1) {
     const ch = content[i];
@@ -76,7 +99,7 @@ export function parseCsvMatrix(rawContent: string): string[][] {
     }
 
     if (ch === ',') {
-      currentRow.push(currentField.trim());
+      pushCell(currentField.trim());
       currentField = '';
       continue;
     }
@@ -85,22 +108,14 @@ export function parseCsvMatrix(rawContent: string): string[][] {
       if (content[i + 1] === '\n') {
         i += 1;
       }
-      currentRow.push(currentField.trim());
-      if (currentRow.some((cell) => cell.length > 0)) {
-        rows.push(currentRow);
-      }
-      currentRow = [];
-      currentField = '';
+      pushCell(currentField.trim());
+      pushCompletedRow();
       continue;
     }
 
     if (ch === '\n') {
-      currentRow.push(currentField.trim());
-      if (currentRow.some((cell) => cell.length > 0)) {
-        rows.push(currentRow);
-      }
-      currentRow = [];
-      currentField = '';
+      pushCell(currentField.trim());
+      pushCompletedRow();
       continue;
     }
 
@@ -111,10 +126,8 @@ export function parseCsvMatrix(rawContent: string): string[][] {
     throw new Error('Lỗi cú pháp CSV: có dấu ngoặc kép (") chưa được đóng đúng.');
   }
 
-  currentRow.push(currentField.trim());
-  if (currentRow.some((cell) => cell.length > 0)) {
-    rows.push(currentRow);
-  }
+  pushCell(currentField.trim());
+  pushCompletedRow();
 
   return rows;
 }

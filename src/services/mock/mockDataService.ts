@@ -12,16 +12,25 @@ import type {
   AttemptHistoryRow,
   AttemptResponse,
   AttemptResultPayload,
+  BulkStudentClassMembersResult,
   ChapterSetupInput,
   ClassInput,
   Course,
+  CourseLesson,
+  CourseLessonsSyncResult,
+  CourseSection,
+  CourseSectionInput,
   CourseSetupInput,
   CreateAccessRequestInput,
   DemoClass,
   Difficulty,
+  EnrollFromClassInput,
+  EnrollFromClassResult,
+  ImportLessonStat,
   LessonSetupInput,
   ManagedClass,
   ManagedQuestion,
+  MissingImportLessonError,
   Question,
   QuestionImportCommitInput,
   QuestionImportCommitResult,
@@ -32,7 +41,12 @@ import type {
   QuizConfig,
   SaveResponseInput,
   SaveResponseResult,
+  SectionEnrollment,
   StartAttemptInput,
+  StudentClass,
+  StudentClassInput,
+  StudentClassMember,
+  StudentClassMemberInput,
   StudentDashboardSummary,
   TeacherAccountSummary,
   TeacherDashboardSummary,
@@ -45,6 +59,10 @@ import {
   parseCsvMatrix,
   parseSemicolonTags,
 } from '../../utils/csvParser';
+import {
+  validateAndParseLessonLines,
+  validateAndParseStudentMemberLines,
+} from '../../utils/lessonParser';
 import {
   hasDuplicateEmail,
   isValidEmail,
@@ -84,6 +102,11 @@ export class MockDataService implements IDataService {
   private demoClasses: ManagedClass[];
   private demoCourses: Course[];
   private demoQuestions: ManagedQuestion[];
+  private demoStudentClasses: StudentClass[] = [];
+  private demoStudentMembers: StudentClassMember[] = [];
+  private demoCourseLessons: CourseLesson[] = [];
+  private demoSections: CourseSection[] = [];
+  private demoSectionEnrollments: SectionEnrollment[] = [];
 
   constructor(
     store: MockDemoStore,
@@ -96,6 +119,60 @@ export class MockDataService implements IDataService {
     this.demoClasses = this.buildInitialDemoClasses();
     this.demoCourses = JSON.parse(JSON.stringify(SEED_COURSES)) as Course[];
     this.demoQuestions = this.buildInitialDemoQuestions();
+    this.initDemoHierarchy();
+  }
+
+  private initDemoHierarchy(): void {
+    const nowIso = '2026-09-01T00:00:00.000Z';
+    this.demoStudentClasses = this.demoClasses.map((cls) => ({
+      id: `sc-${cls.id}`,
+      code: cls.code,
+      name: cls.name,
+      declaredSize: 30,
+      accountCount: 0,
+      createdBy: 'al-teacher-01',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    }));
+    this.demoStudentMembers = this.store
+      .getAllowlist()
+      .filter((e: AllowlistEntry) => e.role === 'student')
+      .map((e: AllowlistEntry, idx: number) => ({
+        id: `scm-demo-${idx + 1}`,
+        studentClassId: `sc-${e.classId}`,
+        studentCode: e.studentCode || `SV${String(idx + 1).padStart(3, '0')}`,
+        fullName: e.displayName,
+        email: e.email.toLowerCase(),
+        status: e.status === 'blocked' ? 'blocked' : 'active',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }));
+    this.demoCourseLessons = [];
+    for (const c of this.demoCourses) {
+      let order = 1;
+      for (const ch of c.chapters) {
+        for (const les of ch.lessons) {
+          for (const t of les.topics) {
+            const lessonCode = `B${String(order).padStart(2, '0')}`;
+            this.demoCourseLessons.push({
+              id: `cl-${t.id}`,
+              courseId: c.id,
+              lessonCode,
+              lessonName: t.title,
+              sortOrder: order,
+              backingTopicId: t.id,
+              questionCount: this.demoQuestions.filter((q) => q.topicId === t.id).length,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            });
+            order += 1;
+          }
+        }
+      }
+      c.plannedLessonCount = order - 1;
+    }
+    this.demoSections = [];
+    this.demoSectionEnrollments = [];
   }
 
   private buildInitialDemoClasses(): ManagedClass[] {
@@ -1163,18 +1240,36 @@ export class MockDataService implements IDataService {
   ): Promise<ManagedQuestion[]> {
     await this.requireTeacher();
     const searchLower = filters?.search?.trim().toLowerCase() ?? '';
-    return this.demoQuestions.filter((q) => {
-      if (filters?.topicId && q.topicId !== filters.topicId) return false;
-      if (filters?.difficulty && q.difficulty !== filters.difficulty) {
-        return false;
-      }
-      if (filters?.status && q.status !== filters.status) return false;
-      if (searchLower) {
-        const hay = `${q.stem} ${q.explanation} ${q.externalCode ?? ''} ${(q.tags ?? []).join(' ')}`.toLowerCase();
-        if (!hay.includes(searchLower)) return false;
-      }
-      return true;
-    });
+    const tagLower = filters?.tag?.trim().toLowerCase() ?? '';
+    const lessonByTopic = new Map(this.demoCourseLessons.map((l) => [l.backingTopicId, l]));
+    const courseByTopic = new Map(this.getAllTopicLookups().map((t) => [t.topic.id, t.course.id]));
+    return this.demoQuestions
+      .map((q) => {
+        const lesson = lessonByTopic.get(q.topicId);
+        const courseId = q.courseId ?? courseByTopic.get(q.topicId);
+        return {
+          ...q,
+          ...(courseId ? { courseId } : {}),
+          ...(lesson ? { lessonId: lesson.id, lessonCode: lesson.lessonCode } : {}),
+        };
+      })
+      .filter((q) => {
+        if (filters?.courseId && q.courseId !== filters.courseId) return false;
+        if (filters?.lessonId && q.lessonId !== filters.lessonId) return false;
+        if (filters?.topicId && q.topicId !== filters.topicId) return false;
+        if (filters?.difficulty && q.difficulty !== filters.difficulty) {
+          return false;
+        }
+        if (filters?.status && q.status !== filters.status) return false;
+        if (tagLower && !(q.tags ?? []).some((tg) => tg.toLowerCase() === tagLower)) {
+          return false;
+        }
+        if (searchLower) {
+          const hay = `${q.stem} ${q.explanation} ${q.externalCode ?? ''} ${(q.tags ?? []).join(' ')}`.toLowerCase();
+          if (!hay.includes(searchLower)) return false;
+        }
+        return true;
+      });
   }
 
   public async createQuestion(input: QuestionInput): Promise<ManagedQuestion> {
@@ -1259,23 +1354,60 @@ export class MockDataService implements IDataService {
     return this.updateQuestion(id, { status: 'archived' });
   }
 
+  public async deleteQuestion(id: string): Promise<void> {
+    await this.requireTeacher();
+    const idx = this.demoQuestions.findIndex((q) => q.id === id);
+    if (idx < 0) {
+      throw new Error('Không tìm thấy câu hỏi.');
+    }
+    this.demoQuestions = this.demoQuestions.filter((q) => q.id !== id);
+  }
+
   private parseDemoImportItems(input: {
     format: 'csv' | 'json';
     content: string;
+    courseId?: string;
     defaultTopicId?: string;
   }): {
     preview: QuestionImportPreview;
-    validInputs: QuestionInput[];
+    validInputs: Array<QuestionInput & { lessonCode?: string }>;
   } {
     const validTopics = new Set(this.getAllTopicLookups().map((t) => t.topic.id));
-    const resolveTopicId = (explicitTopicId: string, topicCode: string): string => {
-      if (explicitTopicId) return explicitTopicId;
-      if (topicCode) {
-        if (validTopics.has(topicCode)) return topicCode;
-        if (input.defaultTopicId?.trim()) return input.defaultTopicId.trim();
-        return topicCode;
+    const courseLessons = input.courseId
+      ? this.demoCourseLessons.filter((l) => l.courseId === input.courseId)
+      : [];
+    const courseLessonsByCode = new Map(
+      courseLessons.map((l) => [l.lessonCode.toUpperCase(), l]),
+    );
+    const useCourseMode = Boolean(input.courseId);
+    const missingLessons: MissingImportLessonError[] = [];
+
+    const resolveTopicId = (
+      rowNumber: number,
+      explicitTopicId: string,
+      topicCode: string,
+      externalCode?: string,
+    ): { topicId: string; lessonCode?: string; missing?: boolean } => {
+      if (useCourseMode) {
+        const normalized = topicCode.trim().toUpperCase();
+        const found = normalized ? courseLessonsByCode.get(normalized) : undefined;
+        if (!found) {
+          missingLessons.push({
+            rowNumber,
+            externalCode: externalCode || '(no code)',
+            topic: normalized || '(empty)',
+          });
+          return { topicId: '', lessonCode: normalized, missing: true };
+        }
+        return { topicId: found.backingTopicId, lessonCode: found.lessonCode };
       }
-      return (input.defaultTopicId ?? '').trim();
+      if (explicitTopicId) return { topicId: explicitTopicId };
+      if (topicCode) {
+        if (validTopics.has(topicCode)) return { topicId: topicCode };
+        if (input.defaultTopicId?.trim()) return { topicId: input.defaultTopicId.trim() };
+        return { topicId: topicCode };
+      }
+      return { topicId: (input.defaultTopicId ?? '').trim() };
     };
 
     const existingExternalCodes = new Set(
@@ -1285,11 +1417,13 @@ export class MockDataService implements IDataService {
     );
     const seenExternalCodes = new Set<string>();
     const rows: QuestionImportPreviewRow[] = [];
-    const validInputs: QuestionInput[] = [];
+    const validInputs: Array<QuestionInput & { lessonCode?: string }> = [];
 
     const pushValidatedRow = (params: {
       rowNumber: number;
       topicId: string;
+      topicCode?: string;
+      missingLesson?: boolean;
       difficulty: Difficulty;
       stem: string;
       options: { id: string; text: string }[];
@@ -1300,7 +1434,9 @@ export class MockDataService implements IDataService {
       tags: string[];
     }) => {
       const errors: string[] = [];
-      if (!params.topicId || !validTopics.has(params.topicId)) {
+      if (params.missingLesson) {
+        errors.push(`Học phần chưa khai báo bài "${params.topicCode || '(trống)'}"`);
+      } else if (!params.topicId || !validTopics.has(params.topicId)) {
         errors.push(`Topic "${params.topicId}" không tồn tại`);
       }
       if (
@@ -1320,7 +1456,7 @@ export class MockDataService implements IDataService {
         errors.push('Đáp án đúng không khớp phương án');
       }
       if (params.externalCode) {
-        if (existingExternalCodes.has(params.externalCode)) {
+        if (!useCourseMode && existingExternalCodes.has(params.externalCode)) {
           errors.push(`Mã external_code "${params.externalCode}" đã tồn tại`);
         } else if (seenExternalCodes.has(params.externalCode)) {
           errors.push(`Mã external_code "${params.externalCode}" bị trùng trong tệp nhập`);
@@ -1335,6 +1471,7 @@ export class MockDataService implements IDataService {
         rowNumber: params.rowNumber,
         externalCode: params.externalCode,
         topicId: params.topicId,
+        ...(params.topicCode ? { topicCode: params.topicCode } : {}),
         difficulty: params.difficulty,
         stemPreview: params.stem.replace(/\s+/g, ' ').trim().slice(0, 90),
         ...(params.tags.length > 0 ? { tags: params.tags } : {}),
@@ -1344,6 +1481,7 @@ export class MockDataService implements IDataService {
       if (isValid) {
         validInputs.push({
           topicId: params.topicId,
+          ...(params.topicCode ? { lessonCode: params.topicCode } : {}),
           difficulty: params.difficulty,
           stem: params.stem,
           options: params.options,
@@ -1373,8 +1511,13 @@ export class MockDataService implements IDataService {
       list.forEach((raw, idx) => {
         const rec = (raw ?? {}) as Record<string, unknown>;
         const explicitTopicId = String(rec.topicId ?? rec.topic_id ?? '').trim();
-        const topicCode = String(rec.topic ?? '').trim();
-        const topicId = resolveTopicId(explicitTopicId, topicCode);
+        const topicCode = String(rec.topic ?? rec.lesson_code ?? '').trim();
+        const rawCode = rec.externalCode ?? rec.external_code;
+        const externalCode =
+          rawCode !== undefined && rawCode !== null
+            ? String(rawCode).trim() || undefined
+            : undefined;
+        const resolved = resolveTopicId(idx + 1, explicitTopicId, topicCode, externalCode);
         const difficulty = String(rec.difficulty ?? '').trim().toLowerCase() as Difficulty;
         const stem = normalizeEscapedNewlines(
           String(rec.stem ?? rec.question_text ?? rec.questionText ?? ''),
@@ -1404,11 +1547,6 @@ export class MockDataService implements IDataService {
           .trim()
           .toUpperCase();
         const explanation = normalizeEscapedNewlines(String(rec.explanation ?? '')).trim();
-        const rawCode = rec.externalCode ?? rec.external_code;
-        const externalCode =
-          rawCode !== undefined && rawCode !== null
-            ? String(rawCode).trim() || undefined
-            : undefined;
         const status = (
           rec.status === 'draft' || rec.status === 'archived'
             ? rec.status
@@ -1418,7 +1556,9 @@ export class MockDataService implements IDataService {
 
         pushValidatedRow({
           rowNumber: idx + 1,
-          topicId,
+          topicId: resolved.topicId,
+          topicCode: resolved.lessonCode ?? (topicCode || undefined),
+          missingLesson: resolved.missing,
           difficulty,
           stem,
           options,
@@ -1452,8 +1592,9 @@ export class MockDataService implements IDataService {
           rowMap[h] = (cols[idx] ?? '').trim();
         });
         const explicitTopicId = (rowMap.topic_id || rowMap.topicid || '').trim();
-        const topicCode = (rowMap.topic || '').trim();
-        const topicId = resolveTopicId(explicitTopicId, topicCode);
+        const topicCode = (rowMap.topic || rowMap.lesson_code || '').trim();
+        const externalCode = (rowMap.external_code || rowMap.externalcode || '').trim() || undefined;
+        const resolved = resolveTopicId(i, explicitTopicId, topicCode, externalCode);
         const difficulty = (rowMap.difficulty ?? '').trim().toLowerCase() as Difficulty;
         const stem = normalizeEscapedNewlines(
           rowMap.stem || rowMap.question_text || rowMap.questiontext || '',
@@ -1474,7 +1615,6 @@ export class MockDataService implements IDataService {
           .trim()
           .toUpperCase();
         const explanation = normalizeEscapedNewlines(rowMap.explanation ?? '').trim();
-        const externalCode = (rowMap.external_code || rowMap.externalcode || '').trim() || undefined;
         const status = (
           rowMap.status === 'draft' || rowMap.status === 'archived'
             ? rowMap.status
@@ -1484,7 +1624,9 @@ export class MockDataService implements IDataService {
 
         pushValidatedRow({
           rowNumber: i,
-          topicId,
+          topicId: resolved.topicId,
+          topicCode: resolved.lessonCode ?? (topicCode || undefined),
+          missingLesson: resolved.missing,
           difficulty,
           stem,
           options,
@@ -1504,6 +1646,7 @@ export class MockDataService implements IDataService {
         totalRows: rows.length,
         validCount,
         invalidCount: rows.length - validCount,
+        ...(missingLessons.length > 0 ? { missingLessons } : {}),
         rows,
       },
       validInputs,
@@ -1513,6 +1656,7 @@ export class MockDataService implements IDataService {
   public async previewQuestionImport(input: {
     format: 'csv' | 'json';
     content: string;
+    courseId?: string;
     defaultTopicId?: string;
   }): Promise<QuestionImportPreview> {
     await this.requireTeacher();
@@ -1532,9 +1676,52 @@ export class MockDataService implements IDataService {
   ): Promise<QuestionImportCommitResult> {
     await this.requireTeacher();
     const { preview, validInputs } = this.parseDemoImportItems(input);
-    for (const item of validInputs) {
-      await this.createQuestion(item);
+    if (input.courseId && (preview.missingLessons?.length ?? 0) > 0) {
+      throw new Error(
+        `Tệp nhập có ${preview.missingLessons!.length} câu hỏi chưa khớp bài học của Học phần.`,
+      );
     }
+
+    let insertedCount = 0;
+    let updatedCount = 0;
+    const statsMap = new Map<string, ImportLessonStat>();
+    const lessonsByCode = new Map(
+      this.demoCourseLessons
+        .filter((l) => !input.courseId || l.courseId === input.courseId)
+        .map((l) => [l.lessonCode, l]),
+    );
+
+    for (const item of validInputs) {
+      const existing =
+        input.courseId && item.externalCode
+          ? this.demoQuestions.find(
+              (q) =>
+                q.externalCode === item.externalCode &&
+                (q.courseId === input.courseId ||
+                  this.findTopicLookup(q.topicId)?.course.id === input.courseId),
+            )
+          : undefined;
+      if (existing) {
+        await this.updateQuestion(existing.id, item);
+        updatedCount += 1;
+      } else {
+        await this.createQuestion(item);
+        insertedCount += 1;
+      }
+      if (item.lessonCode) {
+        const lInfo = lessonsByCode.get(item.lessonCode);
+        const cur = statsMap.get(item.lessonCode) ?? {
+          lessonCode: item.lessonCode,
+          lessonName: lInfo?.lessonName ?? item.lessonCode,
+          insertedCount: 0,
+          updatedCount: 0,
+        };
+        if (existing) cur.updatedCount += 1;
+        else cur.insertedCount += 1;
+        statsMap.set(item.lessonCode, cur);
+      }
+    }
+
     options?.onProgress?.({
       chunkIndex: 1,
       totalChunks: 1,
@@ -1545,12 +1732,21 @@ export class MockDataService implements IDataService {
       format: input.format,
       totalRows: preview.totalRows,
       importedCount: validInputs.length,
+      insertedCount,
+      updatedCount,
       skippedInvalidCount: preview.invalidCount,
       chunksCommitted: validInputs.length > 0 ? 1 : 0,
       idempotencyKey: input.idempotencyKey,
       totalChunks: 1,
       chunkIndex: 0,
       chunkImportedCount: validInputs.length,
+      ...(statsMap.size > 0
+        ? {
+            lessonStats: Array.from(statsMap.values()).sort((a, b) =>
+              a.lessonCode.localeCompare(b.lessonCode),
+            ),
+          }
+        : {}),
     };
   }
 
@@ -1796,11 +1992,427 @@ export class MockDataService implements IDataService {
     return topic;
   }
 
+  public async listStudentClasses(): Promise<StudentClass[]> {
+    await this.requireTeacher();
+    return this.demoStudentClasses.map((sc) => ({
+      ...sc,
+      accountCount: this.demoStudentMembers.filter(
+        (m) => m.studentClassId === sc.id && m.status === 'active',
+      ).length,
+    }));
+  }
+
+  public async createStudentClass(input: StudentClassInput): Promise<StudentClass> {
+    const actor = await this.requireTeacher();
+    const nowIso = new Date().toISOString();
+    const created: StudentClass = {
+      id: createId('sc'),
+      code: input.code.trim().toUpperCase(),
+      name: input.name.trim(),
+      declaredSize: input.declaredSize,
+      accountCount: 0,
+      createdBy: actor.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    this.demoStudentClasses = [created, ...this.demoStudentClasses];
+    return created;
+  }
+
+  public async updateStudentClass(
+    id: string,
+    input: Partial<StudentClassInput>,
+  ): Promise<StudentClass> {
+    await this.requireTeacher();
+    const idx = this.demoStudentClasses.findIndex((c) => c.id === id);
+    if (idx < 0) throw new Error('Không tìm thấy Lớp SV.');
+    const cur = this.demoStudentClasses[idx];
+    const updated: StudentClass = {
+      ...cur,
+      code: input.code ? input.code.trim().toUpperCase() : cur.code,
+      name: input.name ? input.name.trim() : cur.name,
+      declaredSize: input.declaredSize ?? cur.declaredSize,
+      updatedAt: new Date().toISOString(),
+    };
+    this.demoStudentClasses[idx] = updated;
+    return updated;
+  }
+
+  public async deleteStudentClass(id: string): Promise<void> {
+    await this.requireTeacher();
+    this.demoStudentClasses = this.demoStudentClasses.filter((c) => c.id !== id);
+    this.demoStudentMembers = this.demoStudentMembers.filter((m) => m.studentClassId !== id);
+  }
+
+  public async listStudentClassMembers(studentClassId: string): Promise<StudentClassMember[]> {
+    await this.requireTeacher();
+    return this.demoStudentMembers.filter((m) => m.studentClassId === studentClassId);
+  }
+
+  public async addStudentClassMember(
+    studentClassId: string,
+    input: StudentClassMemberInput,
+  ): Promise<StudentClassMember> {
+    await this.requireTeacher();
+    const nowIso = new Date().toISOString();
+    const member: StudentClassMember = {
+      id: createId('scm'),
+      studentClassId,
+      studentCode: input.studentCode.trim(),
+      fullName: input.fullName.trim(),
+      email: normalizeEmail(input.email),
+      status: input.status === 'blocked' ? 'blocked' : 'active',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    this.demoStudentMembers = [...this.demoStudentMembers, member];
+    return member;
+  }
+
+  public async bulkAddStudentClassMembers(
+    studentClassId: string,
+    rawText: string,
+  ): Promise<BulkStudentClassMembersResult> {
+    await this.requireTeacher();
+    const parsed = validateAndParseStudentMemberLines(rawText);
+    const added: StudentClassMember[] = [];
+    const skippedDuplicates: string[] = [];
+    const existingEmails = new Set(
+      this.demoStudentMembers
+        .filter((m) => m.studentClassId === studentClassId)
+        .map((m) => m.email),
+    );
+    const nowIso = new Date().toISOString();
+    for (const row of parsed.members) {
+      if (existingEmails.has(row.email)) {
+        skippedDuplicates.push(row.email);
+        continue;
+      }
+      existingEmails.add(row.email);
+      const member: StudentClassMember = {
+        id: createId('scm'),
+        studentClassId,
+        studentCode: row.studentCode,
+        fullName: row.fullName,
+        email: row.email,
+        status: 'active',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      added.push(member);
+    }
+    this.demoStudentMembers = [...this.demoStudentMembers, ...added];
+    return { added, skippedDuplicates, errors: parsed.errors };
+  }
+
+  public async updateStudentClassMember(
+    studentClassId: string,
+    memberId: string,
+    input: Partial<StudentClassMemberInput>,
+  ): Promise<StudentClassMember> {
+    await this.requireTeacher();
+    const idx = this.demoStudentMembers.findIndex(
+      (m) => m.id === memberId && m.studentClassId === studentClassId,
+    );
+    if (idx < 0) throw new Error('Không tìm thấy sinh viên.');
+    const cur = this.demoStudentMembers[idx];
+    const updated: StudentClassMember = {
+      ...cur,
+      studentCode: input.studentCode?.trim() || cur.studentCode,
+      fullName: input.fullName?.trim() || cur.fullName,
+      email: input.email ? normalizeEmail(input.email) : cur.email,
+      status: input.status ?? cur.status,
+      updatedAt: new Date().toISOString(),
+    };
+    this.demoStudentMembers[idx] = updated;
+    return updated;
+  }
+
+  public async deleteStudentClassMember(studentClassId: string, memberId: string): Promise<void> {
+    await this.requireTeacher();
+    this.demoStudentMembers = this.demoStudentMembers.filter(
+      (m) => !(m.id === memberId && m.studentClassId === studentClassId),
+    );
+  }
+
+  public async listTeacherCourses(): Promise<Course[]> {
+    await this.requireTeacher();
+    return this.demoCourses.map((c) => {
+      const courseLessons = this.demoCourseLessons
+        .filter((l) => l.courseId === c.id)
+        .map((l) => ({
+          ...l,
+          questionCount: this.demoQuestions.filter((q) => q.topicId === l.backingTopicId).length,
+        }));
+      const topicIds = new Set(
+        c.chapters.flatMap((ch) => ch.lessons.flatMap((les) => les.topics.map((t) => t.id))),
+      );
+      return {
+        ...c,
+        courseLessons,
+        questionCount: this.demoQuestions.filter((q) => topicIds.has(q.topicId)).length,
+      };
+    });
+  }
+
+  public async updateCourse(id: string, input: Partial<CourseSetupInput>): Promise<Course> {
+    await this.requireTeacher();
+    const idx = this.demoCourses.findIndex((c) => c.id === id);
+    if (idx < 0) throw new Error('Không tìm thấy Học phần.');
+    const cur = this.demoCourses[idx];
+    const updated: Course = {
+      ...cur,
+      code: input.code ? input.code.trim().toUpperCase() : cur.code,
+      title: input.title ? input.title.trim() : cur.title,
+      description: input.description !== undefined ? input.description.trim() : cur.description,
+      instructorName:
+        input.instructorName !== undefined ? input.instructorName.trim() : cur.instructorName,
+      plannedLessonCount: input.plannedLessonCount ?? cur.plannedLessonCount,
+    };
+    this.demoCourses[idx] = updated;
+    return updated;
+  }
+
+  public async getCourseLessons(courseId: string): Promise<CourseLesson[]> {
+    await this.requireTeacher();
+    return this.demoCourseLessons
+      .filter((l) => l.courseId === courseId)
+      .map((l) => ({
+        ...l,
+        questionCount: this.demoQuestions.filter((q) => q.topicId === l.backingTopicId).length,
+      }));
+  }
+
+  public async syncCourseLessons(
+    courseId: string,
+    rawLines: string,
+  ): Promise<CourseLessonsSyncResult> {
+    await this.requireTeacher();
+    const course = this.demoCourses.find((c) => c.id === courseId);
+    if (!course) throw new Error('Không tìm thấy Học phần.');
+    const parsed = validateAndParseLessonLines(rawLines);
+    if (parsed.errors.length > 0) {
+      throw new Error(parsed.errors.map((e) => e.message).join(' | '));
+    }
+    const nowIso = new Date().toISOString();
+    if (course.chapters.length === 0) {
+      course.chapters.push({
+        id: createId('ch'),
+        title: `Nội dung ${course.title}`,
+        order: 1,
+        lessons: [{ id: createId('les'), title: 'Danh sách bài học', summary: '', topics: [] }],
+      });
+    } else if (course.chapters[0].lessons.length === 0) {
+      course.chapters[0].lessons.push({
+        id: createId('les'),
+        title: 'Danh sách bài học',
+        summary: '',
+        topics: [],
+      });
+    }
+    const containerChapter = course.chapters[0];
+    const containerLesson = containerChapter.lessons[0];
+    const existingByCode = new Map(
+      this.demoCourseLessons.filter((l) => l.courseId === courseId).map((l) => [l.lessonCode, l]),
+    );
+    const nextList: CourseLesson[] = [];
+    for (const item of parsed.lessons) {
+      const existing = existingByCode.get(item.lessonCode);
+      if (existing) {
+        const t = this.findTopicLookup(existing.backingTopicId)?.topic;
+        if (t) t.title = `${item.lessonCode} - ${item.lessonName}`;
+        nextList.push({
+          ...existing,
+          lessonName: item.lessonName,
+          sortOrder: item.sortOrder,
+          updatedAt: nowIso,
+        });
+      } else {
+        const backingTopicId = createId('topic');
+        containerLesson.topics.push({
+          id: backingTopicId,
+          courseId,
+          chapterId: containerChapter.id,
+          lessonId: containerLesson.id,
+          title: `${item.lessonCode} - ${item.lessonName}`,
+          description: '',
+          estimatedMinutes: 15,
+        });
+        nextList.push({
+          id: createId('cl'),
+          courseId,
+          lessonCode: item.lessonCode,
+          lessonName: item.lessonName,
+          sortOrder: item.sortOrder,
+          backingTopicId,
+          questionCount: 0,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+    }
+    this.demoCourseLessons = [
+      ...this.demoCourseLessons.filter((l) => l.courseId !== courseId),
+      ...nextList,
+    ];
+    course.plannedLessonCount = nextList.length;
+    return {
+      courseId,
+      plannedLessonCount: nextList.length,
+      lessons: await this.getCourseLessons(courseId),
+    };
+  }
+
+  public async listCourseSections(): Promise<CourseSection[]> {
+    await this.requireTeacher();
+    return this.demoSections.map((sec) => {
+      const course = this.demoCourses.find((c) => c.id === sec.courseId);
+      return {
+        ...sec,
+        courseCode: course?.code,
+        courseTitle: course?.title,
+        accountCount: this.demoSectionEnrollments.filter(
+          (e) => e.sectionId === sec.id && e.status === 'active',
+        ).length,
+      };
+    });
+  }
+
+  public async createCourseSection(input: CourseSectionInput): Promise<CourseSection> {
+    const actor = await this.requireTeacher();
+    const course = this.demoCourses.find((c) => c.id === input.courseId);
+    if (!course) throw new Error('Không tìm thấy Học phần.');
+    const nowIso = new Date().toISOString();
+    const created: CourseSection = {
+      id: createId('sec'),
+      code: input.code.trim().toUpperCase(),
+      name: input.name.trim(),
+      courseId: input.courseId,
+      courseCode: course.code,
+      courseTitle: course.title,
+      declaredSize: input.declaredSize,
+      accountCount: 0,
+      status: input.status ?? 'active',
+      createdBy: actor.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    this.demoSections = [created, ...this.demoSections];
+    return created;
+  }
+
+  public async updateCourseSection(
+    id: string,
+    input: Partial<CourseSectionInput>,
+  ): Promise<CourseSection> {
+    await this.requireTeacher();
+    const idx = this.demoSections.findIndex((s) => s.id === id);
+    if (idx < 0) throw new Error('Không tìm thấy Lớp học phần.');
+    const cur = this.demoSections[idx];
+    const updated: CourseSection = {
+      ...cur,
+      code: input.code ? input.code.trim().toUpperCase() : cur.code,
+      name: input.name ? input.name.trim() : cur.name,
+      courseId: input.courseId ?? cur.courseId,
+      declaredSize: input.declaredSize ?? cur.declaredSize,
+      status: input.status ?? cur.status,
+      updatedAt: new Date().toISOString(),
+    };
+    this.demoSections[idx] = updated;
+    return updated;
+  }
+
+  public async deleteCourseSection(id: string): Promise<void> {
+    await this.requireTeacher();
+    this.demoSections = this.demoSections.filter((s) => s.id !== id);
+    this.demoSectionEnrollments = this.demoSectionEnrollments.filter((e) => e.sectionId !== id);
+  }
+
+  public async listSectionEnrollments(sectionId: string): Promise<SectionEnrollment[]> {
+    await this.requireTeacher();
+    return this.demoSectionEnrollments.filter((e) => e.sectionId === sectionId);
+  }
+
+  public async enrollSectionFromClass(
+    sectionId: string,
+    input: EnrollFromClassInput,
+  ): Promise<EnrollFromClassResult> {
+    await this.requireTeacher();
+    const candidates = this.demoStudentMembers.filter((m) => {
+      if (m.studentClassId !== input.studentClassId) return false;
+      if (input.mode === 'selected') {
+        return (input.memberIds ?? []).includes(m.id);
+      }
+      return m.status === 'active';
+    });
+    const existingEmails = new Set(
+      this.demoSectionEnrollments
+        .filter((e) => e.sectionId === sectionId)
+        .map((e) => e.email),
+    );
+    const enrolled: SectionEnrollment[] = [];
+    const skippedDuplicates: string[] = [];
+    const nowIso = new Date().toISOString();
+    for (const m of candidates) {
+      if (existingEmails.has(m.email)) {
+        skippedDuplicates.push(m.email);
+        continue;
+      }
+      existingEmails.add(m.email);
+      enrolled.push({
+        id: createId('se'),
+        sectionId,
+        studentMemberId: m.id,
+        email: m.email,
+        studentCode: m.studentCode,
+        fullName: m.fullName,
+        status: m.status === 'blocked' ? 'blocked' : 'active',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+    }
+    this.demoSectionEnrollments = [...this.demoSectionEnrollments, ...enrolled];
+    return { enrolled, skippedDuplicates };
+  }
+
+  public async updateSectionEnrollment(
+    sectionId: string,
+    enrollmentId: string,
+    input: { status: SectionEnrollment['status'] },
+  ): Promise<SectionEnrollment> {
+    await this.requireTeacher();
+    const idx = this.demoSectionEnrollments.findIndex(
+      (e) => e.id === enrollmentId && e.sectionId === sectionId,
+    );
+    if (idx < 0) throw new Error('Không tìm thấy sinh viên trong LHP.');
+    const cur = this.demoSectionEnrollments[idx];
+    const updated: SectionEnrollment = {
+      ...cur,
+      status: input.status,
+      updatedAt: new Date().toISOString(),
+    };
+    this.demoSectionEnrollments[idx] = updated;
+    return updated;
+  }
+
+  public async deleteSectionEnrollment(sectionId: string, enrollmentId: string): Promise<void> {
+    await this.requireTeacher();
+    this.demoSectionEnrollments = this.demoSectionEnrollments.filter(
+      (e) => !(e.id === enrollmentId && e.sectionId === sectionId),
+    );
+  }
+
+  public async deleteUserAccount(): Promise<void> {
+    await this.requireTeacher();
+    throw new Error('Demo Mode không hỗ trợ xóa tài khoản vĩnh viễn.');
+  }
+
   public async resetDemoData(): Promise<void> {
     this.store.resetAll();
     this.demoClasses = this.buildInitialDemoClasses();
     this.demoCourses = JSON.parse(JSON.stringify(SEED_COURSES)) as Course[];
     this.demoQuestions = this.buildInitialDemoQuestions();
+    this.initDemoHierarchy();
     await this.authService.refreshSession();
   }
 }

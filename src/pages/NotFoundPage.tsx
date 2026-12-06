@@ -6,7 +6,7 @@ export function NotFoundPage() {
 
   const homePath =
     session?.status === 'active' && session.user
-      ? session.user.role === 'teacher'
+      ? session.user.role === 'teacher' || session.user.role === 'owner'
         ? '/teacher'
         : '/student'
       : '/login';

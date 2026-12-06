@@ -122,6 +122,7 @@ export default defineConfig(({command, mode}) => {
     ...process.env,
   };
   const isProductionMode =
+    mode === 'production' ||
     mode === 'production-app' ||
     mode === 'staging-app' ||
     (mergedEnv.VITE_APP_MODE ?? '').trim().toLowerCase() === 'production';

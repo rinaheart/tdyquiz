@@ -262,6 +262,8 @@ test('Local D1 end-to-end import of 35 epidemiology CSV rows, round-trip verific
       '0002_business_schema.sql',
       '0003_phase_c0_hardening.sql',
       '0004_question_import_chunk_idempotency.sql',
+      '0005_scope_external_code_per_topic.sql',
+      '0006_academic_hierarchy_v2.sql',
     ]) {
       const rawSql = fs.readFileSync(path.resolve(process.cwd(), 'migrations', mig), 'utf8');
       const statements = unstable_splitSqlQuery(rawSql)

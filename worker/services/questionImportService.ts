@@ -1,5 +1,6 @@
 import type {
   Difficulty,
+  MissingImportLessonError,
   QuestionOption,
   QuestionStatus,
 } from '../../src/types/domain';
@@ -15,8 +16,19 @@ export interface TopicLookupInfo {
   title?: string;
 }
 
+export interface CourseLessonLookupInfo {
+  id: string;
+  courseId: string;
+  lessonCode: string;
+  lessonName: string;
+  backingTopicId: string;
+}
+
 export interface NormalizedImportQuestion {
   topicId: string;
+  courseId?: string;
+  lessonId?: string;
+  lessonCode?: string;
   difficulty: Difficulty;
   stem: string;
   options: QuestionOption[];
@@ -31,6 +43,7 @@ export interface QuestionImportRowPreview {
   rowNumber: number;
   externalCode?: string;
   topicId?: string;
+  topicCode?: string;
   difficulty?: string;
   stemPreview: string;
   tags?: string[];
@@ -44,6 +57,7 @@ export interface QuestionImportValidationResult {
   totalRows: number;
   validCount: number;
   invalidCount: number;
+  missingLessons: MissingImportLessonError[];
   rows: QuestionImportRowPreview[];
 }
 
@@ -87,6 +101,11 @@ function resolveImportTopicId(params: {
 function validateImportRecord(params: {
   rowNumber: number;
   topicId: string;
+  courseId?: string;
+  lessonId?: string;
+  lessonCode?: string;
+  rawTopicCode?: string;
+  missingLessonError?: boolean;
   rawDifficulty: string;
   stem: string;
   options: QuestionOption[];
@@ -96,12 +115,20 @@ function validateImportRecord(params: {
   externalCode?: string;
   tags?: string[];
   topicsById: Map<string, TopicLookupInfo>;
-  existingExternalCodes: Set<string>;
+  existingExternalCodes?: Set<string>;
+  existingExternalCodesByTopic?: Map<string, Set<string>>;
+  allowUpsertByCourseExternalCode?: boolean;
   seenExternalCodesInBatch: Set<string>;
 }): QuestionImportRowPreview {
   const errors: string[] = [];
 
-  if (!params.topicId) {
+  if (params.missingLessonError) {
+    errors.push(
+      params.rawTopicCode
+        ? `Học phần chưa khai báo bài học mã "${params.rawTopicCode}".`
+        : 'Thiếu mã bài học (cột topic, ví dụ: B01).',
+    );
+  } else if (!params.topicId) {
     errors.push('Thiếu topic_id.');
   } else if (!params.topicsById.has(params.topicId)) {
     errors.push(`Không tìm thấy chủ đề "${params.topicId}".`);
@@ -141,18 +168,33 @@ function validateImportRecord(params: {
   }
 
   if (params.externalCode) {
+    const batchKey = params.courseId
+      ? `${params.courseId}::${params.externalCode}`
+      : params.existingExternalCodesByTopic
+        ? `${params.topicId || '_'}::${params.externalCode}`
+        : params.externalCode;
+    const existsInTopic =
+      !params.allowUpsertByCourseExternalCode &&
+      (params.existingExternalCodesByTopic && params.topicId
+        ? Boolean(params.existingExternalCodesByTopic.get(params.topicId)?.has(params.externalCode))
+        : Boolean(params.existingExternalCodes?.has(params.externalCode)));
     if (params.externalCode.length > 80) {
       errors.push('Mã external_code không được vượt quá 80 ký tự.');
-    } else if (params.existingExternalCodes.has(params.externalCode)) {
+    } else if (existsInTopic) {
       errors.push(`Mã external_code "${params.externalCode}" đã tồn tại trong ngân hàng câu hỏi.`);
-    } else if (params.seenExternalCodesInBatch.has(params.externalCode)) {
+    } else if (params.seenExternalCodesInBatch.has(batchKey)) {
       errors.push(`Mã external_code "${params.externalCode}" bị trùng trong tệp nhập.`);
     }
   }
 
   const isValid = errors.length === 0;
   if (isValid && params.externalCode) {
-    params.seenExternalCodesInBatch.add(params.externalCode);
+    const batchKey = params.courseId
+      ? `${params.courseId}::${params.externalCode}`
+      : params.existingExternalCodesByTopic
+        ? `${params.topicId || '_'}::${params.externalCode}`
+        : params.externalCode;
+    params.seenExternalCodesInBatch.add(batchKey);
   }
 
   const cleanTags = params.tags && params.tags.length > 0 ? params.tags : undefined;
@@ -161,6 +203,7 @@ function validateImportRecord(params: {
     rowNumber: params.rowNumber,
     ...(params.externalCode ? { externalCode: params.externalCode } : {}),
     ...(params.topicId ? { topicId: params.topicId } : {}),
+    ...(params.lessonCode ? { topicCode: params.lessonCode } : params.rawTopicCode ? { topicCode: params.rawTopicCode } : {}),
     ...(params.rawDifficulty ? { difficulty: params.rawDifficulty } : {}),
     stemPreview: params.stem.replace(/\s+/g, ' ').trim().slice(0, 100),
     ...(cleanTags ? { tags: cleanTags } : {}),
@@ -170,6 +213,9 @@ function validateImportRecord(params: {
       ? {
           normalized: {
             topicId: params.topicId,
+            ...(params.courseId ? { courseId: params.courseId } : {}),
+            ...(params.lessonId ? { lessonId: params.lessonId } : {}),
+            ...(params.lessonCode ? { lessonCode: params.lessonCode } : {}),
             difficulty,
             stem: params.stem,
             options: params.options.map((opt) => ({
@@ -187,13 +233,22 @@ function validateImportRecord(params: {
   };
 }
 
+export const DEFAULT_MAX_IMPORT_PREVIEW_ROWS = 500;
+export const DEFAULT_MAX_IMPORT_CSV_COLUMNS = 50;
+
 export function validateAndBuildQuestionImportPreview(params: {
   format: 'csv' | 'json';
   content: string;
+  courseId?: string;
   defaultTopicId?: string;
   topicsById: Map<string, TopicLookupInfo>;
-  existingExternalCodes: Set<string>;
+  courseLessonsByCode?: Map<string, CourseLessonLookupInfo>;
+  allowUpsertByCourseExternalCode?: boolean;
+  existingExternalCodes?: Set<string>;
+  existingExternalCodesByTopic?: Map<string, Set<string>>;
+  maxRows?: number;
 }): QuestionImportValidationResult {
+  const maxRows = params.maxRows ?? DEFAULT_MAX_IMPORT_PREVIEW_ROWS;
   const trimmedContent = (params.content ?? '').trim();
   if (!trimmedContent) {
     throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Nội dung tệp nhập câu hỏi đang bị trống.');
@@ -201,11 +256,65 @@ export function validateAndBuildQuestionImportPreview(params: {
 
   const seenExternalCodesInBatch = new Set<string>();
   const rows: QuestionImportRowPreview[] = [];
+  const missingLessons: MissingImportLessonError[] = [];
+
+  const resolveCourseOrLegacyTopic = (raw: {
+    rowNumber: number;
+    explicitTopicId: string;
+    rawTopicCode: string;
+    externalCode?: string;
+  }): {
+    topicId: string;
+    courseId?: string;
+    lessonId?: string;
+    lessonCode?: string;
+    rawTopicCode?: string;
+    missingLessonError?: boolean;
+  } => {
+    if (params.courseLessonsByCode) {
+      const normalizedCode = raw.rawTopicCode.trim().toUpperCase();
+      const matched = normalizedCode ? params.courseLessonsByCode.get(normalizedCode) : undefined;
+      if (!matched) {
+        missingLessons.push({
+          rowNumber: raw.rowNumber,
+          externalCode: raw.externalCode || '(không có mã)',
+          topic: raw.rawTopicCode || '(trống)',
+        });
+        return {
+          topicId: '',
+          courseId: params.courseId,
+          rawTopicCode: normalizedCode || raw.rawTopicCode,
+          missingLessonError: true,
+        };
+      }
+      return {
+        topicId: matched.backingTopicId,
+        courseId: matched.courseId,
+        lessonId: matched.id,
+        lessonCode: matched.lessonCode,
+        rawTopicCode: normalizedCode,
+      };
+    }
+
+    const topicId = resolveImportTopicId({
+      explicitTopicId: raw.explicitTopicId,
+      topicCode: raw.rawTopicCode,
+      defaultTopicId: params.defaultTopicId,
+      topicsById: params.topicsById,
+    });
+    return {
+      topicId,
+      ...(raw.rawTopicCode ? { rawTopicCode: raw.rawTopicCode } : {}),
+    };
+  };
 
   if (params.format === 'csv') {
     let matrix: string[][];
     try {
-      matrix = parseCsvMatrix(trimmedContent);
+      matrix = parseCsvMatrix(trimmedContent, {
+        maxColumns: DEFAULT_MAX_IMPORT_CSV_COLUMNS,
+        maxRows: maxRows + 1,
+      });
     } catch (err) {
       throw new ApiHttpError(
         400,
@@ -222,21 +331,40 @@ export function validateAndBuildQuestionImportPreview(params: {
       );
     }
 
+    if (matrix.length - 1 > maxRows) {
+      throw new ApiHttpError(
+        400,
+        'VALIDATION_ERROR',
+        `Số dòng dữ liệu CSV (${matrix.length - 1}) vượt quá giới hạn ${maxRows} dòng mỗi lần xử lý.`,
+      );
+    }
+
     const headers = matrix[0].map((h) => h.replace(/^\uFEFF/, '').trim().toLowerCase());
+    if (headers.length > DEFAULT_MAX_IMPORT_CSV_COLUMNS) {
+      throw new ApiHttpError(
+        400,
+        'VALIDATION_ERROR',
+        `Số cột CSV vượt quá giới hạn tối đa ${DEFAULT_MAX_IMPORT_CSV_COLUMNS} cột.`,
+      );
+    }
+
     for (let i = 1; i < matrix.length; i += 1) {
       const cells = matrix[i];
-      const record: Record<string, string> = {};
+      const record = Object.create(null) as Record<string, string>;
       headers.forEach((header, idx) => {
-        record[header] = (cells[idx] ?? '').trim();
+        if (header) {
+          record[header] = (cells[idx] ?? '').trim();
+        }
       });
 
       const explicitTopicId = (record.topic_id || record.topicid || '').trim();
-      const topicCode = (record.topic || '').trim();
-      const topicId = resolveImportTopicId({
+      const topicCode = (record.topic || record.lesson_code || '').trim();
+      const externalCode = (record.external_code || record.externalcode || '').trim() || undefined;
+      const resolved = resolveCourseOrLegacyTopic({
+        rowNumber: i,
         explicitTopicId,
-        topicCode,
-        defaultTopicId: params.defaultTopicId,
-        topicsById: params.topicsById,
+        rawTopicCode: topicCode,
+        externalCode,
       });
       const rawDifficulty = (record.difficulty || '').trim().toLowerCase();
       const stem = normalizeEscapedNewlines(
@@ -259,13 +387,17 @@ export function validateAndBuildQuestionImportPreview(params: {
         .toUpperCase();
       const explanation = normalizeEscapedNewlines(record.explanation || '').trim();
       const status = normalizeStatus(record.status);
-      const externalCode = (record.external_code || record.externalcode || '').trim() || undefined;
       const tags = parseSemicolonTags(record.tags);
 
       rows.push(
         validateImportRecord({
           rowNumber: i,
-          topicId,
+          topicId: resolved.topicId,
+          courseId: resolved.courseId,
+          lessonId: resolved.lessonId,
+          lessonCode: resolved.lessonCode,
+          rawTopicCode: resolved.rawTopicCode,
+          missingLessonError: resolved.missingLessonError,
           rawDifficulty,
           stem,
           options,
@@ -276,6 +408,8 @@ export function validateAndBuildQuestionImportPreview(params: {
           tags,
           topicsById: params.topicsById,
           existingExternalCodes: params.existingExternalCodes,
+          existingExternalCodesByTopic: params.existingExternalCodesByTopic,
+          allowUpsertByCourseExternalCode: params.allowUpsertByCourseExternalCode,
           seenExternalCodesInBatch,
         }),
       );
@@ -304,15 +438,28 @@ export function validateAndBuildQuestionImportPreview(params: {
       );
     }
 
+    if (items.length > maxRows) {
+      throw new ApiHttpError(
+        400,
+        'VALIDATION_ERROR',
+        `Số câu hỏi JSON (${items.length}) vượt quá giới hạn ${maxRows} dòng mỗi lần xử lý.`,
+      );
+    }
+
     items.forEach((raw, idx) => {
       const rec = (raw ?? {}) as Record<string, unknown>;
       const explicitTopicId = String(rec.topicId ?? rec.topic_id ?? '').trim();
-      const topicCode = String(rec.topic ?? '').trim();
-      const topicId = resolveImportTopicId({
+      const topicCode = String(rec.topic ?? rec.lesson_code ?? '').trim();
+      const rawCode = rec.externalCode ?? rec.external_code;
+      const externalCode =
+        rawCode !== undefined && rawCode !== null
+          ? String(rawCode).trim() || undefined
+          : undefined;
+      const resolved = resolveCourseOrLegacyTopic({
+        rowNumber: idx + 1,
         explicitTopicId,
-        topicCode,
-        defaultTopicId: params.defaultTopicId,
-        topicsById: params.topicsById,
+        rawTopicCode: topicCode,
+        externalCode,
       });
       const rawDifficulty = String(rec.difficulty ?? '').trim().toLowerCase();
       const stem = normalizeEscapedNewlines(
@@ -351,17 +498,17 @@ export function validateAndBuildQuestionImportPreview(params: {
         .toUpperCase();
       const explanation = normalizeEscapedNewlines(String(rec.explanation ?? '')).trim();
       const status = normalizeStatus(rec.status);
-      const rawCode = rec.externalCode ?? rec.external_code;
-      const externalCode =
-        rawCode !== undefined && rawCode !== null
-          ? String(rawCode).trim() || undefined
-          : undefined;
       const tags = parseSemicolonTags(rec.tags);
 
       rows.push(
         validateImportRecord({
           rowNumber: idx + 1,
-          topicId,
+          topicId: resolved.topicId,
+          courseId: resolved.courseId,
+          lessonId: resolved.lessonId,
+          lessonCode: resolved.lessonCode,
+          rawTopicCode: resolved.rawTopicCode,
+          missingLessonError: resolved.missingLessonError,
           rawDifficulty,
           stem,
           options,
@@ -372,6 +519,8 @@ export function validateAndBuildQuestionImportPreview(params: {
           tags,
           topicsById: params.topicsById,
           existingExternalCodes: params.existingExternalCodes,
+          existingExternalCodesByTopic: params.existingExternalCodesByTopic,
+          allowUpsertByCourseExternalCode: params.allowUpsertByCourseExternalCode,
           seenExternalCodesInBatch,
         }),
       );
@@ -384,6 +533,7 @@ export function validateAndBuildQuestionImportPreview(params: {
     totalRows: rows.length,
     validCount,
     invalidCount: rows.length - validCount,
+    missingLessons,
     rows,
   };
 }

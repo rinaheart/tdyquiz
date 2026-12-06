@@ -1,0 +1,1852 @@
+import type {
+  AccessStatus,
+  BulkStudentClassMembersResult,
+  Course,
+  CourseLesson,
+  CourseLessonsSyncResult,
+  CourseSection,
+  CourseSectionInput,
+  CourseSectionStatus,
+  CourseSetupInput,
+  EnrollFromClassInput,
+  EnrollFromClassResult,
+  SectionEnrollment,
+  StudentClass,
+  StudentClassInput,
+  StudentClassMember,
+  StudentClassMemberInput,
+  StudentMemberStatus,
+} from '../../src/types/domain';
+import { isValidEmail, normalizeEmail } from '../../src/utils/email';
+import { ApiHttpError } from '../api/httpError';
+import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
+import type { VerifiedPrincipal } from '../middleware/authMiddleware';
+import {
+  parseLessonLinesOrThrow,
+  validateAndParseStudentMemberLines,
+} from '../utils/lessonParser';
+import {
+  assertOwnerOnly,
+  assertTeacherOrOwner,
+  buildAuditLogStatement,
+} from './businessRepository';
+
+function validateNonEmptyString(
+  raw: unknown,
+  label: string,
+  maxLength: number,
+  minLength = 1,
+): string {
+  if (typeof raw !== 'string') {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', `${label} phải là chuỗi hợp lệ.`);
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length < minLength || trimmed.length > maxLength) {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      `${label} phải từ ${minLength} đến ${maxLength} ký tự.`,
+    );
+  }
+  return trimmed;
+}
+
+function validateDeclaredSize(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0 || raw > 10_000) {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      'Sĩ số dự kiến phải là số nguyên từ 0 đến 10.000.',
+    );
+  }
+  return raw;
+}
+
+/**
+ * Recomputes a student's `app_users.account_status` safely from the union of
+ * legacy `class_memberships`/`email_allowlist` and active `section_enrollments`.
+ * Respects `block_scope = 'global'` so Owner global blocks are never bypassed.
+ */
+export async function syncStudentAccountStatusFromAllSources(
+  db: D1DatabaseLike,
+  rawEmail: string,
+  nowIso: string,
+): Promise<void> {
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) {
+    return;
+  }
+
+  const user = await db
+    .prepare(
+      `SELECT id, system_role, account_status, block_scope
+       FROM app_users
+       WHERE email = ?1
+       LIMIT 1`,
+    )
+    .bind(email)
+    .first<{
+      id: string;
+      system_role: 'owner' | 'teacher' | 'student';
+      account_status: AccessStatus;
+      block_scope: string | null;
+    }>();
+
+  if (!user || user.system_role !== 'student') {
+    return;
+  }
+  if (user.account_status === 'blocked' && user.block_scope === 'global') {
+    return;
+  }
+
+  const [legacyActiveRow, sectionActiveRow, blockedAllowRow, blockedSectionRow] =
+    await Promise.all([
+      db
+        .prepare(
+          `SELECT 1 AS ok
+           FROM class_memberships cm
+           INNER JOIN classes c ON c.id = cm.class_id
+           WHERE cm.user_id = ?1
+             AND cm.membership_status = 'active'
+             AND c.is_archived = 0
+           LIMIT 1`,
+        )
+        .bind(user.id)
+        .first<{ ok: number }>(),
+      db
+        .prepare(
+          `SELECT 1 AS ok
+           FROM section_enrollments se
+           INNER JOIN course_sections cs ON cs.id = se.section_id
+           WHERE se.email = ?1
+             AND se.status = 'active'
+             AND cs.status = 'active'
+           LIMIT 1`,
+        )
+        .bind(email)
+        .first<{ ok: number }>(),
+      db
+        .prepare(
+          `SELECT 1 AS ok
+           FROM email_allowlist
+           WHERE email = ?1 AND status = 'blocked'
+           LIMIT 1`,
+        )
+        .bind(email)
+        .first<{ ok: number }>(),
+      db
+        .prepare(
+          `SELECT 1 AS ok
+           FROM section_enrollments se
+           INNER JOIN course_sections cs ON cs.id = se.section_id
+           WHERE se.email = ?1
+             AND se.status = 'blocked'
+             AND cs.status = 'active'
+           LIMIT 1`,
+        )
+        .bind(email)
+        .first<{ ok: number }>(),
+    ]);
+
+  let nextStatus: AccessStatus = 'pending';
+  let nextBlockScope: string | null = null;
+
+  if (legacyActiveRow || sectionActiveRow) {
+    nextStatus = 'active';
+    nextBlockScope = null;
+  } else if (blockedAllowRow || blockedSectionRow) {
+    nextStatus = 'blocked';
+    nextBlockScope = 'allowlist';
+  }
+
+  await db
+    .prepare(
+      `UPDATE app_users
+       SET account_status = ?2,
+           block_scope = CASE
+             WHEN block_scope = 'global' THEN 'global'
+             ELSE ?3
+           END,
+           updated_at = ?4
+       WHERE id = ?1
+         AND system_role = 'student'
+         AND NOT (account_status = 'blocked' AND block_scope = 'global')`,
+    )
+    .bind(user.id, nextStatus, nextBlockScope, nowIso)
+    .run();
+}
+
+// ============================================================================
+// 1. Lớp SV (Student Classes) & Members
+// ============================================================================
+
+export async function listStudentClasses(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+): Promise<StudentClass[]> {
+  assertTeacherOrOwner(principal);
+  const res = await db
+    .prepare(
+      `SELECT
+         sc.id,
+         sc.code,
+         sc.name,
+         sc.declared_size,
+         COUNT(CASE WHEN m.status = 'active' THEN 1 END) AS account_count,
+         sc.created_by,
+         sc.created_at,
+         sc.updated_at
+       FROM student_classes sc
+       LEFT JOIN student_class_members m ON m.student_class_id = sc.id
+       GROUP BY sc.id
+       ORDER BY sc.created_at DESC, sc.code ASC`,
+    )
+    .all<{
+      id: string;
+      code: string;
+      name: string;
+      declared_size: number;
+      account_count: number;
+      created_by: string | null;
+      created_at: string;
+      updated_at: string;
+    }>();
+
+  return (res.results ?? []).map((row) => ({
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    declaredSize: Number(row.declared_size ?? 0),
+    accountCount: Number(row.account_count ?? 0),
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export async function createStudentClass(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  input: StudentClassInput,
+): Promise<StudentClass> {
+  assertOwnerOnly(principal);
+  const code = validateNonEmptyString(input?.code, 'Mã Lớp SV', 32).toUpperCase();
+  const name = validateNonEmptyString(input?.name, 'Tên Lớp SV', 120, 2);
+  const declaredSize = validateDeclaredSize(input?.declaredSize);
+
+  const dup = await db
+    .prepare(`SELECT id FROM student_classes WHERE upper(code) = ?1 LIMIT 1`)
+    .bind(code)
+    .first<{ id: string }>();
+  if (dup) {
+    throw new ApiHttpError(409, 'CONFLICT', `Mã Lớp SV "${code}" đã tồn tại.`);
+  }
+
+  const id = `sc-${code.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${crypto.randomUUID().slice(0, 6)}`;
+  const nowIso = new Date().toISOString();
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO student_classes (id, code, name, declared_size, created_by, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)`,
+      )
+      .bind(id, code, name, declaredSize, principal.userId, nowIso),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'STUDENT_CLASS_CREATED',
+      targetType: 'class',
+      targetId: id,
+      metadata: { entityType: 'student_class', code, name, declaredSize },
+      createdAt: nowIso,
+    }),
+  ]);
+
+  return {
+    id,
+    code,
+    name,
+    declaredSize,
+    accountCount: 0,
+    createdBy: principal.userId,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+export async function updateStudentClass(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  studentClassId: string,
+  input: Partial<StudentClassInput>,
+): Promise<StudentClass> {
+  assertOwnerOnly(principal);
+  const existing = await db
+    .prepare(
+      `SELECT id, code, name, declared_size, created_by, created_at
+       FROM student_classes
+       WHERE id = ?1
+       LIMIT 1`,
+    )
+    .bind(studentClassId)
+    .first<{
+      id: string;
+      code: string;
+      name: string;
+      declared_size: number;
+      created_by: string | null;
+      created_at: string;
+    }>();
+
+  if (!existing) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp SV.');
+  }
+
+  const nextCode =
+    input.code !== undefined
+      ? validateNonEmptyString(input.code, 'Mã Lớp SV', 32).toUpperCase()
+      : existing.code;
+  const nextName =
+    input.name !== undefined
+      ? validateNonEmptyString(input.name, 'Tên Lớp SV', 120, 2)
+      : existing.name;
+  const nextDeclaredSize =
+    input.declaredSize !== undefined
+      ? validateDeclaredSize(input.declaredSize)
+      : Number(existing.declared_size);
+
+  if (nextCode !== existing.code) {
+    const dup = await db
+      .prepare(`SELECT id FROM student_classes WHERE upper(code) = ?1 AND id != ?2 LIMIT 1`)
+      .bind(nextCode, studentClassId)
+      .first<{ id: string }>();
+    if (dup) {
+      throw new ApiHttpError(409, 'CONFLICT', `Mã Lớp SV "${nextCode}" đã tồn tại.`);
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE student_classes
+         SET code = ?2, name = ?3, declared_size = ?4, updated_at = ?5
+         WHERE id = ?1`,
+      )
+      .bind(studentClassId, nextCode, nextName, nextDeclaredSize, nowIso),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'STUDENT_CLASS_UPDATED',
+      targetType: 'class',
+      targetId: studentClassId,
+      metadata: { entityType: 'student_class', code: nextCode, name: nextName, declaredSize: nextDeclaredSize },
+      createdAt: nowIso,
+    }),
+  ]);
+
+  const countRow = await db
+    .prepare(
+      `SELECT COUNT(CASE WHEN status = 'active' THEN 1 END) AS cnt
+       FROM student_class_members
+       WHERE student_class_id = ?1`,
+    )
+    .bind(studentClassId)
+    .first<{ cnt: number }>();
+
+  return {
+    id: studentClassId,
+    code: nextCode,
+    name: nextName,
+    declaredSize: nextDeclaredSize,
+    accountCount: Number(countRow?.cnt ?? 0),
+    createdBy: existing.created_by,
+    createdAt: existing.created_at,
+    updatedAt: nowIso,
+  };
+}
+
+export async function deleteStudentClass(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  studentClassId: string,
+): Promise<void> {
+  assertOwnerOnly(principal);
+  const existing = await db
+    .prepare(`SELECT id, code FROM student_classes WHERE id = ?1 LIMIT 1`)
+    .bind(studentClassId)
+    .first<{ id: string; code: string }>();
+  if (!existing) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp SV.');
+  }
+
+  const nowIso = new Date().toISOString();
+  await db.batch([
+    db.prepare(`DELETE FROM student_classes WHERE id = ?1`).bind(studentClassId),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'STUDENT_CLASS_DELETED',
+      targetType: 'class',
+      targetId: studentClassId,
+      metadata: { entityType: 'student_class', code: existing.code },
+      createdAt: nowIso,
+    }),
+  ]);
+}
+
+async function assertStudentClassExists(
+  db: D1DatabaseLike,
+  studentClassId: string,
+): Promise<{ id: string; code: string }> {
+  const row = await db
+    .prepare(`SELECT id, code FROM student_classes WHERE id = ?1 LIMIT 1`)
+    .bind(studentClassId)
+    .first<{ id: string; code: string }>();
+  if (!row) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp SV.');
+  }
+  return row;
+}
+
+export async function listStudentClassMembers(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  studentClassId: string,
+): Promise<StudentClassMember[]> {
+  assertTeacherOrOwner(principal);
+  await assertStudentClassExists(db, studentClassId);
+
+  const res = await db
+    .prepare(
+      `SELECT id, student_class_id, student_code, full_name, email, status, created_at, updated_at
+       FROM student_class_members
+       WHERE student_class_id = ?1
+       ORDER BY student_code ASC, email ASC`,
+    )
+    .bind(studentClassId)
+    .all<{
+      id: string;
+      student_class_id: string;
+      student_code: string;
+      full_name: string;
+      email: string;
+      status: StudentMemberStatus;
+      created_at: string;
+      updated_at: string;
+    }>();
+
+  return (res.results ?? []).map((row) => ({
+    id: row.id,
+    studentClassId: row.student_class_id,
+    studentCode: row.student_code,
+    fullName: row.full_name,
+    email: row.email,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export async function addStudentClassMember(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  studentClassId: string,
+  input: StudentClassMemberInput,
+): Promise<StudentClassMember> {
+  assertOwnerOnly(principal);
+  await assertStudentClassExists(db, studentClassId);
+
+  const studentCode = validateNonEmptyString(input?.studentCode, 'Mã sinh viên', 32);
+  const fullName = validateNonEmptyString(input?.fullName, 'Họ và tên', 120, 2);
+  const rawEmail = validateNonEmptyString(input?.email, 'Email sinh viên', 254, 5);
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Email sinh viên không đúng định dạng.');
+  }
+  const status: StudentMemberStatus = input?.status === 'blocked' ? 'blocked' : 'active';
+
+  const existing = await db
+    .prepare(
+      `SELECT id FROM student_class_members
+       WHERE student_class_id = ?1
+         AND (email = ?2 OR upper(student_code) = upper(?3))
+       LIMIT 1`,
+    )
+    .bind(studentClassId, email, studentCode)
+    .first<{ id: string }>();
+  if (existing) {
+    throw new ApiHttpError(
+      409,
+      'CONFLICT',
+      `Sinh viên "${studentCode}" hoặc email "${email}" đã có trong Lớp SV này.`,
+    );
+  }
+
+  const id = `scm-${crypto.randomUUID()}`;
+  const nowIso = new Date().toISOString();
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO student_class_members (
+           id, student_class_id, student_code, full_name, email, status, created_at, updated_at
+         )
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)`,
+      )
+      .bind(id, studentClassId, studentCode, fullName, email, status, nowIso),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'STUDENT_MEMBER_ADDED',
+      targetType: 'allowlist',
+      targetId: id,
+      metadata: { entityType: 'student_member', studentClassId, studentCode, email, status },
+      createdAt: nowIso,
+    }),
+  ]);
+
+  return {
+    id,
+    studentClassId,
+    studentCode,
+    fullName,
+    email,
+    status,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+export async function bulkAddStudentClassMembers(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  studentClassId: string,
+  rawText: string,
+): Promise<BulkStudentClassMembersResult> {
+  assertOwnerOnly(principal);
+  await assertStudentClassExists(db, studentClassId);
+
+  if (typeof rawText !== 'string' || !rawText.trim()) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Danh sách sinh viên dán vào đang trống.');
+  }
+
+  const parsed = validateAndParseStudentMemberLines(rawText);
+  if (parsed.members.length > 500) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Tối đa 500 sinh viên mỗi lần dán hàng loạt.');
+  }
+
+  const existingRes = await db
+    .prepare(
+      `SELECT student_code, email
+       FROM student_class_members
+       WHERE student_class_id = ?1`,
+    )
+    .bind(studentClassId)
+    .all<{ student_code: string; email: string }>();
+
+  const existingEmails = new Set((existingRes.results ?? []).map((r) => r.email.toLowerCase()));
+  const existingCodes = new Set((existingRes.results ?? []).map((r) => r.student_code.toUpperCase()));
+
+  const nowIso = new Date().toISOString();
+  const added: StudentClassMember[] = [];
+  const skippedDuplicates: string[] = [];
+  const stmts: D1PreparedStatement[] = [];
+
+  for (const row of parsed.members) {
+    if (existingEmails.has(row.email) || existingCodes.has(row.studentCode.toUpperCase())) {
+      skippedDuplicates.push(`${row.studentCode} (${row.email})`);
+      continue;
+    }
+
+    existingEmails.add(row.email);
+    existingCodes.add(row.studentCode.toUpperCase());
+    const id = `scm-${crypto.randomUUID()}`;
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO student_class_members (
+             id, student_class_id, student_code, full_name, email, status, created_at, updated_at
+           )
+           VALUES (?1, ?2, ?3, ?4, ?5, 'active', ?6, ?6)`,
+        )
+        .bind(id, studentClassId, row.studentCode, row.fullName, row.email, nowIso),
+    );
+    added.push({
+      id,
+      studentClassId,
+      studentCode: row.studentCode,
+      fullName: row.fullName,
+      email: row.email,
+      status: 'active',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+  }
+
+  if (stmts.length > 0) {
+    stmts.push(
+      buildAuditLogStatement(db, {
+        actorUserId: principal.userId,
+        actorEmail: principal.email,
+        action: 'STUDENT_MEMBERS_BULK_ADDED',
+        targetType: 'class',
+        targetId: studentClassId,
+        metadata: { entityType: 'student_class', addedCount: added.length, skippedCount: skippedDuplicates.length },
+        createdAt: nowIso,
+      }),
+    );
+    // Chunk D1 batch cleanly to <= 80 statements per call
+    for (let i = 0; i < stmts.length; i += 80) {
+      await db.batch(stmts.slice(i, i + 80));
+    }
+  }
+
+  return {
+    added,
+    skippedDuplicates,
+    errors: parsed.errors,
+  };
+}
+
+export async function updateStudentClassMember(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  studentClassId: string,
+  memberId: string,
+  input: Partial<StudentClassMemberInput>,
+): Promise<StudentClassMember> {
+  assertTeacherOrOwner(principal);
+  if (
+    principal.role === 'teacher' &&
+    (input.studentCode !== undefined || input.fullName !== undefined || input.email !== undefined)
+  ) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Chỉ Owner mới được sửa Mã SV, Họ tên hoặc Email trong Lớp SV. Giảng viên chỉ có quyền chấp nhận hoặc cấm trạng thái tài khoản.',
+    );
+  }
+
+  const existing = await db
+    .prepare(
+      `SELECT id, student_class_id, student_code, full_name, email, status, created_at
+       FROM student_class_members
+       WHERE id = ?1 AND student_class_id = ?2
+       LIMIT 1`,
+    )
+    .bind(memberId, studentClassId)
+    .first<{
+      id: string;
+      student_class_id: string;
+      student_code: string;
+      full_name: string;
+      email: string;
+      status: StudentMemberStatus;
+      created_at: string;
+    }>();
+
+  if (!existing) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy sinh viên trong Lớp SV.');
+  }
+
+  const nextCode =
+    input.studentCode !== undefined
+      ? validateNonEmptyString(input.studentCode, 'Mã sinh viên', 32)
+      : existing.student_code;
+  const nextName =
+    input.fullName !== undefined
+      ? validateNonEmptyString(input.fullName, 'Họ và tên', 120, 2)
+      : existing.full_name;
+  const nextEmail =
+    input.email !== undefined
+      ? normalizeEmail(validateNonEmptyString(input.email, 'Email sinh viên', 254, 5))
+      : existing.email;
+  if (!isValidEmail(nextEmail)) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Email sinh viên không đúng định dạng.');
+  }
+  const nextStatus: StudentMemberStatus =
+    input.status === 'blocked' || input.status === 'active'
+      ? input.status
+      : existing.status;
+
+  if (nextEmail !== existing.email || nextCode.toUpperCase() !== existing.student_code.toUpperCase()) {
+    const dup = await db
+      .prepare(
+        `SELECT id FROM student_class_members
+         WHERE student_class_id = ?1
+           AND id != ?2
+           AND (email = ?3 OR upper(student_code) = upper(?4))
+         LIMIT 1`,
+      )
+      .bind(studentClassId, memberId, nextEmail, nextCode)
+      .first<{ id: string }>();
+    if (dup) {
+      throw new ApiHttpError(409, 'CONFLICT', 'Mã SV hoặc Email bị trùng trong Lớp SV.');
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE student_class_members
+         SET student_code = ?2, full_name = ?3, email = ?4, status = ?5, updated_at = ?6
+         WHERE id = ?1`,
+      )
+      .bind(memberId, nextCode, nextName, nextEmail, nextStatus, nowIso),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'STUDENT_MEMBER_UPDATED',
+      targetType: 'allowlist',
+      targetId: memberId,
+      metadata: { entityType: 'student_member', studentClassId, status: nextStatus, email: nextEmail },
+      createdAt: nowIso,
+    }),
+  ]);
+
+  return {
+    id: memberId,
+    studentClassId,
+    studentCode: nextCode,
+    fullName: nextName,
+    email: nextEmail,
+    status: nextStatus,
+    createdAt: existing.created_at,
+    updatedAt: nowIso,
+  };
+}
+
+export async function deleteStudentClassMember(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  studentClassId: string,
+  memberId: string,
+): Promise<void> {
+  assertOwnerOnly(principal);
+  const existing = await db
+    .prepare(
+      `SELECT id, email FROM student_class_members WHERE id = ?1 AND student_class_id = ?2 LIMIT 1`,
+    )
+    .bind(memberId, studentClassId)
+    .first<{ id: string; email: string }>();
+  if (!existing) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy sinh viên trong Lớp SV.');
+  }
+
+  const nowIso = new Date().toISOString();
+  await db.batch([
+    db.prepare(`DELETE FROM student_class_members WHERE id = ?1`).bind(memberId),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'STUDENT_MEMBER_DELETED',
+      targetType: 'allowlist',
+      targetId: memberId,
+      metadata: { entityType: 'student_member', studentClassId, email: existing.email },
+      createdAt: nowIso,
+    }),
+  ]);
+}
+
+// ============================================================================
+// 2. Học phần (Courses) & Bài học (course_lessons <-> backing topics)
+// ============================================================================
+
+export async function listTeacherCourses(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+): Promise<Course[]> {
+  assertTeacherOrOwner(principal);
+
+  const [coursesRes, lessonsRes, questionCountsRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT
+           c.id, c.code, c.title, c.description, c.instructor_name, c.planned_lesson_count,
+           COUNT(q.id) AS question_count
+         FROM courses c
+         LEFT JOIN topics t ON t.course_id = c.id
+         LEFT JOIN questions q ON q.topic_id = t.id
+         WHERE c.is_archived = 0
+         GROUP BY c.id
+         ORDER BY c.created_at DESC, c.code ASC`,
+      )
+      .all<{
+        id: string;
+        code: string;
+        title: string;
+        description: string;
+        instructor_name: string;
+        planned_lesson_count: number;
+        question_count: number;
+      }>(),
+    db
+      .prepare(
+        `SELECT
+           cl.id, cl.course_id, cl.lesson_code, cl.lesson_name, cl.sort_order,
+           cl.backing_topic_id, cl.created_at, cl.updated_at,
+           COUNT(q.id) AS question_count
+         FROM course_lessons cl
+         LEFT JOIN questions q ON (q.lesson_id = cl.id OR (q.lesson_id IS NULL AND q.topic_id = cl.backing_topic_id))
+         GROUP BY cl.id
+         ORDER BY cl.sort_order ASC, cl.lesson_code ASC`,
+      )
+      .all<{
+        id: string;
+        course_id: string;
+        lesson_code: string;
+        lesson_name: string;
+        sort_order: number;
+        backing_topic_id: string;
+        question_count: number;
+        created_at: string;
+        updated_at: string;
+      }>(),
+    db
+      .prepare(`SELECT course_id, class_id FROM course_classes`)
+      .all<{ course_id: string; class_id: string }>(),
+  ]);
+
+  const classIdsByCourse = new Map<string, string[]>();
+  for (const cc of questionCountsRes.results ?? []) {
+    const arr = classIdsByCourse.get(cc.course_id) ?? [];
+    arr.push(cc.class_id);
+    classIdsByCourse.set(cc.course_id, arr);
+  }
+
+  const lessonsByCourse = new Map<string, CourseLesson[]>();
+  for (const row of lessonsRes.results ?? []) {
+    const arr = lessonsByCourse.get(row.course_id) ?? [];
+    arr.push({
+      id: row.id,
+      courseId: row.course_id,
+      lessonCode: row.lesson_code,
+      lessonName: row.lesson_name,
+      sortOrder: Number(row.sort_order),
+      backingTopicId: row.backing_topic_id,
+      questionCount: Number(row.question_count ?? 0),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    });
+    lessonsByCourse.set(row.course_id, arr);
+  }
+
+  return (coursesRes.results ?? []).map((c) => ({
+    id: c.id,
+    code: c.code,
+    title: c.title,
+    description: c.description,
+    instructorName: c.instructor_name,
+    plannedLessonCount: Number(c.planned_lesson_count ?? 0),
+    questionCount: Number(c.question_count ?? 0),
+    allowedClassIds: classIdsByCourse.get(c.id) ?? [],
+    chapters: [],
+    courseLessons: lessonsByCourse.get(c.id) ?? [],
+  }));
+}
+
+export async function updateTeacherCourse(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  courseId: string,
+  input: Partial<CourseSetupInput>,
+): Promise<Course> {
+  assertOwnerOnly(principal);
+  const existing = await db
+    .prepare(
+      `SELECT id, code, title, description, instructor_name, planned_lesson_count
+       FROM courses
+       WHERE id = ?1 AND is_archived = 0
+       LIMIT 1`,
+    )
+    .bind(courseId)
+    .first<{
+      id: string;
+      code: string;
+      title: string;
+      description: string;
+      instructor_name: string;
+      planned_lesson_count: number;
+    }>();
+
+  if (!existing) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Học phần.');
+  }
+
+  const nextCode =
+    input.code !== undefined
+      ? validateNonEmptyString(input.code, 'Mã học phần', 32).toUpperCase()
+      : existing.code;
+  const nextTitle =
+    input.title !== undefined
+      ? validateNonEmptyString(input.title, 'Tên học phần', 160, 2)
+      : existing.title;
+  const nextDesc =
+    input.description !== undefined
+      ? typeof input.description === 'string'
+        ? input.description.trim().slice(0, 1000)
+        : existing.description
+      : existing.description;
+  const nextInstructor =
+    input.instructorName !== undefined
+      ? typeof input.instructorName === 'string'
+        ? input.instructorName.trim().slice(0, 120)
+        : existing.instructor_name
+      : existing.instructor_name;
+  const nextPlannedCount =
+    input.plannedLessonCount !== undefined
+      ? validateDeclaredSize(input.plannedLessonCount)
+      : Number(existing.planned_lesson_count ?? 0);
+
+  if (nextCode !== existing.code) {
+    const dup = await db
+      .prepare(`SELECT id FROM courses WHERE upper(code) = ?1 AND id != ?2 LIMIT 1`)
+      .bind(nextCode, courseId)
+      .first<{ id: string }>();
+    if (dup) {
+      throw new ApiHttpError(409, 'CONFLICT', `Mã học phần "${nextCode}" đã tồn tại.`);
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  await db
+    .prepare(
+      `UPDATE courses
+       SET code = ?2, title = ?3, description = ?4, instructor_name = ?5, planned_lesson_count = ?6, updated_at = ?7
+       WHERE id = ?1`,
+    )
+    .bind(courseId, nextCode, nextTitle, nextDesc, nextInstructor, nextPlannedCount, nowIso)
+    .run();
+
+  const all = await listTeacherCourses(db, principal);
+  const found = all.find((c) => c.id === courseId);
+  if (!found) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Học phần sau khi cập nhật.');
+  }
+  return found;
+}
+
+export async function getCourseLessons(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  courseId: string,
+): Promise<CourseLesson[]> {
+  assertTeacherOrOwner(principal);
+  const course = await db
+    .prepare(`SELECT id FROM courses WHERE id = ?1 AND is_archived = 0 LIMIT 1`)
+    .bind(courseId)
+    .first<{ id: string }>();
+  if (!course) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Học phần.');
+  }
+
+  const res = await db
+    .prepare(
+      `SELECT
+         cl.id, cl.course_id, cl.lesson_code, cl.lesson_name, cl.sort_order,
+         cl.backing_topic_id, cl.created_at, cl.updated_at,
+         COUNT(q.id) AS question_count
+       FROM course_lessons cl
+       LEFT JOIN questions q ON (q.lesson_id = cl.id OR (q.lesson_id IS NULL AND q.topic_id = cl.backing_topic_id))
+       WHERE cl.course_id = ?1
+       GROUP BY cl.id
+       ORDER BY cl.sort_order ASC, cl.lesson_code ASC`,
+    )
+    .bind(courseId)
+    .all<{
+      id: string;
+      course_id: string;
+      lesson_code: string;
+      lesson_name: string;
+      sort_order: number;
+      backing_topic_id: string;
+      question_count: number;
+      created_at: string;
+      updated_at: string;
+    }>();
+
+  return (res.results ?? []).map((row) => ({
+    id: row.id,
+    courseId: row.course_id,
+    lessonCode: row.lesson_code,
+    lessonName: row.lesson_name,
+    sortOrder: Number(row.sort_order),
+    backingTopicId: row.backing_topic_id,
+    questionCount: Number(row.question_count ?? 0),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+async function ensureBackingChapterAndLesson(
+  db: D1DatabaseLike,
+  courseId: string,
+  courseTitle: string,
+  nowIso: string,
+): Promise<{ chapterId: string; lessonId: string }> {
+  let chapter = await db
+    .prepare(`SELECT id FROM chapters WHERE course_id = ?1 ORDER BY sort_order ASC LIMIT 1`)
+    .bind(courseId)
+    .first<{ id: string }>();
+
+  if (!chapter) {
+    const newChapterId = `chp-${crypto.randomUUID()}`;
+    await db
+      .prepare(
+        `INSERT INTO chapters (id, course_id, title, sort_order, created_at, updated_at)
+         VALUES (?1, ?2, ?3, 1, ?4, ?4)`,
+      )
+      .bind(newChapterId, courseId, `Nội dung ${courseTitle}`, nowIso)
+      .run();
+    chapter = { id: newChapterId };
+  }
+
+  let lesson = await db
+    .prepare(`SELECT id FROM lessons WHERE chapter_id = ?1 ORDER BY sort_order ASC LIMIT 1`)
+    .bind(chapter.id)
+    .first<{ id: string }>();
+
+  if (!lesson) {
+    const newLessonId = `les-${crypto.randomUUID()}`;
+    await db
+      .prepare(
+        `INSERT INTO lessons (id, chapter_id, title, summary, sort_order, created_at, updated_at)
+         VALUES (?1, ?2, ?3, '', 1, ?4, ?4)`,
+      )
+      .bind(newLessonId, chapter.id, 'Danh sách bài học', nowIso)
+      .run();
+    lesson = { id: newLessonId };
+  }
+
+  return { chapterId: chapter.id, lessonId: lesson.id };
+}
+
+export async function syncCourseLessons(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  courseId: string,
+  rawLines: string,
+): Promise<CourseLessonsSyncResult> {
+  assertOwnerOnly(principal);
+  const course = await db
+    .prepare(`SELECT id, code, title FROM courses WHERE id = ?1 AND is_archived = 0 LIMIT 1`)
+    .bind(courseId)
+    .first<{ id: string; code: string; title: string }>();
+  if (!course) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Học phần.');
+  }
+
+  const parsedLessons = parseLessonLinesOrThrow(rawLines);
+  const nowIso = new Date().toISOString();
+  const backingContainer = await ensureBackingChapterAndLesson(db, courseId, course.title, nowIso);
+
+  const existingRes = await db
+    .prepare(
+      `SELECT id, lesson_code, lesson_name, sort_order, backing_topic_id
+       FROM course_lessons
+       WHERE course_id = ?1`,
+    )
+    .bind(courseId)
+    .all<{
+      id: string;
+      lesson_code: string;
+      lesson_name: string;
+      sort_order: number;
+      backing_topic_id: string;
+    }>();
+
+  const existingByCode = new Map(
+    (existingRes.results ?? []).map((r) => [r.lesson_code.toUpperCase(), r]),
+  );
+  const nextCodes = new Set(parsedLessons.map((l) => l.lessonCode));
+
+  const removedRows = (existingRes.results ?? []).filter(
+    (r) => !nextCodes.has(r.lesson_code.toUpperCase()),
+  );
+  for (const removed of removedRows) {
+    const usedQuestion = await db
+      .prepare(
+        `SELECT 1 FROM questions WHERE lesson_id = ?1 OR topic_id = ?2 LIMIT 1`,
+      )
+      .bind(removed.id, removed.backing_topic_id)
+      .first<{ 1: number }>();
+    const usedAttempt = await db
+      .prepare(`SELECT 1 FROM attempts WHERE topic_id = ?1 LIMIT 1`)
+      .bind(removed.backing_topic_id)
+      .first<{ 1: number }>();
+    if (usedQuestion || usedAttempt) {
+      throw new ApiHttpError(
+        409,
+        'LESSON_IN_USE',
+        `Không thể xóa bài "${removed.lesson_code} - ${removed.lesson_name}" vì đã có câu hỏi hoặc lịch sử làm bài gắn vào bài này.`,
+      );
+    }
+  }
+
+  const stmts: D1PreparedStatement[] = [];
+
+  for (const removed of removedRows) {
+    stmts.push(db.prepare(`DELETE FROM course_lessons WHERE id = ?1`).bind(removed.id));
+    stmts.push(db.prepare(`DELETE FROM topics WHERE id = ?1`).bind(removed.backing_topic_id));
+  }
+
+  for (const parsed of parsedLessons) {
+    const existing = existingByCode.get(parsed.lessonCode);
+    const topicTitle = `${parsed.lessonCode} - ${parsed.lessonName}`;
+
+    if (existing) {
+      stmts.push(
+        db
+          .prepare(
+            `UPDATE topics
+             SET title = ?2, sort_order = ?3, updated_at = ?4
+             WHERE id = ?1`,
+          )
+          .bind(existing.backing_topic_id, topicTitle, parsed.sortOrder, nowIso),
+      );
+      stmts.push(
+        db
+          .prepare(
+            `UPDATE course_lessons
+             SET lesson_name = ?2, sort_order = ?3, updated_at = ?4
+             WHERE id = ?1`,
+          )
+          .bind(existing.id, parsed.lessonName, parsed.sortOrder, nowIso),
+      );
+    } else {
+      const topicId = `top-${course.code.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${parsed.lessonCode.toLowerCase()}-${crypto.randomUUID().slice(0, 6)}`;
+      const lessonRowId = `cl-${crypto.randomUUID()}`;
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO topics (
+               id, course_id, chapter_id, lesson_id, title, description, estimated_minutes,
+               default_question_count, default_easy_ratio, default_medium_ratio, default_hard_ratio,
+               default_pass_threshold_percent, sort_order, is_published, is_archived, created_at, updated_at
+             )
+             VALUES (?1, ?2, ?3, ?4, ?5, '', 15, 10, 30, 50, 20, 80, ?6, 1, 0, ?7, ?7)`,
+          )
+          .bind(
+            topicId,
+            courseId,
+            backingContainer.chapterId,
+            backingContainer.lessonId,
+            topicTitle,
+            parsed.sortOrder,
+            nowIso,
+          ),
+      );
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO course_lessons (
+               id, course_id, lesson_code, lesson_name, sort_order, backing_topic_id, created_at, updated_at
+             )
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)`,
+          )
+          .bind(
+            lessonRowId,
+            courseId,
+            parsed.lessonCode,
+            parsed.lessonName,
+            parsed.sortOrder,
+            topicId,
+            nowIso,
+          ),
+      );
+    }
+  }
+
+  stmts.push(
+    db
+      .prepare(
+        `UPDATE courses SET planned_lesson_count = ?2, updated_at = ?3 WHERE id = ?1`,
+      )
+      .bind(courseId, parsedLessons.length, nowIso),
+  );
+  stmts.push(
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'COURSE_LESSONS_SYNCED',
+      targetType: 'system',
+      targetId: courseId,
+      metadata: {
+        entityType: 'course_lesson',
+        courseCode: course.code,
+        lessonCount: parsedLessons.length,
+        lessonCodes: parsedLessons.map((l) => l.lessonCode),
+      },
+      createdAt: nowIso,
+    }),
+  );
+
+  for (let i = 0; i < stmts.length; i += 80) {
+    await db.batch(stmts.slice(i, i + 80));
+  }
+
+  const lessons = await getCourseLessons(db, principal, courseId);
+  return {
+    courseId,
+    plannedLessonCount: parsedLessons.length,
+    lessons,
+  };
+}
+
+// ============================================================================
+// 3. Lớp học phần (Course Sections / LHP) & Enrollments
+// ============================================================================
+
+export async function listCourseSections(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+): Promise<CourseSection[]> {
+  assertTeacherOrOwner(principal);
+  const res = await db
+    .prepare(
+      `SELECT
+         cs.id, cs.code, cs.name, cs.course_id, c.code AS course_code, c.title AS course_title,
+         cs.declared_size,
+         COUNT(CASE WHEN se.status = 'active' THEN 1 END) AS account_count,
+         cs.status, cs.created_by, cs.created_at, cs.updated_at
+       FROM course_sections cs
+       INNER JOIN courses c ON c.id = cs.course_id
+       LEFT JOIN section_enrollments se ON se.section_id = cs.id
+       GROUP BY cs.id
+       ORDER BY cs.created_at DESC, cs.code ASC`,
+    )
+    .all<{
+      id: string;
+      code: string;
+      name: string;
+      course_id: string;
+      course_code: string;
+      course_title: string;
+      declared_size: number;
+      account_count: number;
+      status: CourseSectionStatus;
+      created_by: string | null;
+      created_at: string;
+      updated_at: string;
+    }>();
+
+  return (res.results ?? []).map((row) => ({
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    courseId: row.course_id,
+    courseCode: row.course_code,
+    courseTitle: row.course_title,
+    declaredSize: Number(row.declared_size ?? 0),
+    accountCount: Number(row.account_count ?? 0),
+    status: row.status,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export async function createCourseSection(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  input: CourseSectionInput,
+): Promise<CourseSection> {
+  assertOwnerOnly(principal);
+  const code = validateNonEmptyString(input?.code, 'Mã Lớp học phần', 40).toUpperCase();
+  const name = validateNonEmptyString(input?.name, 'Tên Lớp học phần', 160, 2);
+  const courseId = validateNonEmptyString(input?.courseId, 'Học phần', 120);
+  const declaredSize = validateDeclaredSize(input?.declaredSize);
+  const status: CourseSectionStatus = input?.status === 'archived' ? 'archived' : 'active';
+
+  const [courseRow, dupRow] = await Promise.all([
+    db
+      .prepare(`SELECT id, code, title FROM courses WHERE id = ?1 AND is_archived = 0 LIMIT 1`)
+      .bind(courseId)
+      .first<{ id: string; code: string; title: string }>(),
+    db
+      .prepare(`SELECT id FROM course_sections WHERE upper(code) = ?1 LIMIT 1`)
+      .bind(code)
+      .first<{ id: string }>(),
+  ]);
+
+  if (!courseRow) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Học phần đích.');
+  }
+  if (dupRow) {
+    throw new ApiHttpError(409, 'CONFLICT', `Mã Lớp học phần "${code}" đã tồn tại.`);
+  }
+
+  const id = `sec-${code.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${crypto.randomUUID().slice(0, 6)}`;
+  const nowIso = new Date().toISOString();
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO course_sections (
+           id, code, name, course_id, declared_size, status, created_by, created_at, updated_at
+         )
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)`,
+      )
+      .bind(id, code, name, courseId, declaredSize, status, principal.userId, nowIso),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'COURSE_SECTION_CREATED',
+      targetType: 'class',
+      targetId: id,
+      metadata: { entityType: 'course_section', code, name, courseId, declaredSize, status },
+      createdAt: nowIso,
+    }),
+  ]);
+
+  return {
+    id,
+    code,
+    name,
+    courseId,
+    courseCode: courseRow.code,
+    courseTitle: courseRow.title,
+    declaredSize,
+    accountCount: 0,
+    status,
+    createdBy: principal.userId,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+export async function updateCourseSection(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  sectionId: string,
+  input: Partial<CourseSectionInput>,
+): Promise<CourseSection> {
+  assertOwnerOnly(principal);
+  const existing = await db
+    .prepare(
+      `SELECT id, code, name, course_id, declared_size, status, created_by, created_at
+       FROM course_sections
+       WHERE id = ?1
+       LIMIT 1`,
+    )
+    .bind(sectionId)
+    .first<{
+      id: string;
+      code: string;
+      name: string;
+      course_id: string;
+      declared_size: number;
+      status: CourseSectionStatus;
+      created_by: string | null;
+      created_at: string;
+    }>();
+  if (!existing) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
+  }
+
+  const nextCode =
+    input.code !== undefined
+      ? validateNonEmptyString(input.code, 'Mã Lớp học phần', 40).toUpperCase()
+      : existing.code;
+  const nextName =
+    input.name !== undefined
+      ? validateNonEmptyString(input.name, 'Tên Lớp học phần', 160, 2)
+      : existing.name;
+  const nextCourseId =
+    input.courseId !== undefined
+      ? validateNonEmptyString(input.courseId, 'Học phần', 120)
+      : existing.course_id;
+  const nextDeclaredSize =
+    input.declaredSize !== undefined
+      ? validateDeclaredSize(input.declaredSize)
+      : Number(existing.declared_size);
+  const nextStatus: CourseSectionStatus =
+    input.status === 'archived' || input.status === 'active'
+      ? input.status
+      : existing.status;
+
+  const courseRow = await db
+    .prepare(`SELECT id, code, title FROM courses WHERE id = ?1 AND is_archived = 0 LIMIT 1`)
+    .bind(nextCourseId)
+    .first<{ id: string; code: string; title: string }>();
+  if (!courseRow) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Học phần đích.');
+  }
+
+  if (nextCode !== existing.code) {
+    const dup = await db
+      .prepare(`SELECT id FROM course_sections WHERE upper(code) = ?1 AND id != ?2 LIMIT 1`)
+      .bind(nextCode, sectionId)
+      .first<{ id: string }>();
+    if (dup) {
+      throw new ApiHttpError(409, 'CONFLICT', `Mã Lớp học phần "${nextCode}" đã tồn tại.`);
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE course_sections
+         SET code = ?2, name = ?3, course_id = ?4, declared_size = ?5, status = ?6, updated_at = ?7
+         WHERE id = ?1`,
+      )
+      .bind(sectionId, nextCode, nextName, nextCourseId, nextDeclaredSize, nextStatus, nowIso),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'COURSE_SECTION_UPDATED',
+      targetType: 'class',
+      targetId: sectionId,
+      metadata: { entityType: 'course_section', code: nextCode, courseId: nextCourseId, status: nextStatus },
+      createdAt: nowIso,
+    }),
+  ]);
+
+  if (nextStatus !== existing.status) {
+    const enrolledRes = await db
+      .prepare(`SELECT email FROM section_enrollments WHERE section_id = ?1`)
+      .bind(sectionId)
+      .all<{ email: string }>();
+    for (const row of enrolledRes.results ?? []) {
+      await syncStudentAccountStatusFromAllSources(db, row.email, nowIso);
+    }
+  }
+
+  const countRow = await db
+    .prepare(
+      `SELECT COUNT(CASE WHEN status = 'active' THEN 1 END) AS cnt
+       FROM section_enrollments
+       WHERE section_id = ?1`,
+    )
+    .bind(sectionId)
+    .first<{ cnt: number }>();
+
+  return {
+    id: sectionId,
+    code: nextCode,
+    name: nextName,
+    courseId: nextCourseId,
+    courseCode: courseRow.code,
+    courseTitle: courseRow.title,
+    declaredSize: nextDeclaredSize,
+    accountCount: Number(countRow?.cnt ?? 0),
+    status: nextStatus,
+    createdBy: existing.created_by,
+    createdAt: existing.created_at,
+    updatedAt: nowIso,
+  };
+}
+
+export async function deleteCourseSection(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  sectionId: string,
+): Promise<void> {
+  assertOwnerOnly(principal);
+  const existing = await db
+    .prepare(`SELECT id, code FROM course_sections WHERE id = ?1 LIMIT 1`)
+    .bind(sectionId)
+    .first<{ id: string; code: string }>();
+  if (!existing) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
+  }
+
+  const enrolledRes = await db
+    .prepare(`SELECT email FROM section_enrollments WHERE section_id = ?1`)
+    .bind(sectionId)
+    .all<{ email: string }>();
+
+  const nowIso = new Date().toISOString();
+  await db.batch([
+    db.prepare(`DELETE FROM course_sections WHERE id = ?1`).bind(sectionId),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'COURSE_SECTION_DELETED',
+      targetType: 'class',
+      targetId: sectionId,
+      metadata: { entityType: 'course_section', code: existing.code },
+      createdAt: nowIso,
+    }),
+  ]);
+
+  for (const row of enrolledRes.results ?? []) {
+    await syncStudentAccountStatusFromAllSources(db, row.email, nowIso);
+  }
+}
+
+export async function listSectionEnrollments(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  sectionId: string,
+): Promise<SectionEnrollment[]> {
+  assertTeacherOrOwner(principal);
+  const sec = await db
+    .prepare(`SELECT id FROM course_sections WHERE id = ?1 LIMIT 1`)
+    .bind(sectionId)
+    .first<{ id: string }>();
+  if (!sec) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
+  }
+
+  const res = await db
+    .prepare(
+      `SELECT id, section_id, student_member_id, email, student_code, full_name, status, created_at, updated_at
+       FROM section_enrollments
+       WHERE section_id = ?1
+       ORDER BY student_code ASC, email ASC`,
+    )
+    .bind(sectionId)
+    .all<{
+      id: string;
+      section_id: string;
+      student_member_id: string | null;
+      email: string;
+      student_code: string;
+      full_name: string;
+      status: AccessStatus;
+      created_at: string;
+      updated_at: string;
+    }>();
+
+  return (res.results ?? []).map((row) => ({
+    id: row.id,
+    sectionId: row.section_id,
+    studentMemberId: row.student_member_id,
+    email: row.email,
+    studentCode: row.student_code,
+    fullName: row.full_name,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export async function enrollSectionFromClass(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  sectionId: string,
+  input: EnrollFromClassInput,
+): Promise<EnrollFromClassResult> {
+  assertOwnerOnly(principal);
+  const section = await db
+    .prepare(`SELECT id, code FROM course_sections WHERE id = ?1 LIMIT 1`)
+    .bind(sectionId)
+    .first<{ id: string; code: string }>();
+  if (!section) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
+  }
+
+  const studentClassId = validateNonEmptyString(input?.studentClassId, 'Lớp SV nguồn', 120);
+  await assertStudentClassExists(db, studentClassId);
+
+  const mode = input?.mode === 'selected' ? 'selected' : 'all';
+  let members: Array<{
+    id: string;
+    student_code: string;
+    full_name: string;
+    email: string;
+    status: StudentMemberStatus;
+  }> = [];
+
+  if (mode === 'all') {
+    const membersRes = await db
+      .prepare(
+        `SELECT id, student_code, full_name, email, status
+         FROM student_class_members
+         WHERE student_class_id = ?1 AND status = 'active'
+         ORDER BY student_code ASC`,
+      )
+      .bind(studentClassId)
+      .all<{
+        id: string;
+        student_code: string;
+        full_name: string;
+        email: string;
+        status: StudentMemberStatus;
+      }>();
+    members = membersRes.results ?? [];
+  } else {
+    const memberIds = Array.isArray(input.memberIds)
+      ? Array.from(
+          new Set(
+            input.memberIds
+              .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+              .map((id) => id.trim()),
+          ),
+        )
+      : [];
+    if (memberIds.length === 0) {
+      throw new ApiHttpError(
+        400,
+        'VALIDATION_ERROR',
+        'Vui lòng chọn ít nhất một sinh viên để gán vào Lớp học phần.',
+      );
+    }
+    if (memberIds.length > 500) {
+      throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Tối đa 500 sinh viên mỗi lượt gán.');
+    }
+
+    const placeholders = memberIds.map((_, idx) => `?${idx + 2}`).join(', ');
+    const membersRes = await db
+      .prepare(
+        `SELECT id, student_code, full_name, email, status
+         FROM student_class_members
+         WHERE student_class_id = ?1
+           AND id IN (${placeholders})
+         ORDER BY student_code ASC`,
+      )
+      .bind(studentClassId, ...memberIds)
+      .all<{
+        id: string;
+        student_code: string;
+        full_name: string;
+        email: string;
+        status: StudentMemberStatus;
+      }>();
+    members = membersRes.results ?? [];
+  }
+
+  const existingEnrollRes = await db
+    .prepare(`SELECT email FROM section_enrollments WHERE section_id = ?1`)
+    .bind(sectionId)
+    .all<{ email: string }>();
+  const existingEmails = new Set((existingEnrollRes.results ?? []).map((r) => r.email.toLowerCase()));
+
+  const nowIso = new Date().toISOString();
+  const enrolled: SectionEnrollment[] = [];
+  const skippedDuplicates: string[] = [];
+  const stmts: D1PreparedStatement[] = [];
+
+  for (const m of members) {
+    const email = m.email.toLowerCase();
+    if (existingEmails.has(email)) {
+      skippedDuplicates.push(email);
+      continue;
+    }
+    existingEmails.add(email);
+    const id = `se-${crypto.randomUUID()}`;
+    const enrollStatus: AccessStatus = m.status === 'blocked' ? 'blocked' : 'active';
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO section_enrollments (
+             id, section_id, student_member_id, email, student_code, full_name, status, created_at, updated_at
+           )
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)`,
+        )
+        .bind(id, sectionId, m.id, email, m.student_code, m.full_name, enrollStatus, nowIso),
+    );
+    enrolled.push({
+      id,
+      sectionId,
+      studentMemberId: m.id,
+      email,
+      studentCode: m.student_code,
+      fullName: m.full_name,
+      status: enrollStatus,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+  }
+
+  if (stmts.length > 0) {
+    stmts.push(
+      buildAuditLogStatement(db, {
+        actorUserId: principal.userId,
+        actorEmail: principal.email,
+        action: 'SECTION_STUDENTS_ENROLLED',
+        targetType: 'class',
+        targetId: sectionId,
+        metadata: {
+          entityType: 'course_section',
+          studentClassId,
+          mode,
+          enrolledCount: enrolled.length,
+          skippedCount: skippedDuplicates.length,
+        },
+        createdAt: nowIso,
+      }),
+    );
+    for (let i = 0; i < stmts.length; i += 80) {
+      await db.batch(stmts.slice(i, i + 80));
+    }
+    for (const item of enrolled) {
+      await syncStudentAccountStatusFromAllSources(db, item.email, nowIso);
+    }
+  }
+
+  return { enrolled, skippedDuplicates };
+}
+
+export async function updateSectionEnrollmentStatus(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  sectionId: string,
+  enrollmentId: string,
+  status: AccessStatus,
+): Promise<SectionEnrollment> {
+  assertTeacherOrOwner(principal);
+  if (status !== 'active' && status !== 'pending' && status !== 'blocked') {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Trạng thái ghi danh không hợp lệ.');
+  }
+
+  const existing = await db
+    .prepare(
+      `SELECT id, section_id, student_member_id, email, student_code, full_name, status, created_at
+       FROM section_enrollments
+       WHERE id = ?1 AND section_id = ?2
+       LIMIT 1`,
+    )
+    .bind(enrollmentId, sectionId)
+    .first<{
+      id: string;
+      section_id: string;
+      student_member_id: string | null;
+      email: string;
+      student_code: string;
+      full_name: string;
+      status: AccessStatus;
+      created_at: string;
+    }>();
+
+  if (!existing) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy sinh viên trong Lớp học phần.');
+  }
+
+  const nowIso = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(`UPDATE section_enrollments SET status = ?2, updated_at = ?3 WHERE id = ?1`)
+      .bind(enrollmentId, status, nowIso),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action:
+        status === 'blocked'
+          ? 'SECTION_ENROLLMENT_BLOCKED'
+          : status === 'active'
+            ? 'SECTION_ENROLLMENT_ACCEPTED'
+            : 'SECTION_ENROLLMENT_SUSPENDED',
+      targetType: 'allowlist',
+      targetId: enrollmentId,
+      metadata: { entityType: 'section_enrollment', sectionId, email: existing.email, status },
+      createdAt: nowIso,
+    }),
+  ]);
+
+  await syncStudentAccountStatusFromAllSources(db, existing.email, nowIso);
+
+  return {
+    id: existing.id,
+    sectionId: existing.section_id,
+    studentMemberId: existing.student_member_id,
+    email: existing.email,
+    studentCode: existing.student_code,
+    fullName: existing.full_name,
+    status,
+    createdAt: existing.created_at,
+    updatedAt: nowIso,
+  };
+}
+
+export async function deleteSectionEnrollment(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  sectionId: string,
+  enrollmentId: string,
+): Promise<void> {
+  assertOwnerOnly(principal);
+  const existing = await db
+    .prepare(
+      `SELECT id, email FROM section_enrollments WHERE id = ?1 AND section_id = ?2 LIMIT 1`,
+    )
+    .bind(enrollmentId, sectionId)
+    .first<{ id: string; email: string }>();
+
+  if (!existing) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy sinh viên trong Lớp học phần.');
+  }
+
+  const nowIso = new Date().toISOString();
+  await db.batch([
+    db.prepare(`DELETE FROM section_enrollments WHERE id = ?1`).bind(enrollmentId),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'SECTION_ENROLLMENT_REMOVED',
+      targetType: 'allowlist',
+      targetId: enrollmentId,
+      metadata: { entityType: 'section_enrollment', sectionId, email: existing.email },
+      createdAt: nowIso,
+    }),
+  ]);
+
+  await syncStudentAccountStatusFromAllSources(db, existing.email, nowIso);
+}
+
+// ============================================================================
+// 4. Owner-Only Account Deletion
+// ============================================================================
+
+export async function deleteUserAccountRecord(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  targetUserId: string,
+): Promise<void> {
+  assertOwnerOnly(principal);
+  if (targetUserId === principal.userId) {
+    throw new ApiHttpError(403, 'FORBIDDEN', 'Không thể tự xóa tài khoản Owner đang đăng nhập.');
+  }
+
+  const target = await db
+    .prepare(`SELECT id, email, system_role FROM app_users WHERE id = ?1 LIMIT 1`)
+    .bind(targetUserId)
+    .first<{ id: string; email: string; system_role: 'owner' | 'teacher' | 'student' }>();
+
+  if (!target) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy tài khoản người dùng.');
+  }
+  if (target.system_role === 'owner') {
+    throw new ApiHttpError(403, 'FORBIDDEN', 'Không thể xóa tài khoản Owner.');
+  }
+
+  const [hasResults, hasAudits] = await Promise.all([
+    db
+      .prepare(`SELECT 1 FROM attempt_results WHERE user_id = ?1 LIMIT 1`)
+      .bind(targetUserId)
+      .first<{ 1: number }>(),
+    db
+      .prepare(`SELECT 1 FROM audit_logs WHERE actor_user_id = ?1 LIMIT 1`)
+      .bind(targetUserId)
+      .first<{ 1: number }>(),
+  ]);
+
+  if (hasResults || hasAudits) {
+    throw new ApiHttpError(
+      409,
+      'USER_HAS_IMMUTABLE_HISTORY',
+      'Tài khoản đã có kết quả thi hoặc nhật ký kiểm toán bất biến; hãy dùng Khóa toàn cục (Global Block) thay vì xóa.',
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  await db.batch([
+    db.prepare(`DELETE FROM email_allowlist WHERE email = ?1`).bind(target.email),
+    db.prepare(`DELETE FROM section_enrollments WHERE email = ?1`).bind(target.email),
+    db.prepare(`DELETE FROM app_users WHERE id = ?1`).bind(targetUserId),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'USER_ACCOUNT_DELETED',
+      targetType: 'user',
+      targetId: targetUserId,
+      metadata: { email: target.email, role: target.system_role },
+      createdAt: nowIso,
+    }),
+  ]);
+}

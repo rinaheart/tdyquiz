@@ -9,29 +9,38 @@ import {
   Layers,
   Plus,
   Users,
-  X,
 } from 'lucide-react';
 import { useAppServices } from '../../app/providers';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import {
   DemoModeBanner,
   ErrorState,
   LoadingState,
 } from '../../components/common/StateViews';
 import { AppShell } from '../../components/layout/AppShell';
+import { CourseSectionsTab } from './hierarchy/CourseSectionsTab';
+import { CoursesLessonsTab } from './hierarchy/CoursesLessonsTab';
+import { StudentClassesTab } from './hierarchy/StudentClassesTab';
 import type {
   Course,
   DemoClass,
   TeacherAccountSummary,
 } from '../../types/domain';
 
-type SetupTab = 'classes' | 'teachers' | 'curriculum';
+type SetupTab =
+  | 'student-classes'
+  | 'courses-lessons'
+  | 'sections'
+  | 'classes'
+  | 'teachers'
+  | 'curriculum';
 
 export function OwnerSetupPage() {
   const { user, dataService } = useAppServices();
   const isOwner = user?.role === 'owner';
 
-  const [activeTab, setActiveTab] = useState<SetupTab>('classes');
+  const [activeTab, setActiveTab] = useState<SetupTab>('student-classes');
   const [classes, setClasses] = useState<DemoClass[]>([]);
   const [teachers, setTeachers] = useState<TeacherAccountSummary[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -445,7 +454,64 @@ export function OwnerSetupPage() {
           className="flex flex-wrap gap-2 border-b border-[#DFE6E3] pb-3"
           role="tablist"
           aria-label="Khu vực thiết lập"
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+            const tabButtons = Array.from(
+              event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+            );
+            const currentIdx = tabButtons.indexOf(event.target as HTMLButtonElement);
+            if (currentIdx === -1) return;
+            event.preventDefault();
+            const nextIdx =
+              event.key === 'ArrowRight'
+                ? (currentIdx + 1) % tabButtons.length
+                : (currentIdx - 1 + tabButtons.length) % tabButtons.length;
+            tabButtons[nextIdx]?.focus();
+            tabButtons[nextIdx]?.click();
+          }}
         >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'student-classes'}
+            onClick={() => setActiveTab('student-classes')}
+            className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === 'student-classes'
+                ? 'bg-[#0B5D56] text-white'
+                : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
+            }`}
+          >
+            <Users className="h-4 w-4" aria-hidden="true" />
+            Lớp SV
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'courses-lessons'}
+            onClick={() => setActiveTab('courses-lessons')}
+            className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === 'courses-lessons'
+                ? 'bg-[#0B5D56] text-white'
+                : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
+            }`}
+          >
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
+            Học phần & Bài (B01..B08)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'sections'}
+            onClick={() => setActiveTab('sections')}
+            className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === 'sections'
+                ? 'bg-[#0B5D56] text-white'
+                : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
+            }`}
+          >
+            <Layers className="h-4 w-4" aria-hidden="true" />
+            Lớp học phần (LHP)
+          </button>
           <button
             type="button"
             role="tab"
@@ -458,7 +524,7 @@ export function OwnerSetupPage() {
             }`}
           >
             <Layers className="h-4 w-4" aria-hidden="true" />
-            Lớp học phần ({classes.length})
+            Lớp (Legacy) ({classes.length})
           </button>
           <button
             type="button"
@@ -472,7 +538,7 @@ export function OwnerSetupPage() {
             }`}
           >
             <BookOpen className="h-4 w-4" aria-hidden="true" />
-            Học phần & Chủ đề ({courses.length})
+            Cấu trúc chi tiết ({courses.length})
           </button>
           {isOwner ? (
             <button
@@ -491,6 +557,14 @@ export function OwnerSetupPage() {
             </button>
           ) : null}
         </div>
+
+        {activeTab === 'student-classes' ? (
+          <StudentClassesTab />
+        ) : activeTab === 'courses-lessons' ? (
+          <CoursesLessonsTab />
+        ) : activeTab === 'sections' ? (
+          <CourseSectionsTab />
+        ) : null}
 
         {notice ? (
           <div
@@ -512,9 +586,10 @@ export function OwnerSetupPage() {
           </div>
         ) : null}
 
-        {loading ? (
-          <LoadingState label="Đang tải cấu hình lớp học và học phần..." />
-        ) : activeTab === 'classes' ? (
+        {activeTab === 'classes' || activeTab === 'curriculum' || activeTab === 'teachers' ? (
+          loading ? (
+            <LoadingState label="Đang tải cấu hình lớp học và học phần..." />
+          ) : activeTab === 'classes' ? (
           <section className="rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6">
             <h2 className="text-base font-semibold text-[#172422]">
               Danh sách lớp học phần
@@ -572,8 +647,8 @@ export function OwnerSetupPage() {
             )}
           </section>
         ) : activeTab === 'teachers' && isOwner ? (
-          <div className="grid gap-6 lg:grid-cols-12">
-            <section className="rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6 lg:col-span-5">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <section className="min-w-0 rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6 lg:col-span-5">
               <h2 className="text-base font-semibold text-[#172422]">
                 Phân quyền Giảng viên (Owner)
               </h2>
@@ -599,7 +674,7 @@ export function OwnerSetupPage() {
                     value={teacherEmail}
                     onChange={(e) => setTeacherEmail(e.target.value)}
                     placeholder="gv.nguyen@campus.edu.vn"
-                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                   />
                 </div>
                 <div>
@@ -615,7 +690,7 @@ export function OwnerSetupPage() {
                     value={teacherName}
                     onChange={(e) => setTeacherName(e.target.value)}
                     placeholder="TS. Nguyễn Văn A"
-                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                   />
                 </div>
                 <div>
@@ -633,7 +708,7 @@ export function OwnerSetupPage() {
                         e.target.value === 'student' ? 'student' : 'teacher'
                       )
                     }
-                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                   >
                     <option value="teacher">Giảng viên (Teacher)</option>
                     <option value="student">Thu hồi về Sinh viên (Student)</option>
@@ -724,8 +799,8 @@ export function OwnerSetupPage() {
         ) : (
           <div className="space-y-6">
             {/* 1. Create Course + Course Class Mappings */}
-            <div className="grid gap-6 lg:grid-cols-2">
-              <section className="rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <section className="min-w-0 rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6">
                 <h2 className="text-base font-semibold text-[#172422]">
                   Tạo học phần mới
                 </h2>
@@ -735,54 +810,70 @@ export function OwnerSetupPage() {
                 >
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-medium text-[#172422]">
+                      <label
+                        htmlFor="legacy-course-code"
+                        className="block text-xs font-medium text-[#172422]"
+                      >
                         Mã học phần *
                       </label>
                       <input
+                        id="legacy-course-code"
                         type="text"
                         required
                         value={courseCode}
                         onChange={(e) => setCourseCode(e.target.value)}
                         placeholder="SLH-2026"
-                        className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 font-mono text-sm uppercase focus:border-[#0B5D56] focus:outline-none"
+                        className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 font-mono text-sm uppercase focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[#172422]">
+                      <label
+                        htmlFor="legacy-course-instructor"
+                        className="block text-xs font-medium text-[#172422]"
+                      >
                         Giảng viên phụ trách
                       </label>
                       <input
+                        id="legacy-course-instructor"
                         type="text"
                         value={courseInstructor}
                         onChange={(e) => setCourseInstructor(e.target.value)}
                         placeholder={user?.displayName ?? 'TS. Nguyễn Văn A'}
-                        className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                        className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#172422]">
+                    <label
+                      htmlFor="legacy-course-title"
+                      className="block text-xs font-medium text-[#172422]"
+                    >
                       Tên học phần *
                     </label>
                     <input
+                      id="legacy-course-title"
                       type="text"
                       required
                       value={courseTitle}
                       onChange={(e) => setCourseTitle(e.target.value)}
                       placeholder="Sinh lý học Y khoa"
-                      className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                      className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#172422]">
+                    <label
+                      htmlFor="legacy-course-desc"
+                      className="block text-xs font-medium text-[#172422]"
+                    >
                       Mô tả ngắn
                     </label>
                     <input
+                      id="legacy-course-desc"
                       type="text"
                       value={courseDesc}
                       onChange={(e) => setCourseDesc(e.target.value)}
                       placeholder="Nội dung cốt lõi dành cho sinh viên Y khoa"
-                      className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                      className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                     />
                   </div>
                   <div>
@@ -823,7 +914,7 @@ export function OwnerSetupPage() {
                 </form>
               </section>
 
-              <section className="rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6">
+              <section className="min-w-0 rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6">
                 <h2 className="text-base font-semibold text-[#172422]">
                   Phân quyền lớp cho học phần hiện có
                 </h2>
@@ -832,13 +923,17 @@ export function OwnerSetupPage() {
                   className="mt-4 space-y-4"
                 >
                   <div>
-                    <label className="block text-xs font-medium text-[#172422]">
+                    <label
+                      htmlFor="legacy-mapping-course"
+                      className="block text-xs font-medium text-[#172422]"
+                    >
                       Chọn học phần
                     </label>
                     <select
+                      id="legacy-mapping-course"
                       value={mappingCourseId}
                       onChange={(e) => setMappingCourseId(e.target.value)}
-                      className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                      className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                     >
                       {courses.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -901,9 +996,10 @@ export function OwnerSetupPage() {
                   </p>
                 </div>
                 <select
+                  aria-label="Chọn học phần để xây dựng cây nội dung"
                   value={selectedCourseId}
                   onChange={(e) => setSelectedCourseId(e.target.value)}
-                  className="min-h-[42px] rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm font-medium focus:border-[#0B5D56] focus:outline-none"
+                  className="min-h-[42px] rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm font-medium focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                 >
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -913,7 +1009,7 @@ export function OwnerSetupPage() {
                 </select>
               </div>
 
-              <div className="mt-5 grid gap-5 lg:grid-cols-3">
+              <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
                 {/* Chapter Form */}
                 <form
                   onSubmit={(e) => void handleCreateChapter(e)}
@@ -924,11 +1020,12 @@ export function OwnerSetupPage() {
                   </h3>
                   <input
                     type="text"
+                    aria-label="Tên chương học"
                     required
                     value={chapterTitle}
                     onChange={(e) => setChapterTitle(e.target.value)}
                     placeholder="Ví dụ: Chương 1: Sinh lý Hô hấp"
-                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                   />
                   <button
                     type="submit"
@@ -948,9 +1045,10 @@ export function OwnerSetupPage() {
                     2. Thêm Bài học
                   </h3>
                   <select
+                    aria-label="Chọn chương cho bài học mới"
                     value={selectedChapterId}
                     onChange={(e) => setSelectedChapterId(e.target.value)}
-                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-xs focus:border-[#0B5D56] focus:outline-none"
+                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-xs focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                   >
                     {availableChapters.length === 0 ? (
                       <option value="">(Chưa có chương nào)</option>
@@ -964,18 +1062,20 @@ export function OwnerSetupPage() {
                   </select>
                   <input
                     type="text"
+                    aria-label="Tên bài học"
                     required
                     value={lessonTitle}
                     onChange={(e) => setLessonTitle(e.target.value)}
                     placeholder="Tên bài học..."
-                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                   />
                   <input
                     type="text"
+                    aria-label="Tóm tắt bài học"
                     value={lessonSummary}
                     onChange={(e) => setLessonSummary(e.target.value)}
                     placeholder="Tóm tắt ngắn (tùy chọn)"
-                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-xs focus:border-[#0B5D56] focus:outline-none"
+                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-xs focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                   />
                   <button
                     type="submit"
@@ -995,9 +1095,10 @@ export function OwnerSetupPage() {
                     3. Thêm Chủ đề Trắc nghiệm
                   </h3>
                   <select
+                    aria-label="Chọn bài học cho chủ đề mới"
                     value={selectedLessonId}
                     onChange={(e) => setSelectedLessonId(e.target.value)}
-                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-xs focus:border-[#0B5D56] focus:outline-none"
+                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-xs focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                   >
                     {availableLessons.length === 0 ? (
                       <option value="">(Chưa có bài học nào)</option>
@@ -1011,28 +1112,31 @@ export function OwnerSetupPage() {
                   </select>
                   <input
                     type="text"
+                    aria-label="Tên chủ đề trắc nghiệm"
                     required
                     value={topicTitle}
                     onChange={(e) => setTopicTitle(e.target.value)}
                     placeholder="Tên chủ đề..."
-                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                    className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                   />
                   <div className="flex gap-2">
                     <input
                       type="text"
+                      aria-label="Mô tả chủ đề"
                       value={topicDesc}
                       onChange={(e) => setTopicDesc(e.target.value)}
                       placeholder="Mô tả..."
-                      className="min-h-[40px] flex-1 rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-xs focus:border-[#0B5D56] focus:outline-none"
+                      className="min-h-[40px] flex-1 rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-xs focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                     />
                     <input
                       type="number"
+                      aria-label="Thời gian ước tính (phút)"
                       min={1}
                       max={180}
                       value={topicMinutes}
                       onChange={(e) => setTopicMinutes(Number(e.target.value))}
                       title="Thời gian ước tính (phút)"
-                      className="min-h-[40px] w-20 rounded-lg border border-[#DFE6E3] bg-white px-2 py-2 text-xs font-mono focus:border-[#0B5D56] focus:outline-none"
+                      className="min-h-[40px] w-20 rounded-lg border border-[#DFE6E3] bg-white px-2 py-2 text-xs font-mono focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                     />
                   </div>
                   <button
@@ -1046,82 +1150,86 @@ export function OwnerSetupPage() {
               </div>
             </section>
           </div>
-        )}
+        )) : null}
       </div>
 
       {/* Create / Edit Class Modal */}
-      {classModalOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-xl border border-[#DFE6E3] bg-white p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-[#172422]">
-                {editingClass ? 'Chỉnh sửa lớp học phần' : 'Tạo lớp học phần mới'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setClassModalOpen(false)}
-                className="rounded-lg p-1.5 text-[#5A6B68] hover:bg-[#F6F8F7]"
-                aria-label="Đóng"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      <ModalDialog
+        open={classModalOpen}
+        title={editingClass ? 'Chỉnh sửa lớp học phần' : 'Tạo lớp học phần mới'}
+        onClose={() => setClassModalOpen(false)}
+        busy={clsSaving}
+        maxWidthClass="max-w-md"
+        closeLabel="Đóng biểu mẫu lớp học phần"
+      >
             <form
               onSubmit={(e) => void handleSaveClass(e)}
-              className="mt-4 space-y-4"
+              className="space-y-4"
             >
               <div>
-                <label className="block text-xs font-medium text-[#172422]">
+                <label
+                  htmlFor="legacy-cls-code"
+                  className="block text-xs font-medium text-[#172422]"
+                >
                   Mã lớp *
                 </label>
                 <input
+                  id="legacy-cls-code"
                   type="text"
                   required
                   value={clsCode}
                   onChange={(e) => setClsCode(e.target.value)}
                   placeholder="YK26A"
-                  className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 font-mono text-sm uppercase focus:border-[#0B5D56] focus:outline-none"
+                  className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 font-mono text-sm uppercase focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#172422]">
+                <label
+                  htmlFor="legacy-cls-name"
+                  className="block text-xs font-medium text-[#172422]"
+                >
                   Tên lớp học phần *
                 </label>
                 <input
+                  id="legacy-cls-name"
                   type="text"
                   required
                   value={clsName}
                   onChange={(e) => setClsName(e.target.value)}
                   placeholder="Y khoa K26 - Nhóm A"
-                  className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                  className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#172422]">
+                <label
+                  htmlFor="legacy-cls-year"
+                  className="block text-xs font-medium text-[#172422]"
+                >
                   Năm học *
                 </label>
                 <input
+                  id="legacy-cls-year"
                   type="text"
                   required
                   value={clsYear}
                   onChange={(e) => setClsYear(e.target.value)}
                   placeholder="2026-2027"
-                  className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                  className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#172422]">
+                <label
+                  htmlFor="legacy-cls-desc"
+                  className="block text-xs font-medium text-[#172422]"
+                >
                   Mô tả
                 </label>
                 <textarea
+                  id="legacy-cls-desc"
                   rows={2}
                   value={clsDesc}
                   onChange={(e) => setClsDesc(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-[#DFE6E3] px-3 py-2 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                 />
               </div>
               {clsFormError ? (
@@ -1144,9 +1252,7 @@ export function OwnerSetupPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      ) : null}
+      </ModalDialog>
 
       <ConfirmDialog
         open={archiveTarget !== null}

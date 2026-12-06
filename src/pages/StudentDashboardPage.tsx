@@ -165,7 +165,7 @@ export function StudentDashboardPage() {
                   </h2>
                   <Link
                     to="/catalog"
-                    className="text-xs font-medium text-[#0B5D56] hover:underline"
+                    className="inline-flex min-h-[28px] items-center text-xs font-medium text-[#0B5D56] hover:underline"
                   >
                     Xem toàn bộ danh mục
                   </Link>
@@ -183,7 +183,7 @@ export function StudentDashboardPage() {
                         </p>
                         <Link
                           to={`/topic/${topic.id}`}
-                          className="mt-0.5 block text-sm font-semibold text-[#172422] hover:text-[#0B5D56]"
+                          className="mt-0.5 inline-flex min-h-[28px] items-center text-sm font-semibold text-[#172422] hover:text-[#0B5D56]"
                         >
                           {topic.title}
                         </Link>
@@ -231,7 +231,7 @@ export function StudentDashboardPage() {
                   </h2>
                   <Link
                     to="/history"
-                    className="text-xs font-medium text-[#0B5D56] hover:underline"
+                    className="inline-flex min-h-[28px] items-center text-xs font-medium text-[#0B5D56] hover:underline"
                   >
                     Xem tất cả
                   </Link>
@@ -288,7 +288,7 @@ export function StudentDashboardPage() {
                               ? `/result/${row.attemptId}`
                               : `/attempt/${row.attemptId}`
                           }
-                          className="text-xs font-medium text-[#0B5D56] hover:underline whitespace-nowrap shrink-0"
+                          className="inline-flex min-h-[28px] items-center text-xs font-medium text-[#0B5D56] hover:underline whitespace-nowrap shrink-0"
                         >
                           {row.status === 'submitted' ? 'Xem kết quả' : 'Tiếp tục'}
                         </Link>

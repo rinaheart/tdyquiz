@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
-  ClipboardCheck,
   Clock,
   FileSpreadsheet,
   LayoutDashboard,
@@ -13,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
+import { TdyQuizLogo } from '../common/TdyQuizLogo';
 
 interface NavItem {
   to: string;
@@ -147,11 +147,12 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-[#F6F8F7] text-[#172422] lg:flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[#DFE6E3] lg:bg-white">
+      <aside
+        aria-label="Thanh điều hướng chính"
+        className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[#DFE6E3] lg:bg-white"
+      >
         <div className="flex h-16 items-center gap-2.5 border-b border-[#DFE6E3] px-6">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0B5D56] text-white">
-            <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-          </div>
+          <TdyQuizLogo className="h-8 w-8 shrink-0" />
           <Link
             to={isTeacher ? '/teacher' : '/student'}
             className="text-lg font-bold tracking-tight text-[#172422] whitespace-nowrap"
@@ -218,9 +219,7 @@ export function AppShell({
             to={isTeacher ? '/teacher' : '/student'}
             className="flex items-center gap-2 font-bold text-[#172422] whitespace-nowrap shrink-0"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0B5D56] text-white">
-              <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-            </span>
+            <TdyQuizLogo className="h-7 w-7 shrink-0" />
             <span className="text-base tracking-tight">TdyQuiz</span>
           </Link>
 

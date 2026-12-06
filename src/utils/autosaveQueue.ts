@@ -186,6 +186,12 @@ export async function enqueuePendingResponse(input: {
   };
 
   await runStoreOp<void>('readwrite', undefined, async (store) => {
+    const existing = await readIdbRequest<QueuedResponseRecord | undefined>(
+      store.get(record.key),
+    );
+    if (existing && existing.clientRevision > record.clientRevision) {
+      return;
+    }
     await readIdbRequest(store.put(record));
   });
 }
@@ -194,10 +200,19 @@ export async function dequeuePendingResponse(
   userId: string,
   attemptId: string,
   questionId: string,
+  maxRevision?: number,
 ): Promise<void> {
   if (!userId || !attemptId || !questionId) return;
   const key = buildAutosaveQueueKey(userId, attemptId, questionId);
   await runStoreOp<void>('readwrite', undefined, async (store) => {
+    if (typeof maxRevision === 'number') {
+      const existing = await readIdbRequest<QueuedResponseRecord | undefined>(
+        store.get(key),
+      );
+      if (existing && existing.clientRevision > maxRevision) {
+        return;
+      }
+    }
     await readIdbRequest(store.delete(key));
   });
 }

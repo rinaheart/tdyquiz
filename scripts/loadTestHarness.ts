@@ -11,6 +11,8 @@ const MIGRATION_0001_PATH = path.resolve(process.cwd(), 'migrations', '0001_auth
 const MIGRATION_0002_PATH = path.resolve(process.cwd(), 'migrations', '0002_business_schema.sql');
 const MIGRATION_0003_PATH = path.resolve(process.cwd(), 'migrations', '0003_phase_c0_hardening.sql');
 const MIGRATION_0004_PATH = path.resolve(process.cwd(), 'migrations', '0004_question_import_chunk_idempotency.sql');
+const MIGRATION_0005_PATH = path.resolve(process.cwd(), 'migrations', '0005_scope_external_code_per_topic.sql');
+const MIGRATION_0006_PATH = path.resolve(process.cwd(), 'migrations', '0006_academic_hierarchy_v2.sql');
 
 async function applySqlFile(db: D1DatabaseLike, filePath: string): Promise<void> {
   const raw = fs.readFileSync(filePath, 'utf8');
@@ -69,6 +71,8 @@ async function runLoadHarness(): Promise<void> {
     await applySqlFile(db, MIGRATION_0002_PATH);
     await applySqlFile(db, MIGRATION_0003_PATH);
     await applySqlFile(db, MIGRATION_0004_PATH);
+    await applySqlFile(db, MIGRATION_0005_PATH);
+    await applySqlFile(db, MIGRATION_0006_PATH);
 
     const tokens = new Map<string, VerifiedTokenIdentity>();
     tokens.set('tok-owner', {

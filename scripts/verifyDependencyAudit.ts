@@ -326,9 +326,14 @@ export function verifyZeroFirestoreOrGrpcImports(rootDir = process.cwd()): strin
     /from\s+['"]firebase\/firestore['"]/,
     /from\s+['"]@firebase\/firestore/,
     /from\s+['"]@grpc\/grpc-js['"]/,
+    /import\s+['"]firebase\/firestore['"]/,
+    /import\s+['"]@firebase\/firestore/,
+    /import\s+['"]@grpc\/grpc-js['"]/,
     /import\s*\(\s*['"]firebase\/firestore['"]\s*\)/,
     /import\s*\(\s*['"]@firebase\/firestore/,
     /import\s*\(\s*['"]@grpc\/grpc-js['"]\s*\)/,
+    /require\s*\(\s*['"]firebase\/firestore['"]\s*\)/,
+    /require\s*\(\s*['"]@firebase\/firestore/,
     /require\s*\(\s*['"]@grpc\/grpc-js['"]\s*\)/,
   ];
 
@@ -828,9 +833,13 @@ function main() {
   );
 }
 
+const resolvedArgv = process.argv[1] ? resolve(process.argv[1]) : '';
+const resolvedTarget = resolve(process.cwd(), 'scripts/verifyDependencyAudit.ts');
 const isDirectExecution =
-  process.argv[1] &&
-  resolve(process.argv[1]) === resolve(process.cwd(), 'scripts/verifyDependencyAudit.ts');
+  Boolean(resolvedArgv) &&
+  (process.platform === 'win32'
+    ? resolvedArgv.toLowerCase() === resolvedTarget.toLowerCase()
+    : resolvedArgv === resolvedTarget);
 
 if (isDirectExecution) {
   main();

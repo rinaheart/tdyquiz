@@ -4,6 +4,7 @@ import type {
   ActiveAttemptPayload,
   AllowlistEntry,
   AllowlistInput,
+  AppUser,
   AssignTeacherInput,
   Attempt,
   AttemptHistoryRow,
@@ -55,8 +56,10 @@ import { gradeAttempt } from '../../src/utils/scoring';
 import { ApiHttpError } from '../api/httpError';
 import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
 import type { VerifiedPrincipal } from '../middleware/authMiddleware';
+import { parseSemicolonTags } from '../utils/csvParser';
 import {
   validateAndBuildQuestionImportPreview,
+  type CourseLessonLookupInfo,
   type TopicLookupInfo,
 } from '../services/questionImportService';
 
@@ -270,7 +273,7 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
   }
 }
 
-function assertTeacherOrOwner(principal: VerifiedPrincipal): void {
+export function assertTeacherOrOwner(principal: VerifiedPrincipal): void {
   if (principal.role !== 'teacher' && principal.role !== 'owner') {
     throw new ApiHttpError(
       403,
@@ -280,7 +283,7 @@ function assertTeacherOrOwner(principal: VerifiedPrincipal): void {
   }
 }
 
-function assertOwnerOnly(principal: VerifiedPrincipal): void {
+export function assertOwnerOnly(principal: VerifiedPrincipal): void {
   if (principal.role !== 'owner') {
     throw new ApiHttpError(
       403,
@@ -390,14 +393,17 @@ export async function listClassesForPrincipal(
     created_at: string;
   }>();
 
+  const includeTeacherMeta =
+    principal?.role === 'owner' || principal?.role === 'teacher';
+
   return (res.results ?? []).map((row) => ({
     id: row.id,
     code: row.code,
     name: row.name,
     academicYear: row.academic_year,
     description: row.description,
-    ownerTeacherId: row.owner_teacher_id,
-    ownerTeacherEmail: row.owner_teacher_email,
+    ownerTeacherId: includeTeacherMeta ? row.owner_teacher_id : null,
+    ownerTeacherEmail: includeTeacherMeta ? row.owner_teacher_email : null,
     isArchived: row.is_archived === 1,
     createdAt: row.created_at,
   }));
@@ -497,6 +503,18 @@ export async function updateClassRecord(
 ): Promise<ManagedClass> {
   const existing = await assertClassManagePermission(db, principal, classId);
 
+  if (
+    (input.code !== undefined && typeof input.code !== 'string') ||
+    (input.name !== undefined && typeof input.name !== 'string') ||
+    (input.academicYear !== undefined && typeof input.academicYear !== 'string') ||
+    (input.description !== undefined && typeof input.description !== 'string') ||
+    (input.ownerTeacherId !== undefined &&
+      input.ownerTeacherId !== null &&
+      typeof input.ownerTeacherId !== 'string')
+  ) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Kiểu dữ liệu cập nhật lớp học không hợp lệ.');
+  }
+
   const nextCode = input.code !== undefined ? input.code.trim().toUpperCase() : existing.code;
   const nextName = input.name !== undefined ? input.name.trim() : existing.name;
   const nextYear =
@@ -506,6 +524,9 @@ export async function updateClassRecord(
 
   if (!nextCode || !nextName || !nextYear) {
     throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Thông tin mã lớp, tên lớp và năm học không được rỗng.');
+  }
+  if (nextCode.length > 32 || nextName.length > 120 || nextYear.length > 32 || nextDesc.length > 1000) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Thông tin lớp học vượt quá độ dài cho phép.');
   }
 
   if (nextCode !== existing.code) {
@@ -528,6 +549,19 @@ export async function updateClassRecord(
       );
     }
     nextOwnerTeacherId = input.ownerTeacherId ? input.ownerTeacherId.trim() : null;
+    if (nextOwnerTeacherId) {
+      const staffRow = await db
+        .prepare(`SELECT id, system_role FROM app_users WHERE id = ?1 LIMIT 1`)
+        .bind(nextOwnerTeacherId)
+        .first<{ id: string; system_role: string }>();
+      if (!staffRow || (staffRow.system_role !== 'teacher' && staffRow.system_role !== 'owner')) {
+        throw new ApiHttpError(
+          400,
+          'VALIDATION_ERROR',
+          'Giảng viên phụ trách lớp phải là tài khoản teacher hoặc owner hợp lệ.',
+        );
+      }
+    }
   }
 
   const nowIso = new Date().toISOString();
@@ -606,7 +640,7 @@ export async function listTeacherAccounts(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
 ): Promise<TeacherAccountSummary[]> {
-  assertTeacherOrOwner(principal);
+  assertOwnerOnly(principal);
 
   const usersRes = await db
     .prepare(
@@ -788,6 +822,22 @@ export async function listAllowlistEntries(
 ): Promise<AllowlistEntry[]> {
   assertTeacherOrOwner(principal);
 
+  const conditions: string[] = [];
+  const binds: unknown[] = [];
+  if (principal.role !== 'owner') {
+    binds.push(principal.userId);
+    conditions.push(`c.owner_teacher_id = ?${binds.length}`);
+  }
+  if (filters?.classId) {
+    binds.push(filters.classId);
+    conditions.push(`ea.class_id = ?${binds.length}`);
+  }
+  if (filters?.status) {
+    binds.push(filters.status);
+    conditions.push(`ea.status = ?${binds.length}`);
+  }
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
   const res = await db
     .prepare(
       `SELECT
@@ -804,8 +854,10 @@ export async function listAllowlistEntries(
        FROM email_allowlist ea
        INNER JOIN classes c ON c.id = ea.class_id
        LEFT JOIN app_users u ON u.id = ea.added_by_user_id
+       ${whereClause}
        ORDER BY ea.created_at DESC`,
     )
+    .bind(...binds)
     .all<{
       id: string;
       email: string;
@@ -819,22 +871,11 @@ export async function listAllowlistEntries(
       owner_teacher_id: string | null;
     }>();
 
-  const allowedClassSet = new Set(principal.activeClassIds);
   const searchLower = filters?.search?.trim().toLowerCase() ?? '';
 
   return (res.results ?? [])
     .filter((row) => {
-      if (
-        principal.role !== 'owner' &&
-        row.owner_teacher_id !== principal.userId &&
-        !allowedClassSet.has(row.class_id)
-      ) {
-        return false;
-      }
-      if (filters?.classId && row.class_id !== filters.classId) {
-        return false;
-      }
-      if (filters?.status && row.status !== filters.status) {
+      if (principal.role !== 'owner' && row.owner_teacher_id !== principal.userId) {
         return false;
       }
       if (searchLower) {
@@ -941,9 +982,18 @@ async function reconcileOldAllowlistMembership(
                  updated_at = ?2
              WHERE id = ?1
                AND system_role = 'student'
-               AND account_status = 'active'`,
+               AND account_status = 'active'
+               AND NOT EXISTS (
+                 SELECT 1
+                 FROM class_memberships cm
+                 INNER JOIN classes c ON c.id = cm.class_id
+                 WHERE cm.user_id = app_users.id
+                   AND cm.membership_status = 'active'
+                   AND c.is_archived = 0
+                   AND cm.class_id != ?3
+               )`,
           )
-          .bind(userRow.id, params.nowIso),
+          .bind(userRow.id, params.nowIso, params.oldClassId),
       );
     }
   }
@@ -1034,6 +1084,47 @@ async function syncUserMembershipFromAllowlistChange(
           .bind(userRow.id, params.studentCode ?? null, params.nowIso),
       );
     }
+  } else if (params.allowlistStatus === 'pending') {
+    stmts.push(
+      db
+        .prepare(
+          `UPDATE class_memberships
+           SET membership_status = 'suspended',
+               updated_at = ?3
+           WHERE user_id = ?1 AND class_id = ?2`,
+        )
+        .bind(userRow.id, params.classId, params.nowIso),
+    );
+
+    if (userRow.system_role === 'student' && userRow.account_status === 'active') {
+      const otherActive = await hasOtherActiveClassMembership(db, userRow.id, [
+        params.classId,
+        ...(params.additionalExcludedClassIds ?? []),
+      ]);
+      if (!otherActive) {
+        stmts.push(
+          db
+            .prepare(
+              `UPDATE app_users
+               SET account_status = 'pending',
+                   updated_at = ?2
+               WHERE id = ?1
+                 AND system_role = 'student'
+                 AND account_status = 'active'
+                 AND NOT EXISTS (
+                   SELECT 1
+                   FROM class_memberships cm
+                   INNER JOIN classes c ON c.id = cm.class_id
+                   WHERE cm.user_id = app_users.id
+                     AND cm.membership_status = 'active'
+                     AND c.is_archived = 0
+                     AND cm.class_id != ?3
+                 )`,
+            )
+            .bind(userRow.id, params.nowIso, params.classId),
+        );
+      }
+    }
   } else if (params.allowlistStatus === 'blocked') {
     // Suspend membership in this specific class
     stmts.push(
@@ -1065,9 +1156,19 @@ async function syncUserMembershipFromAllowlistChange(
                      ELSE 'allowlist'
                    END,
                    updated_at = ?2
-               WHERE id = ?1 AND system_role = 'student'`,
+               WHERE id = ?1
+                 AND system_role = 'student'
+                 AND NOT EXISTS (
+                   SELECT 1
+                   FROM class_memberships cm
+                   INNER JOIN classes c ON c.id = cm.class_id
+                   WHERE cm.user_id = app_users.id
+                     AND cm.membership_status = 'active'
+                     AND c.is_archived = 0
+                     AND cm.class_id != ?3
+                 )`,
             )
-            .bind(userRow.id, params.nowIso),
+            .bind(userRow.id, params.nowIso, params.classId),
         );
       }
     }
@@ -1081,7 +1182,7 @@ export async function setUserGlobalBlockStatus(
   principal: VerifiedPrincipal,
   targetUserId: string,
   blocked: boolean,
-): Promise<void> {
+): Promise<AppUser> {
   assertOwnerOnly(principal);
   if (targetUserId === principal.userId) {
     throw new ApiHttpError(
@@ -1093,7 +1194,7 @@ export async function setUserGlobalBlockStatus(
 
   const target = await db
     .prepare(
-      `SELECT id, email, system_role, account_status, block_scope
+      `SELECT id, email, display_name, student_code, system_role, account_status, block_scope
        FROM app_users
        WHERE id = ?1
        LIMIT 1`,
@@ -1102,6 +1203,8 @@ export async function setUserGlobalBlockStatus(
     .first<{
       id: string;
       email: string;
+      display_name: string;
+      student_code: string | null;
       system_role: UserRole;
       account_status: AccessStatus;
       block_scope: string | null;
@@ -1115,7 +1218,6 @@ export async function setUserGlobalBlockStatus(
   }
 
   const nowIso = new Date().toISOString();
-  const nowSec = Math.floor(Date.now() / 1000);
   if (blocked) {
     await db.batch([
       db
@@ -1123,18 +1225,17 @@ export async function setUserGlobalBlockStatus(
           `UPDATE app_users
            SET account_status = 'blocked',
                block_scope = 'global',
-               min_valid_auth_time = MAX(COALESCE(min_valid_auth_time, 0), ?3),
                updated_at = ?2
            WHERE id = ?1`,
         )
-        .bind(targetUserId, nowIso, nowSec),
+        .bind(targetUserId, nowIso),
       buildAuditLogStatement(db, {
         actorUserId: principal.userId,
         actorEmail: principal.email,
         action: 'USER_GLOBALLY_BLOCKED',
         targetType: 'user',
         targetId: targetUserId,
-        metadata: { email: target.email, blockScope: 'global', minValidAuthTime: nowSec },
+        metadata: { email: target.email, blockScope: 'global' },
         createdAt: nowIso,
       }),
     ]);
@@ -1143,9 +1244,20 @@ export async function setUserGlobalBlockStatus(
       db
         .prepare(
           `UPDATE app_users
-           SET account_status = 'active',
+           SET account_status = CASE
+                 WHEN system_role IN ('owner', 'teacher')
+                   OR EXISTS (
+                     SELECT 1
+                     FROM class_memberships cm
+                     INNER JOIN classes c ON c.id = cm.class_id
+                     WHERE cm.user_id = app_users.id
+                       AND cm.membership_status = 'active'
+                       AND c.is_archived = 0
+                   )
+                 THEN 'active'
+                 ELSE 'pending'
+               END,
                block_scope = NULL,
-               min_valid_auth_time = NULL,
                updated_at = ?2
            WHERE id = ?1`,
         )
@@ -1161,6 +1273,46 @@ export async function setUserGlobalBlockStatus(
       }),
     ]);
   }
+
+  const [updatedUser, membershipsRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, email, display_name, student_code, system_role, account_status
+         FROM app_users
+         WHERE id = ?1
+         LIMIT 1`,
+      )
+      .bind(targetUserId)
+      .first<{
+        id: string;
+        email: string;
+        display_name: string;
+        student_code: string | null;
+        system_role: UserRole;
+        account_status: AccessStatus;
+      }>(),
+    db
+      .prepare(
+        `SELECT cm.class_id
+         FROM class_memberships cm
+         INNER JOIN classes c ON c.id = cm.class_id
+         WHERE cm.user_id = ?1 AND cm.membership_status = 'active' AND c.is_archived = 0
+         ORDER BY cm.joined_at ASC`,
+      )
+      .bind(targetUserId)
+      .all<{ class_id: string }>(),
+  ]);
+
+  const row = updatedUser ?? target;
+  return {
+    id: row.id,
+    email: row.email,
+    displayName: row.display_name,
+    ...(row.student_code ? { studentCode: row.student_code } : {}),
+    role: row.system_role,
+    accessStatus: row.account_status,
+    classIds: (membershipsRes.results ?? []).map((r) => r.class_id),
+  };
 }
 
 export async function revokeUserSessions(
@@ -1283,6 +1435,7 @@ export async function addAllowlistEntryRecord(
     studentCode,
     actorUserId: principal.userId,
     nowIso,
+    allowReactivateBlocked: status === 'active',
   });
 
   await db.batch([
@@ -1369,6 +1522,14 @@ export async function bulkAddAllowlistRecords(
 
   for (let offset = 0; offset < parsed.validEmails.length; offset += CHUNK_SIZE) {
     const slice = parsed.validEmails.slice(offset, offset + CHUNK_SIZE);
+    const placeholders = slice.map((_, idx) => `?${idx + 1}`).join(', ');
+    const existingUsersRes = await db
+      .prepare(`SELECT email FROM app_users WHERE email IN (${placeholders})`)
+      .bind(...slice)
+      .all<{ email: string }>();
+    const existingUserEmails = new Set(
+      (existingUsersRes.results ?? []).map((row) => row.email),
+    );
     const batchStmts: D1PreparedStatement[] = [];
 
     for (const email of slice) {
@@ -1398,15 +1559,18 @@ export async function bulkAddAllowlistRecords(
           .bind(id, email, displayName, classId, nowIso, principal.userId),
       );
 
-      const syncStmts = await syncUserMembershipFromAllowlistChange(db, {
-        email,
-        classId,
-        allowlistStatus: 'active',
-        displayName,
-        actorUserId: principal.userId,
-        nowIso,
-      });
-      batchStmts.push(...syncStmts);
+      if (existingUserEmails.has(email)) {
+        const syncStmts = await syncUserMembershipFromAllowlistChange(db, {
+          email,
+          classId,
+          allowlistStatus: 'active',
+          displayName,
+          actorUserId: principal.userId,
+          nowIso,
+          allowReactivateBlocked: true,
+        });
+        batchStmts.push(...syncStmts);
+      }
     }
 
     if (batchStmts.length > 0) {
@@ -1695,7 +1859,15 @@ export async function createStudentAccessRequest(
     note?: string;
   },
 ): Promise<AccessRequest> {
-  const displayName = (input.displayName ?? '').trim();
+  if (
+    typeof input.displayName !== 'string' ||
+    typeof input.requestedClassId !== 'string' ||
+    (input.studentCode !== undefined && typeof input.studentCode !== 'string') ||
+    (input.note !== undefined && typeof input.note !== 'string')
+  ) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Dữ liệu yêu cầu cấp quyền không hợp lệ.');
+  }
+  const displayName = input.displayName.trim();
   if (displayName.length < 2 || displayName.length > 120) {
     throw new ApiHttpError(
       400,
@@ -1888,6 +2060,18 @@ export async function listTeacherAccessRequestRecords(
 ): Promise<AccessRequest[]> {
   assertTeacherOrOwner(principal);
 
+  const conditions: string[] = [];
+  const binds: unknown[] = [];
+  if (principal.role !== 'owner') {
+    binds.push(principal.userId);
+    conditions.push(`c.owner_teacher_id = ?${binds.length}`);
+  }
+  if (statusFilter) {
+    binds.push(statusFilter);
+    conditions.push(`ar.status = ?${binds.length}`);
+  }
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
   const res = await db
     .prepare(
       `SELECT
@@ -1906,8 +2090,10 @@ export async function listTeacherAccessRequestRecords(
        FROM access_requests ar
        INNER JOIN classes c ON c.id = ar.requested_class_id
        LEFT JOIN app_users u ON u.id = ar.reviewed_by_user_id
+       ${whereClause}
        ORDER BY ar.created_at DESC`,
     )
+    .bind(...binds)
     .all<{
       id: string;
       email: string;
@@ -1923,22 +2109,8 @@ export async function listTeacherAccessRequestRecords(
       owner_teacher_id: string | null;
     }>();
 
-  const allowedClassSet = new Set(principal.activeClassIds);
-
   return (res.results ?? [])
-    .filter((row) => {
-      if (
-        principal.role !== 'owner' &&
-        row.owner_teacher_id !== principal.userId &&
-        !allowedClassSet.has(row.requested_class_id)
-      ) {
-        return false;
-      }
-      if (statusFilter && row.status !== statusFilter) {
-        return false;
-      }
-      return true;
-    })
+    .filter((row) => principal.role === 'owner' || row.owner_teacher_id === principal.userId)
     .map((row) => ({
       id: row.id,
       email: row.email,
@@ -2010,11 +2182,11 @@ export async function approveAccessRequestRecord(
   }
 
   const targetUser = await db
-    .prepare(`SELECT account_status FROM app_users WHERE id = ?1 LIMIT 1`)
+    .prepare(`SELECT account_status, block_scope FROM app_users WHERE id = ?1 LIMIT 1`)
     .bind(reqRow.user_id)
-    .first<{ account_status: AccessStatus }>();
+    .first<{ account_status: AccessStatus; block_scope: string | null }>();
 
-  if (targetUser?.account_status === 'blocked') {
+  if (targetUser?.account_status === 'blocked' && targetUser.block_scope !== 'allowlist') {
     throw new ApiHttpError(
       409,
       'CONFLICT',
@@ -2131,7 +2303,10 @@ export async function approveAccessRequestRecord(
              student_code = COALESCE(?3, student_code),
              updated_at = ?4
          WHERE id = ?1
-           AND account_status = 'pending'
+           AND (
+             account_status = 'pending'
+             OR (account_status = 'blocked' AND block_scope = 'allowlist')
+           )
            AND EXISTS (
              SELECT 1 FROM access_requests ar
              WHERE ar.id = ?5
@@ -2322,7 +2497,7 @@ export async function rejectAccessRequestRecord(
 // SLICE 3: COURSE / CHAPTER / LESSON / TOPIC CATALOG & OWNER CONTENT SETUP
 // ============================================================================
 
-async function resolveTeacherManagedCourseIds(
+export async function resolveTeacherManagedCourseIds(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
 ): Promise<Set<string> | null> {
@@ -2335,13 +2510,15 @@ async function resolveTeacherManagedCourseIds(
 
   const res = await db
     .prepare(
-      `SELECT DISTINCT cc.course_id
-       FROM course_classes cc
-       INNER JOIN classes c ON c.id = cc.class_id
-       INNER JOIN courses co ON co.id = cc.course_id
-       WHERE c.owner_teacher_id = ?1
-         AND c.is_archived = 0
-         AND co.is_archived = 0`,
+      `SELECT DISTINCT co.id AS course_id
+       FROM courses co
+       LEFT JOIN course_classes cc ON cc.course_id = co.id
+       LEFT JOIN classes c ON c.id = cc.class_id AND c.is_archived = 0
+       WHERE co.is_archived = 0
+         AND (
+           c.owner_teacher_id = ?1
+           OR NOT EXISTS (SELECT 1 FROM course_classes cc2 WHERE cc2.course_id = co.id)
+         )`,
     )
     .bind(principal.userId)
     .all<{ course_id: string }>();
@@ -2420,6 +2597,23 @@ async function resolveAccessibleCourseIds(
 
   if (principal.role === 'teacher') {
     const managed = (await resolveTeacherManagedCourseIds(db, principal)) ?? new Set<string>();
+    const sectionRes = await db
+      .prepare(
+        `SELECT DISTINCT cs.course_id
+         FROM section_enrollments se
+         INNER JOIN course_sections cs ON cs.id = se.section_id
+         INNER JOIN courses c ON c.id = cs.course_id
+         WHERE se.email = ?1
+           AND se.status = 'active'
+           AND cs.status = 'active'
+           AND c.is_published = 1
+           AND c.is_archived = 0`,
+      )
+      .bind(principal.email)
+      .all<{ course_id: string }>();
+    for (const row of sectionRes.results ?? []) {
+      managed.add(row.course_id);
+    }
     if (principal.activeClassIds.length > 0) {
       const enrolledRes = await db
         .prepare(
@@ -2443,27 +2637,48 @@ async function resolveAccessibleCourseIds(
     return managed;
   }
 
-  if (principal.activeClassIds.length === 0) {
-    return new Set();
+  const accessibleCourses = new Set<string>();
+
+  if (principal.activeClassIds.length > 0) {
+    const res = await db
+      .prepare(
+        `SELECT DISTINCT cc.course_id
+         FROM course_classes cc
+         INNER JOIN courses c ON c.id = cc.course_id
+         INNER JOIN class_memberships cm ON cm.class_id = cc.class_id
+         INNER JOIN classes cl ON cl.id = cm.class_id
+         WHERE cm.user_id = ?1
+           AND cm.membership_status = 'active'
+           AND cl.is_archived = 0
+           AND c.is_published = 1
+           AND c.is_archived = 0`,
+      )
+      .bind(principal.userId)
+      .all<{ course_id: string }>();
+    for (const r of res.results ?? []) {
+      accessibleCourses.add(r.course_id);
+    }
   }
 
-  const res = await db
+  const sectionRes = await db
     .prepare(
-      `SELECT DISTINCT cc.course_id
-       FROM course_classes cc
-       INNER JOIN courses c ON c.id = cc.course_id
-       INNER JOIN class_memberships cm ON cm.class_id = cc.class_id
-       INNER JOIN classes cl ON cl.id = cm.class_id
-       WHERE cm.user_id = ?1
-         AND cm.membership_status = 'active'
-         AND cl.is_archived = 0
+      `SELECT DISTINCT cs.course_id
+       FROM section_enrollments se
+       INNER JOIN course_sections cs ON cs.id = se.section_id
+       INNER JOIN courses c ON c.id = cs.course_id
+       WHERE se.email = ?1
+         AND se.status = 'active'
+         AND cs.status = 'active'
          AND c.is_published = 1
          AND c.is_archived = 0`,
     )
-    .bind(principal.userId)
+    .bind(principal.email)
     .all<{ course_id: string }>();
+  for (const r of sectionRes.results ?? []) {
+    accessibleCourses.add(r.course_id);
+  }
 
-  return new Set((res.results ?? []).map((r) => r.course_id));
+  return accessibleCourses;
 }
 
 export async function getCatalogForPrincipal(
@@ -2541,8 +2756,29 @@ export async function getCatalogForPrincipal(
     classIdsByCourse.set(cc.course_id, arr);
   }
 
+  const chapterCourseById = new Map<string, string>();
+  for (const ch of chaptersRes.results ?? []) {
+    chapterCourseById.set(ch.id, ch.course_id);
+  }
+  const lessonHierarchyById = new Map<string, { chapterId: string; courseId: string }>();
+  for (const l of lessonsRes.results ?? []) {
+    const courseId = chapterCourseById.get(l.chapter_id);
+    if (courseId) {
+      lessonHierarchyById.set(l.id, { chapterId: l.chapter_id, courseId });
+    }
+  }
+
   const topicsByLesson = new Map<string, Topic[]>();
   for (const t of topicsRes.results ?? []) {
+    const parent = lessonHierarchyById.get(t.lesson_id);
+    if (
+      !accessibleIds.has(t.course_id) ||
+      !parent ||
+      parent.chapterId !== t.chapter_id ||
+      parent.courseId !== t.course_id
+    ) {
+      continue;
+    }
     const arr = topicsByLesson.get(t.lesson_id) ?? [];
     arr.push({
       id: t.id,
@@ -2836,11 +3072,25 @@ export async function createCourseRecord(
     db
       .prepare(
         `INSERT INTO courses (
-           id, code, title, description, instructor_name, is_published, is_archived, created_by_user_id, created_at, updated_at
+           id, code, title, description, instructor_name, planned_lesson_count,
+           is_published, is_archived, created_by_user_id, created_at, updated_at
          )
-         VALUES (?1, ?2, ?3, ?4, ?5, 1, 0, ?6, ?7, ?7)`,
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, 0, ?7, ?8, ?8)`,
       )
-      .bind(courseId, code, title, description, instructorName, principal.userId, nowIso),
+      .bind(
+        courseId,
+        code,
+        title,
+        description,
+        instructorName,
+        typeof input.plannedLessonCount === 'number' &&
+          Number.isInteger(input.plannedLessonCount) &&
+          input.plannedLessonCount >= 0
+          ? input.plannedLessonCount
+          : 0,
+        principal.userId,
+        nowIso,
+      ),
   ];
 
   for (const cid of validClassIds) {
@@ -2888,19 +3138,56 @@ export async function setCourseClassMappings(
 ): Promise<string[]> {
   await assertTeacherCourseManagePermission(db, principal, courseId);
 
+  if (!Array.isArray(classIds)) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Danh sách classIds phải là mảng hợp lệ.');
+  }
+
   const nowIso = new Date().toISOString();
-  const deduped = Array.from(
-    new Set((classIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0)),
-  );
+  const normalizedIds: string[] = [];
+  for (const rawId of classIds) {
+    if (typeof rawId !== 'string') {
+      throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Mỗi phần tử trong classIds phải là chuỗi.');
+    }
+    const trimmed = rawId.trim();
+    if (trimmed.length > 0) {
+      normalizedIds.push(trimmed);
+    }
+  }
+  const deduped = Array.from(new Set(normalizedIds));
 
   if (principal.role === 'teacher') {
+    if (deduped.length === 0) {
+      throw new ApiHttpError(
+        400,
+        'VALIDATION_ERROR',
+        'Giảng viên phải giữ lại ít nhất 1 lớp do mình quản lý cho học phần này.',
+      );
+    }
     for (const cid of deduped) {
       await assertClassManagePermission(db, principal, cid);
+    }
+  } else {
+    for (const cid of deduped) {
+      const cls = await db
+        .prepare(`SELECT id FROM classes WHERE id = ?1 LIMIT 1`)
+        .bind(cid)
+        .first<{ id: string }>();
+      if (!cls) {
+        throw new ApiHttpError(404, 'NOT_FOUND', `Không tìm thấy lớp học "${cid}".`);
+      }
     }
   }
 
   const stmts: D1PreparedStatement[] = [
-    db.prepare(`DELETE FROM course_classes WHERE course_id = ?1`).bind(courseId),
+    principal.role === 'teacher'
+      ? db
+          .prepare(
+            `DELETE FROM course_classes
+             WHERE course_id = ?1
+               AND class_id IN (SELECT id FROM classes WHERE owner_teacher_id = ?2)`,
+          )
+          .bind(courseId, principal.userId)
+      : db.prepare(`DELETE FROM course_classes WHERE course_id = ?1`).bind(courseId),
   ];
 
   for (const cid of deduped) {
@@ -2922,13 +3209,22 @@ export async function setCourseClassMappings(
       action: 'COURSE_CLASSES_UPDATED',
       targetType: 'class',
       targetId: courseId,
-      metadata: { courseId, classIds: deduped },
+      metadata: { courseId, classIds: deduped, scopedTeacher: principal.role === 'teacher' },
       createdAt: nowIso,
     }),
   );
 
   await db.batch(stmts);
-  return deduped;
+  const currentMappings = await db
+    .prepare(
+      `SELECT class_id
+       FROM course_classes
+       WHERE course_id = ?1
+       ORDER BY created_at ASC, class_id ASC`,
+    )
+    .bind(courseId)
+    .all<{ class_id: string }>();
+  return (currentMappings.results ?? []).map((row) => row.class_id);
 }
 
 export async function createChapterRecord(
@@ -3031,6 +3327,29 @@ export async function createTopicRecord(
   }
 
   await assertTeacherCourseManagePermission(db, principal, input.courseId);
+
+  const hierarchyRow = await db
+    .prepare(
+      `SELECT l.chapter_id AS chapter_id, ch.course_id AS course_id
+       FROM lessons l
+       INNER JOIN chapters ch ON ch.id = l.chapter_id
+       WHERE l.id = ?1
+       LIMIT 1`,
+    )
+    .bind(input.lessonId)
+    .first<{ chapter_id: string; course_id: string }>();
+
+  if (
+    !hierarchyRow ||
+    hierarchyRow.chapter_id !== input.chapterId ||
+    hierarchyRow.course_id !== input.courseId
+  ) {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      'Bài học (lessonId) không thuộc chương (chapterId) và học phần (courseId) đã chọn.',
+    );
+  }
 
   const defaultQuestionCount =
     input.defaultQuestionCount !== undefined ? input.defaultQuestionCount : 10;
@@ -3234,13 +3553,46 @@ export async function listQuestionsForTeacher(
     return [];
   }
 
+  const conditions: string[] = [];
+  const binds: unknown[] = [];
+  if (managedCourseIds) {
+    const courseList = Array.from(managedCourseIds);
+    const placeholders = courseList.map((_, idx) => `?${binds.length + idx + 1}`).join(', ');
+    binds.push(...courseList);
+    conditions.push(`t.course_id IN (${placeholders})`);
+  }
+  if (filter?.courseId) {
+    binds.push(filter.courseId);
+    conditions.push(`t.course_id = ?${binds.length}`);
+  }
+  if (filter?.lessonId) {
+    binds.push(filter.lessonId);
+    conditions.push(`q.lesson_id = ?${binds.length}`);
+  }
+  if (filter?.topicId) {
+    binds.push(filter.topicId);
+    conditions.push(`q.topic_id = ?${binds.length}`);
+  }
+  if (filter?.difficulty) {
+    binds.push(filter.difficulty);
+    conditions.push(`q.difficulty = ?${binds.length}`);
+  }
+  if (filter?.status) {
+    binds.push(filter.status);
+    conditions.push(`q.status = ?${binds.length}`);
+  }
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
   const [questionsRes, optionsRes] = await Promise.all([
     db
       .prepare(
         `SELECT
            q.id,
            q.topic_id,
-           t.course_id,
+           COALESCE(q.course_id, t.course_id) AS course_id,
+           q.lesson_id,
+           cl.lesson_code,
+           q.tags,
            q.difficulty,
            q.stem,
            q.correct_option_id,
@@ -3248,16 +3600,25 @@ export async function listQuestionsForTeacher(
            q.status,
            q.version,
            q.external_code,
+           q.created_by_user_id,
+           au.system_role AS created_by_role,
            q.created_at,
            q.updated_at
          FROM questions q
          INNER JOIN topics t ON t.id = q.topic_id
+         LEFT JOIN course_lessons cl ON cl.id = q.lesson_id
+         LEFT JOIN app_users au ON au.id = q.created_by_user_id
+         ${whereClause}
          ORDER BY q.created_at DESC`,
       )
+      .bind(...binds)
       .all<{
         id: string;
         topic_id: string;
         course_id: string;
+        lesson_id: string | null;
+        lesson_code: string | null;
+        tags: string | null;
         difficulty: Difficulty;
         stem: string;
         correct_option_id: string;
@@ -3265,15 +3626,21 @@ export async function listQuestionsForTeacher(
         status: QuestionStatus;
         version: number;
         external_code: string | null;
+        created_by_user_id: string | null;
+        created_by_role: UserRole | null;
         created_at: string;
         updated_at: string;
       }>(),
     db
       .prepare(
-        `SELECT question_id, option_id, option_text
-         FROM question_options
-         ORDER BY sort_order ASC`,
+        `SELECT qo.question_id, qo.option_id, qo.option_text
+         FROM question_options qo
+         INNER JOIN questions q ON q.id = qo.question_id
+         INNER JOIN topics t ON t.id = q.topic_id
+         ${whereClause}
+         ORDER BY qo.sort_order ASC`,
       )
+      .bind(...binds)
       .all<{ question_id: string; option_id: string; option_text: string }>(),
   ]);
 
@@ -3285,33 +3652,47 @@ export async function listQuestionsForTeacher(
   }
 
   const searchLower = filter?.search?.trim().toLowerCase() ?? '';
+  const tagLower = filter?.tag?.trim().toLowerCase() ?? '';
 
   return (questionsRes.results ?? [])
     .filter((q) => {
       if (managedCourseIds && !managedCourseIds.has(q.course_id)) return false;
+      if (filter?.courseId && q.course_id !== filter.courseId) return false;
+      if (filter?.lessonId && q.lesson_id !== filter.lessonId) return false;
       if (filter?.topicId && q.topic_id !== filter.topicId) return false;
       if (filter?.difficulty && q.difficulty !== filter.difficulty) return false;
       if (filter?.status && q.status !== filter.status) return false;
+      const parsedTags = parseSemicolonTags(q.tags ?? '');
+      if (tagLower && !parsedTags.some((tg) => tg.toLowerCase() === tagLower)) return false;
       if (searchLower) {
-        const hay = `${q.stem} ${q.explanation} ${q.external_code ?? ''}`.toLowerCase();
+        const hay = `${q.stem} ${q.explanation} ${q.external_code ?? ''} ${q.tags ?? ''}`.toLowerCase();
         if (!hay.includes(searchLower)) return false;
       }
       return true;
     })
-    .map((q) => ({
-      id: q.id,
-      topicId: q.topic_id,
-      difficulty: q.difficulty,
-      stem: q.stem,
-      options: optionsByQuestion.get(q.id) ?? [],
-      correctOptionId: q.correct_option_id,
-      explanation: q.explanation,
-      status: q.status,
-      version: q.version,
-      ...(q.external_code ? { externalCode: q.external_code } : {}),
-      createdAt: q.created_at,
-      updatedAt: q.updated_at,
-    }));
+    .map((q) => {
+      const parsedTags = parseSemicolonTags(q.tags ?? '');
+      return {
+        id: q.id,
+        topicId: q.topic_id,
+        courseId: q.course_id,
+        ...(q.lesson_id ? { lessonId: q.lesson_id } : {}),
+        ...(q.lesson_code ? { lessonCode: q.lesson_code } : {}),
+        ...(parsedTags.length > 0 ? { tags: parsedTags } : {}),
+        difficulty: q.difficulty,
+        stem: q.stem,
+        options: optionsByQuestion.get(q.id) ?? [],
+        correctOptionId: q.correct_option_id,
+        explanation: q.explanation,
+        status: q.status,
+        version: q.version,
+        ...(q.external_code ? { externalCode: q.external_code } : {}),
+        ...(q.created_by_user_id ? { createdByUserId: q.created_by_user_id } : {}),
+        ...(q.created_by_role ? { createdByRole: q.created_by_role } : {}),
+        createdAt: q.created_at,
+        updatedAt: q.updated_at,
+      };
+    });
 }
 
 export async function getQuestionForTeacher(
@@ -3398,19 +3779,31 @@ export async function createQuestionRecord(
   await assertTeacherTopicManagePermission(db, principal, input.topicId.trim());
 
   const externalCode = input.externalCode?.trim() || undefined;
+  const trimmedTopicId = input.topicId.trim();
   if (externalCode) {
     const dup = await db
-      .prepare(`SELECT id FROM questions WHERE external_code = ?1 LIMIT 1`)
-      .bind(externalCode)
+      .prepare(`SELECT id FROM questions WHERE topic_id = ?1 AND external_code = ?2 LIMIT 1`)
+      .bind(trimmedTopicId, externalCode)
       .first<{ id: string }>();
     if (dup) {
       throw new ApiHttpError(
         409,
         'CONFLICT',
-        `Mã câu hỏi "${externalCode}" đã tồn tại trong ngân hàng câu hỏi.`,
+        `Mã câu hỏi "${externalCode}" đã tồn tại trong chủ đề này.`,
       );
     }
   }
+
+  const topicMeta = await db
+    .prepare(
+      `SELECT t.course_id, cl.id AS lesson_id
+       FROM topics t
+       LEFT JOIN course_lessons cl ON cl.backing_topic_id = t.id
+       WHERE t.id = ?1
+       LIMIT 1`,
+    )
+    .bind(trimmedTopicId)
+    .first<{ course_id: string; lesson_id: string | null }>();
 
   const status: QuestionStatus =
     input.status === 'draft' || input.status === 'archived' ? input.status : 'published';
@@ -3421,19 +3814,24 @@ export async function createQuestionRecord(
     text: o.text.trim(),
   }));
   const correctOptionId = input.correctOptionId.trim().toUpperCase();
+  const normalizedTags = parseSemicolonTags(input.tags ?? []);
+  const serializedTags = normalizedTags.join(';');
 
   const stmts: D1PreparedStatement[] = [
     db
       .prepare(
         `INSERT INTO questions (
-           id, topic_id, difficulty, stem, correct_option_id, explanation,
+           id, topic_id, course_id, lesson_id, tags, difficulty, stem, correct_option_id, explanation,
            status, version, external_code, created_by_user_id, created_at, updated_at
          )
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9, ?10, ?10)`,
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, ?13, ?13)`,
       )
       .bind(
         questionId,
         input.topicId.trim(),
+        topicMeta?.course_id ?? null,
+        topicMeta?.lesson_id ?? null,
+        serializedTags,
         input.difficulty,
         input.stem.trim(),
         correctOptionId,
@@ -3499,6 +3897,23 @@ export async function updateQuestionRecord(
 ): Promise<ManagedQuestion> {
   const current = await getQuestionForTeacher(db, principal, questionId);
 
+  if (
+    (input.topicId !== undefined && typeof input.topicId !== 'string') ||
+    (input.stem !== undefined && typeof input.stem !== 'string') ||
+    (input.correctOptionId !== undefined && typeof input.correctOptionId !== 'string') ||
+    (input.explanation !== undefined && typeof input.explanation !== 'string') ||
+    (input.externalCode !== undefined &&
+      input.externalCode !== null &&
+      typeof input.externalCode !== 'string') ||
+    (input.options !== undefined &&
+      (!Array.isArray(input.options) ||
+        input.options.some(
+          (o) => !o || typeof o.id !== 'string' || typeof o.text !== 'string',
+        )))
+  ) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Dữ liệu cập nhật câu hỏi không hợp lệ.');
+  }
+
   const nextTopicId = input.topicId !== undefined ? input.topicId.trim() : current.topicId;
   const nextDifficulty = input.difficulty ?? current.difficulty;
   const nextStem = input.stem !== undefined ? input.stem.trim() : current.stem;
@@ -3525,22 +3940,23 @@ export async function updateQuestionRecord(
     options: nextOptions,
     correctOptionId: nextCorrect,
     explanation: nextExplanation,
+    externalCode: nextExternalCode,
   });
 
   if (nextTopicId !== current.topicId) {
     await assertTeacherTopicManagePermission(db, principal, nextTopicId);
   }
 
-  if (nextExternalCode && nextExternalCode !== current.externalCode) {
+  if (nextExternalCode && (nextExternalCode !== current.externalCode || nextTopicId !== current.topicId)) {
     const dup = await db
-      .prepare(`SELECT id FROM questions WHERE external_code = ?1 AND id != ?2 LIMIT 1`)
-      .bind(nextExternalCode, questionId)
+      .prepare(`SELECT id FROM questions WHERE topic_id = ?1 AND external_code = ?2 AND id != ?3 LIMIT 1`)
+      .bind(nextTopicId, nextExternalCode, questionId)
       .first<{ id: string }>();
     if (dup) {
       throw new ApiHttpError(
         409,
         'CONFLICT',
-        `Mã câu hỏi "${nextExternalCode}" đã được sử dụng cho một câu hỏi khác.`,
+        `Mã câu hỏi "${nextExternalCode}" đã tồn tại trong chủ đề đích.`,
       );
     }
   }
@@ -3548,11 +3964,30 @@ export async function updateQuestionRecord(
   const nextVersion = current.version + 1;
   const nowIso = new Date().toISOString();
 
+  const topicMeta = await db
+    .prepare(
+      `SELECT t.course_id, cl.id AS lesson_id
+       FROM topics t
+       LEFT JOIN course_lessons cl ON cl.backing_topic_id = t.id
+       WHERE t.id = ?1
+       LIMIT 1`,
+    )
+    .bind(nextTopicId)
+    .first<{ course_id: string; lesson_id: string | null }>();
+
+  const nextTags =
+    input.tags !== undefined
+      ? parseSemicolonTags(input.tags)
+      : (current.tags ?? []);
+
   const stmts: D1PreparedStatement[] = [
     db
       .prepare(
         `UPDATE questions
          SET topic_id = ?2,
+             course_id = COALESCE(?10, course_id),
+             lesson_id = ?11,
+             tags = ?12,
              difficulty = ?3,
              stem = ?4,
              correct_option_id = ?5,
@@ -3573,6 +4008,9 @@ export async function updateQuestionRecord(
         nextStatus,
         nextExternalCode ?? null,
         nowIso,
+        topicMeta?.course_id ?? null,
+        topicMeta?.lesson_id ?? null,
+        nextTags.join(';'),
       ),
     db.prepare(`DELETE FROM question_options WHERE question_id = ?1`).bind(questionId),
   ];
@@ -3683,42 +4121,209 @@ export async function archiveQuestionRecord(
   };
 }
 
+export async function deleteQuestionRecord(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  questionId: string,
+): Promise<void> {
+  await getQuestionForTeacher(db, principal, questionId);
+
+  const authorRow = await db
+    .prepare(
+      `SELECT q.id, q.external_code, q.created_by_user_id, au.system_role AS author_role
+       FROM questions q
+       LEFT JOIN app_users au ON au.id = q.created_by_user_id
+       WHERE q.id = ?1
+       LIMIT 1`,
+    )
+    .bind(questionId)
+    .first<{
+      id: string;
+      external_code: string | null;
+      created_by_user_id: string | null;
+      author_role: UserRole | null;
+    }>();
+
+  if (!authorRow) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy câu hỏi.');
+  }
+
+  if (principal.role === 'teacher' && authorRow.author_role === 'owner') {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Giảng viên không được phép xóa câu hỏi do Owner đưa lên.',
+    );
+  }
+
+  const usedInAttempts = await db
+    .prepare(`SELECT 1 FROM attempt_items WHERE question_id = ?1 LIMIT 1`)
+    .bind(questionId)
+    .first<{ 1: number }>();
+
+  if (usedInAttempts) {
+    throw new ApiHttpError(
+      409,
+      'QUESTION_IN_USE',
+      'Câu hỏi đã xuất hiện trong bài làm của sinh viên; hãy dùng Lưu trữ (Archive) thay vì xóa.',
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  await db.batch([
+    db.prepare(`DELETE FROM questions WHERE id = ?1`).bind(questionId),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'QUESTION_DELETED',
+      targetType: 'question',
+      targetId: questionId,
+      metadata: { externalCode: authorRow.external_code },
+      createdAt: nowIso,
+    }),
+  ]);
+}
+
 async function loadQuestionImportValidationContext(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
 ): Promise<{
   topicsById: Map<string, TopicLookupInfo>;
   unauthorizedTopicIds: Set<string>;
-  existingExternalCodes: Set<string>;
+  existingExternalCodesByTopic: Map<string, Set<string>>;
 }> {
-  const [topicsRes, codesRes, managedCourseIds] = await Promise.all([
-    db
-      .prepare(`SELECT id, title, course_id FROM topics WHERE is_archived = 0`)
-      .all<{ id: string; title: string; course_id: string }>(),
-    db
-      .prepare(`SELECT external_code FROM questions WHERE external_code IS NOT NULL`)
-      .all<{ external_code: string }>(),
-    resolveTeacherManagedCourseIds(db, principal),
-  ]);
+  const managedCourseIds = await resolveTeacherManagedCourseIds(db, principal);
+
+  const topicsRes = await db
+    .prepare(`SELECT id, title, course_id FROM topics WHERE is_archived = 0`)
+    .all<{ id: string; title: string; course_id: string }>();
 
   const topicsById = new Map<string, TopicLookupInfo>();
   const unauthorizedTopicIds = new Set<string>();
+  const authorizedTopicIds: string[] = [];
   for (const t of topicsRes.results ?? []) {
     if (managedCourseIds !== null && !managedCourseIds.has(t.course_id)) {
       unauthorizedTopicIds.add(t.id);
     } else {
       topicsById.set(t.id, { id: t.id, title: t.title });
+      authorizedTopicIds.push(t.id);
     }
   }
 
-  const existingExternalCodes = new Set<string>();
-  for (const c of codesRes.results ?? []) {
-    if (c.external_code) {
-      existingExternalCodes.add(c.external_code);
+  const existingExternalCodesByTopic = new Map<string, Set<string>>();
+  if (managedCourseIds === null) {
+    const codesRes = await db
+      .prepare(`SELECT topic_id, external_code FROM questions WHERE external_code IS NOT NULL`)
+      .all<{ topic_id: string; external_code: string }>();
+    for (const c of codesRes.results ?? []) {
+      if (!c.external_code) continue;
+      let set = existingExternalCodesByTopic.get(c.topic_id);
+      if (!set) {
+        set = new Set<string>();
+        existingExternalCodesByTopic.set(c.topic_id, set);
+      }
+      set.add(c.external_code);
+    }
+  } else if (authorizedTopicIds.length > 0) {
+    const courseList = Array.from(managedCourseIds);
+    const placeholders = courseList.map((_, idx) => `?${idx + 1}`).join(', ');
+    const codesRes = await db
+      .prepare(
+        `SELECT q.topic_id, q.external_code
+         FROM questions q
+         INNER JOIN topics t ON t.id = q.topic_id
+         WHERE q.external_code IS NOT NULL
+           AND t.course_id IN (${placeholders})`,
+      )
+      .bind(...courseList)
+      .all<{ topic_id: string; external_code: string }>();
+    for (const c of codesRes.results ?? []) {
+      if (!c.external_code) continue;
+      let set = existingExternalCodesByTopic.get(c.topic_id);
+      if (!set) {
+        set = new Set<string>();
+        existingExternalCodesByTopic.set(c.topic_id, set);
+      }
+      set.add(c.external_code);
     }
   }
 
-  return { topicsById, unauthorizedTopicIds, existingExternalCodes };
+  return { topicsById, unauthorizedTopicIds, existingExternalCodesByTopic };
+}
+
+async function loadCourseImportLessonContext(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  rawCourseId: string,
+): Promise<{
+  courseId: string;
+  courseLessonsByCode: Map<string, CourseLessonLookupInfo>;
+  existingByExternalCode: Map<string, { id: string; authorRole: UserRole | null }>;
+}> {
+  const courseId = rawCourseId.trim();
+  await assertTeacherCourseManagePermission(db, principal, courseId);
+
+  const [lessonsRes, existingRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, course_id, lesson_code, lesson_name, backing_topic_id
+         FROM course_lessons
+         WHERE course_id = ?1
+         ORDER BY sort_order ASC`,
+      )
+      .bind(courseId)
+      .all<{
+        id: string;
+        course_id: string;
+        lesson_code: string;
+        lesson_name: string;
+        backing_topic_id: string;
+      }>(),
+    db
+      .prepare(
+        `SELECT q.id, q.external_code, au.system_role AS author_role
+         FROM questions q
+         INNER JOIN topics t ON t.id = q.topic_id
+         LEFT JOIN app_users au ON au.id = q.created_by_user_id
+         WHERE COALESCE(q.course_id, t.course_id) = ?1
+           AND q.external_code IS NOT NULL`,
+      )
+      .bind(courseId)
+      .all<{ id: string; external_code: string; author_role: UserRole | null }>(),
+  ]);
+
+  const lessons = lessonsRes.results ?? [];
+  if (lessons.length === 0) {
+    throw new ApiHttpError(
+      400,
+      'MISSING_COURSE_LESSONS',
+      'Học phần chưa khai báo danh sách Bài học (B01..Bxx). Vui lòng thiết lập bài học trước khi import câu hỏi.',
+      { details: { courseId, missingLessons: [] } },
+    );
+  }
+
+  const courseLessonsByCode = new Map<string, CourseLessonLookupInfo>();
+  for (const row of lessons) {
+    courseLessonsByCode.set(row.lesson_code.trim().toUpperCase(), {
+      id: row.id,
+      courseId: row.course_id,
+      lessonCode: row.lesson_code.trim().toUpperCase(),
+      lessonName: row.lesson_name,
+      backingTopicId: row.backing_topic_id,
+    });
+  }
+
+  const existingByExternalCode = new Map<string, { id: string; authorRole: UserRole | null }>();
+  for (const row of existingRes.results ?? []) {
+    if (row.external_code) {
+      existingByExternalCode.set(row.external_code, {
+        id: row.id,
+        authorRole: row.author_role,
+      });
+    }
+  }
+
+  return { courseId, courseLessonsByCode, existingByExternalCode };
 }
 
 export async function previewQuestionsImport(
@@ -3727,6 +4332,7 @@ export async function previewQuestionsImport(
   params: {
     format: 'csv' | 'json';
     content: string;
+    courseId?: string;
     defaultTopicId?: string;
   },
 ): Promise<QuestionImportPreview> {
@@ -3741,12 +4347,19 @@ export async function previewQuestionsImport(
     );
   }
 
+  const courseCtx = params.courseId?.trim()
+    ? await loadCourseImportLessonContext(db, principal, params.courseId)
+    : null;
+
   const preview = validateAndBuildQuestionImportPreview({
     format: params.format,
     content: params.content,
+    courseId: courseCtx?.courseId,
     defaultTopicId: params.defaultTopicId,
     topicsById: ctx.topicsById,
-    existingExternalCodes: ctx.existingExternalCodes,
+    courseLessonsByCode: courseCtx?.courseLessonsByCode,
+    allowUpsertByCourseExternalCode: Boolean(courseCtx),
+    existingExternalCodesByTopic: ctx.existingExternalCodesByTopic,
   });
 
   if (preview.rows.some((r) => r.topicId && ctx.unauthorizedTopicIds.has(r.topicId))) {
@@ -3762,12 +4375,15 @@ export async function previewQuestionsImport(
     totalRows: preview.totalRows,
     validCount: preview.validCount,
     invalidCount: preview.invalidCount,
+    ...(preview.missingLessons.length > 0 ? { missingLessons: preview.missingLessons } : {}),
     rows: preview.rows.map((r) => ({
       rowNumber: r.rowNumber,
       ...(r.externalCode ? { externalCode: r.externalCode } : {}),
       ...(r.topicId ? { topicId: r.topicId } : {}),
+      ...(r.topicCode ? { topicCode: r.topicCode } : {}),
       ...(r.difficulty ? { difficulty: r.difficulty } : {}),
       stemPreview: r.stemPreview,
+      ...(r.tags ? { tags: r.tags } : {}),
       isValid: r.isValid,
       errors: r.errors,
     })),
@@ -3807,12 +4423,15 @@ interface ImportChunkLedgerRow {
 
 export async function computeQuestionImportChunkSha256(params: {
   format: 'csv' | 'json';
+  courseId?: string;
   defaultTopicId?: string;
   content: string;
 }): Promise<string> {
   const normalizedContent = (params.content ?? '').replace(/\r\n/g, '\n').trim();
+  const trimmedCourseId = (params.courseId ?? '').trim();
   const canonical = JSON.stringify({
     format: params.format,
+    ...(trimmedCourseId ? { courseId: trimmedCourseId } : {}),
     defaultTopicId: (params.defaultTopicId ?? '').trim(),
     content: normalizedContent,
   });
@@ -4068,6 +4687,7 @@ export async function commitQuestionsImport(
   const effectiveIdempotencyKey = trimmedIdempotencyKey ?? `single-${crypto.randomUUID()}`;
   const payloadSha256 = await computeQuestionImportChunkSha256({
     format: params.format,
+    courseId: params.courseId,
     defaultTopicId: params.defaultTopicId,
     content: params.content,
   });
@@ -4168,31 +4788,43 @@ export async function commitQuestionsImport(
     );
   }
 
+  const courseCtx = params.courseId?.trim()
+    ? await loadCourseImportLessonContext(db, principal, params.courseId)
+    : null;
+
   const buildPreviewExcludingCommittedRows = (committedRows: Set<number>) => {
-    let effectiveExistingCodes = ctx.existingExternalCodes;
-    if (committedRows.size > 0) {
+    let effectiveCodesByTopic = ctx.existingExternalCodesByTopic;
+    if (!courseCtx && committedRows.size > 0) {
       const rawPreviewForCodes = validateAndBuildQuestionImportPreview({
         format: params.format,
         content: params.content,
         defaultTopicId: params.defaultTopicId,
         topicsById: ctx.topicsById,
-        existingExternalCodes: new Set<string>(),
+        existingExternalCodesByTopic: new Map<string, Set<string>>(),
+        maxRows: 100,
       });
-      const clonedCodes = new Set(ctx.existingExternalCodes);
+      const clonedMap = new Map<string, Set<string>>();
+      for (const [tid, set] of ctx.existingExternalCodesByTopic.entries()) {
+        clonedMap.set(tid, new Set(set));
+      }
       for (const row of rawPreviewForCodes.rows) {
-        if (committedRows.has(row.rowNumber) && row.externalCode) {
-          clonedCodes.delete(row.externalCode);
+        if (committedRows.has(row.rowNumber) && row.externalCode && row.topicId) {
+          clonedMap.get(row.topicId)?.delete(row.externalCode);
         }
       }
-      effectiveExistingCodes = clonedCodes;
+      effectiveCodesByTopic = clonedMap;
     }
 
     return validateAndBuildQuestionImportPreview({
       format: params.format,
       content: params.content,
+      courseId: courseCtx?.courseId,
       defaultTopicId: params.defaultTopicId,
       topicsById: ctx.topicsById,
-      existingExternalCodes: effectiveExistingCodes,
+      courseLessonsByCode: courseCtx?.courseLessonsByCode,
+      allowUpsertByCourseExternalCode: Boolean(courseCtx),
+      existingExternalCodesByTopic: effectiveCodesByTopic,
+      maxRows: 100,
     });
   };
 
@@ -4203,6 +4835,20 @@ export async function commitQuestionsImport(
   );
 
   let preview = buildPreviewExcludingCommittedRows(initialPreviouslyCommittedRowIndices);
+
+  if (courseCtx && preview.missingLessons.length > 0) {
+    throw new ApiHttpError(
+      422,
+      'MISSING_COURSE_LESSONS',
+      `Tệp nhập có ${preview.missingLessons.length} câu hỏi trỏ tới mã bài học chưa khai báo trong Học phần. Đã từ chối toàn bộ batch.`,
+      {
+        details: {
+          courseId: courseCtx.courseId,
+          missingLessons: preview.missingLessons,
+        },
+      },
+    );
+  }
 
   if (preview.rows.some((r) => r.topicId && ctx.unauthorizedTopicIds.has(r.topicId))) {
     throw new ApiHttpError(
@@ -4228,14 +4874,15 @@ export async function commitQuestionsImport(
     );
   }
 
-  if (validRows.length > MAX_QUESTIONS_PER_COMMIT_REQUEST) {
+  const maxCommitForRequest = courseCtx ? 100 : MAX_QUESTIONS_PER_COMMIT_REQUEST;
+  if (validRows.length > maxCommitForRequest) {
     throw new ApiHttpError(
       400,
       'VALIDATION_ERROR',
-      `Mỗi lượt commit tối đa ${MAX_QUESTIONS_PER_COMMIT_REQUEST} câu hỏi để đảm bảo giới hạn D1 Worker. Vui lòng chia nhỏ thành nhiều chunk với idempotencyKey.`,
+      `Mỗi lượt commit tối đa ${maxCommitForRequest} câu hỏi để đảm bảo giới hạn D1 Worker. Vui lòng chia nhỏ thành nhiều chunk với idempotencyKey.`,
       {
         details: {
-          maxQuestionsPerRequest: MAX_QUESTIONS_PER_COMMIT_REQUEST,
+          maxQuestionsPerRequest: maxCommitForRequest,
           receivedValidQuestions: validRows.length,
         },
       },
@@ -4484,8 +5131,20 @@ export async function commitQuestionsImport(
   }
   const remainingValidRows = validRows.filter((r) => !committedIndexSet.has(r.rowNumber));
 
-  const QUESTIONS_PER_SUB_BATCH = 8; // 8 * 5 (1 fenced question + 4 fenced options) + 1 fenced chunk progress & lease renewal update = 41 stmts in 1 atomic D1 batch
+  const QUESTIONS_PER_SUB_BATCH = courseCtx ? 6 : 8; // <= 37-41 stmts per atomic D1 batch
   let questionsCommittedInRequest = 0;
+  let insertedCountInRequest = 0;
+  let updatedCountInRequest = 0;
+  const lessonStatsMap = new Map<
+    string,
+    { lessonCode: string; lessonName: string; insertedCount: number; updatedCount: number }
+  >();
+  const topicCourseCache = new Map<string, string>();
+  if (courseCtx) {
+    for (const lessonInfo of courseCtx.courseLessonsByCode.values()) {
+      topicCourseCache.set(lessonInfo.backingTopicId, lessonInfo.courseId);
+    }
+  }
 
   try {
     let batchIndex = 0;
@@ -4509,54 +5168,168 @@ export async function commitQuestionsImport(
       const questionStmtIndices: number[] = [];
       const optionStmtIndices: number[] = [];
       let expectedOptionsCount = 0;
+      let batchInsertedCount = 0;
+      let batchUpdatedCount = 0;
+      const batchLessonDeltas: Array<{ lessonCode: string; lessonName: string; isUpdate: boolean }> = [];
 
       const nextCommittedSet = new Set<number>(committedIndexSet);
 
       for (const row of batchRows) {
         const item = row.normalized!;
-        const qId = `q-${crypto.randomUUID()}`;
+        const serializedTags = (item.tags ?? []).join(';');
+        const existingCourseMatch =
+          courseCtx && item.externalCode
+            ? courseCtx.existingByExternalCode.get(item.externalCode)
+            : undefined;
+
+        if (existingCourseMatch) {
+          if (principal.role === 'teacher' && existingCourseMatch.authorRole === 'owner') {
+            throw new ApiHttpError(
+              403,
+              'FORBIDDEN',
+              `Giảng viên không được phép ghi đè câu hỏi "${item.externalCode}" do Owner đưa lên.`,
+            );
+          }
+        }
+
+        const qId = existingCourseMatch ? existingCourseMatch.id : `q-${crypto.randomUUID()}`;
         nextCommittedSet.add(row.rowNumber);
 
-        // Lease-fenced INSERT: writes 0 rows if claim_token was superseded, chunk left
-        // 'in_progress', payload_sha256 mismatched, or claim_expires_at already passed.
         questionStmtIndices.push(stmts.length);
-        stmts.push(
-          db
-            .prepare(
-              `INSERT INTO questions (
-                 id, topic_id, difficulty, stem, correct_option_id, explanation,
-                 status, version, external_code, created_by_user_id, created_at, updated_at
-               )
-               SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9, ?10, ?10
-               WHERE EXISTS (
-                 SELECT 1
-                 FROM question_import_job_chunks c
-                 WHERE c.job_id = ?11
-                   AND c.chunk_index = ?12
-                   AND c.status = 'in_progress'
-                   AND c.claim_token = ?13
-                   AND c.payload_sha256 = ?14
-                   AND (c.claim_expires_at IS NULL OR c.claim_expires_at > ?10)
-               )
-               RETURNING id`,
-            )
-            .bind(
-              qId,
-              item.topicId,
-              item.difficulty,
-              item.stem,
-              item.correctOptionId,
-              item.explanation,
-              item.status,
-              item.externalCode ?? null,
-              principal.userId,
-              batchNowIso,
-              jobId,
-              chunkIndex,
-              activeClaimToken,
-              payloadSha256,
-            ),
-        );
+        if (existingCourseMatch) {
+          batchUpdatedCount += 1;
+          stmts.push(
+            db
+              .prepare(
+                `UPDATE questions
+                 SET topic_id = ?2,
+                     course_id = ?3,
+                     lesson_id = ?4,
+                     tags = ?5,
+                     difficulty = ?6,
+                     stem = ?7,
+                     correct_option_id = ?8,
+                     explanation = ?9,
+                     status = ?10,
+                     version = version + 1,
+                     updated_at = ?11
+                 WHERE id = ?1
+                   AND EXISTS (
+                     SELECT 1
+                     FROM question_import_job_chunks c
+                     WHERE c.job_id = ?12
+                       AND c.chunk_index = ?13
+                       AND c.status = 'in_progress'
+                       AND c.claim_token = ?14
+                       AND c.payload_sha256 = ?15
+                       AND (c.claim_expires_at IS NULL OR c.claim_expires_at > ?11)
+                   )
+                 RETURNING id`,
+              )
+              .bind(
+                qId,
+                item.topicId,
+                item.courseId ?? courseCtx?.courseId ?? null,
+                item.lessonId ?? null,
+                serializedTags,
+                item.difficulty,
+                item.stem,
+                item.correctOptionId,
+                item.explanation,
+                item.status,
+                batchNowIso,
+                jobId,
+                chunkIndex,
+                activeClaimToken,
+                payloadSha256,
+              ),
+          );
+          stmts.push(
+            db
+              .prepare(
+                `DELETE FROM question_options
+                 WHERE question_id = ?1
+                   AND EXISTS (
+                     SELECT 1
+                     FROM question_import_job_chunks c
+                     WHERE c.job_id = ?2
+                       AND c.chunk_index = ?3
+                       AND c.status = 'in_progress'
+                       AND c.claim_token = ?4
+                       AND c.payload_sha256 = ?5
+                       AND (c.claim_expires_at IS NULL OR c.claim_expires_at > ?6)
+                   )`,
+              )
+              .bind(qId, jobId, chunkIndex, activeClaimToken, payloadSha256, batchNowIso),
+          );
+        } else {
+          batchInsertedCount += 1;
+          let resolvedCourseId = item.courseId ?? courseCtx?.courseId ?? topicCourseCache.get(item.topicId) ?? null;
+          if (!resolvedCourseId) {
+            const topicCourseRow = await db
+              .prepare(`SELECT course_id FROM topics WHERE id = ?1 LIMIT 1`)
+              .bind(item.topicId)
+              .first<{ course_id: string }>();
+            if (topicCourseRow?.course_id) {
+              resolvedCourseId = topicCourseRow.course_id;
+              topicCourseCache.set(item.topicId, resolvedCourseId);
+            }
+          }
+
+          // Lease-fenced INSERT: writes 0 rows if claim_token was superseded, chunk left
+          // 'in_progress', payload_sha256 mismatched, or claim_expires_at already passed.
+          stmts.push(
+            db
+              .prepare(
+                `INSERT INTO questions (
+                   id, topic_id, course_id, lesson_id, tags, difficulty, stem, correct_option_id, explanation,
+                   status, version, external_code, created_by_user_id, created_at, updated_at
+                 )
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, ?13, ?13
+                 WHERE EXISTS (
+                   SELECT 1
+                   FROM question_import_job_chunks c
+                   WHERE c.job_id = ?14
+                     AND c.chunk_index = ?15
+                     AND c.status = 'in_progress'
+                     AND c.claim_token = ?16
+                     AND c.payload_sha256 = ?17
+                     AND (c.claim_expires_at IS NULL OR c.claim_expires_at > ?13)
+                 )
+                 RETURNING id`,
+              )
+              .bind(
+                qId,
+                item.topicId,
+                resolvedCourseId,
+                item.lessonId ?? null,
+                serializedTags,
+                item.difficulty,
+                item.stem,
+                item.correctOptionId,
+                item.explanation,
+                item.status,
+                item.externalCode ?? null,
+                principal.userId,
+                batchNowIso,
+                jobId,
+                chunkIndex,
+                activeClaimToken,
+                payloadSha256,
+              ),
+          );
+        }
+
+        if (courseCtx && item.lessonCode) {
+          const lessonInfo = courseCtx.courseLessonsByCode.get(item.lessonCode);
+          if (lessonInfo) {
+            batchLessonDeltas.push({
+              lessonCode: lessonInfo.lessonCode,
+              lessonName: lessonInfo.lessonName,
+              isUpdate: Boolean(existingCourseMatch),
+            });
+          }
+        }
 
         item.options.forEach((opt, idx) => {
           expectedOptionsCount += 1;
@@ -4665,6 +5438,22 @@ export async function commitQuestionsImport(
         committedIndexSet.add(row.rowNumber);
       }
       questionsCommittedInRequest += batchRows.length;
+      insertedCountInRequest += batchInsertedCount;
+      updatedCountInRequest += batchUpdatedCount;
+      for (const delta of batchLessonDeltas) {
+        const entry = lessonStatsMap.get(delta.lessonCode) ?? {
+          lessonCode: delta.lessonCode,
+          lessonName: delta.lessonName,
+          insertedCount: 0,
+          updatedCount: 0,
+        };
+        if (delta.isUpdate) {
+          entry.updatedCount += 1;
+        } else {
+          entry.insertedCount += 1;
+        }
+        lessonStatsMap.set(delta.lessonCode, entry);
+      }
 
       if (options?.afterSubBatchHook) {
         await options.afterSubBatchHook({
@@ -4847,6 +5636,8 @@ export async function commitQuestionsImport(
     format: finalJob.format,
     totalRows: finalJob.total_rows,
     importedCount: finalJob.imported_count,
+    insertedCount: insertedCountInRequest,
+    updatedCount: updatedCountInRequest,
     skippedInvalidCount: finalJob.skipped_invalid_count,
     chunksCommitted: finalJob.chunks_committed,
     importJobId: jobId,
@@ -4857,6 +5648,13 @@ export async function commitQuestionsImport(
     status: finalJob.status,
     deduplicated: false,
     partial: finalJob.status === 'partial',
+    ...(lessonStatsMap.size > 0
+      ? {
+          lessonStats: Array.from(lessonStatsMap.values()).sort((a, b) =>
+            a.lessonCode.localeCompare(b.lessonCode),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -5094,63 +5892,7 @@ export async function startPracticeAttempt(
     return buildSanitizedActiveAttemptPayload(db, existingInProgress);
   }
 
-  if (existingInProgress && input.forceNew) {
-    // Submit the previous in_progress attempt cleanly before starting a fresh one
-    await submitPracticeAttempt(db, principal, existingInProgress.id);
-  }
-
-  // Load published questions + options for topic
-  const [questionsRes, optionsRes] = await Promise.all([
-    db
-      .prepare(
-        `SELECT id, topic_id, difficulty, stem, correct_option_id, explanation, version
-         FROM questions
-         WHERE topic_id = ?1
-           AND status = 'published'`,
-      )
-      .bind(input.topicId)
-      .all<{
-        id: string;
-        topic_id: string;
-        difficulty: Difficulty;
-        stem: string;
-        correct_option_id: string;
-        explanation: string;
-        version: number;
-      }>(),
-    db
-      .prepare(
-        `SELECT qo.question_id, qo.option_id, qo.option_text
-         FROM question_options qo
-         INNER JOIN questions q ON q.id = qo.question_id
-         WHERE q.topic_id = ?1
-           AND q.status = 'published'
-         ORDER BY qo.sort_order ASC`,
-      )
-      .bind(input.topicId)
-      .all<{ question_id: string; option_id: string; option_text: string }>(),
-  ]);
-
-  const optionsByQuestion = new Map<string, QuestionOption[]>();
-  for (const opt of optionsRes.results ?? []) {
-    const arr = optionsByQuestion.get(opt.question_id) ?? [];
-    arr.push({ id: opt.option_id, text: opt.option_text });
-    optionsByQuestion.set(opt.question_id, arr);
-  }
-
-  const questionPool: Array<Question & { version: number }> = (questionsRes.results ?? []).map(
-    (q) => ({
-      id: q.id,
-      topicId: q.topic_id,
-      difficulty: q.difficulty,
-      stem: q.stem,
-      options: optionsByQuestion.get(q.id) ?? [],
-      correctOptionId: q.correct_option_id,
-      explanation: q.explanation,
-      version: q.version,
-    }),
-  );
-
+  // Validate config and question pool BEFORE submitting any existing attempt on forceNew
   const rawConfig = input.config as Record<string, unknown> | undefined;
   if (rawConfig !== undefined) {
     if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
@@ -5226,6 +5968,58 @@ export async function startPracticeAttempt(
     };
   }
 
+  // Load published questions + options for topic
+  const [questionsRes, optionsRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, topic_id, difficulty, stem, correct_option_id, explanation, version
+         FROM questions
+         WHERE topic_id = ?1
+           AND status = 'published'`,
+      )
+      .bind(input.topicId)
+      .all<{
+        id: string;
+        topic_id: string;
+        difficulty: Difficulty;
+        stem: string;
+        correct_option_id: string;
+        explanation: string;
+        version: number;
+      }>(),
+    db
+      .prepare(
+        `SELECT qo.question_id, qo.option_id, qo.option_text
+         FROM question_options qo
+         INNER JOIN questions q ON q.id = qo.question_id
+         WHERE q.topic_id = ?1
+           AND q.status = 'published'
+         ORDER BY qo.sort_order ASC`,
+      )
+      .bind(input.topicId)
+      .all<{ question_id: string; option_id: string; option_text: string }>(),
+  ]);
+
+  const optionsByQuestion = new Map<string, QuestionOption[]>();
+  for (const opt of optionsRes.results ?? []) {
+    const arr = optionsByQuestion.get(opt.question_id) ?? [];
+    arr.push({ id: opt.option_id, text: opt.option_text });
+    optionsByQuestion.set(opt.question_id, arr);
+  }
+
+  const questionPool: Array<Question & { version: number }> = (questionsRes.results ?? []).map(
+    (q) => ({
+      id: q.id,
+      topicId: q.topic_id,
+      difficulty: q.difficulty,
+      stem: q.stem,
+      options: optionsByQuestion.get(q.id) ?? [],
+      correctOptionId: q.correct_option_id,
+      explanation: q.explanation,
+      version: q.version,
+    }),
+  );
+
   const config: QuizConfig = {
     questionCount: boundedQuestionCount,
     ratios: finalRatios,
@@ -5243,6 +6037,11 @@ export async function startPracticeAttempt(
       });
     }
     throw err;
+  }
+
+  if (existingInProgress && input.forceNew) {
+    // Submit the previous in_progress attempt cleanly ONLY after validating new config & blueprint
+    await submitPracticeAttempt(db, principal, existingInProgress.id);
   }
 
   const poolById = new Map(questionPool.map((q) => [q.id, q]));
@@ -5336,6 +6135,28 @@ export async function startPracticeAttempt(
   });
 }
 
+async function assertAttemptCourseEntitlement(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  topicId: string,
+): Promise<void> {
+  const topicRow = await db
+    .prepare(`SELECT course_id FROM topics WHERE id = ?1 LIMIT 1`)
+    .bind(topicId)
+    .first<{ course_id: string }>();
+  if (!topicRow) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy chủ đề của bài làm.');
+  }
+  const accessibleCourses = await resolveAccessibleCourseIds(db, principal);
+  if (!accessibleCourses.has(topicRow.course_id)) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Bạn không còn quyền truy cập khóa học của bài làm này.',
+    );
+  }
+}
+
 export async function getActiveAttemptForPrincipal(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
@@ -5375,6 +6196,10 @@ export async function getActiveAttemptForPrincipal(
     );
   }
 
+  if (attemptRow.status === 'in_progress') {
+    await assertAttemptCourseEntitlement(db, principal, attemptRow.topic_id);
+  }
+
   return buildSanitizedActiveAttemptPayload(db, attemptRow);
 }
 
@@ -5386,6 +6211,16 @@ export async function saveAttemptResponseMonotonic(
     beforeMutationHook?: () => Promise<void>;
   },
 ): Promise<SaveResponseResult> {
+  if (
+    typeof input.attemptId !== 'string' ||
+    !input.attemptId.trim() ||
+    typeof input.questionId !== 'string' ||
+    !input.questionId.trim() ||
+    (input.selectedOptionId !== null && typeof input.selectedOptionId !== 'string')
+  ) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Dữ liệu lưu câu trả lời không hợp lệ.');
+  }
+
   if (
     typeof input.clientRevision !== 'number' ||
     !Number.isInteger(input.clientRevision) ||
@@ -5401,7 +6236,7 @@ export async function saveAttemptResponseMonotonic(
 
   const attemptRow = await db
     .prepare(
-      `SELECT id, user_id, status, submission_started_at
+      `SELECT id, user_id, topic_id, status, submission_started_at
        FROM attempts
        WHERE id = ?1
        LIMIT 1`,
@@ -5410,6 +6245,7 @@ export async function saveAttemptResponseMonotonic(
     .first<{
       id: string;
       user_id: string;
+      topic_id: string;
       status: 'in_progress' | 'submitted';
       submission_started_at: string | null;
     }>();
@@ -5429,6 +6265,8 @@ export async function saveAttemptResponseMonotonic(
       'Bạn không có quyền chỉnh sửa bài làm của sinh viên khác.',
     );
   }
+
+  await assertAttemptCourseEntitlement(db, principal, attemptRow.topic_id);
 
   if (attemptRow.status !== 'in_progress' || attemptRow.submission_started_at !== null) {
     throw new ApiHttpError(
@@ -5586,7 +6424,7 @@ export async function toggleAttemptQuestionFlag(
 ): Promise<string[]> {
   const attemptRow = await db
     .prepare(
-      `SELECT id, user_id, status, submission_started_at
+      `SELECT id, user_id, topic_id, status, submission_started_at
        FROM attempts
        WHERE id = ?1
        LIMIT 1`,
@@ -5595,6 +6433,7 @@ export async function toggleAttemptQuestionFlag(
     .first<{
       id: string;
       user_id: string;
+      topic_id: string;
       status: 'in_progress' | 'submitted';
       submission_started_at: string | null;
     }>();
@@ -5614,6 +6453,8 @@ export async function toggleAttemptQuestionFlag(
       'Bạn không có quyền chỉnh sửa bài làm của sinh viên khác.',
     );
   }
+
+  await assertAttemptCourseEntitlement(db, principal, attemptRow.topic_id);
 
   if (attemptRow.status !== 'in_progress' || attemptRow.submission_started_at !== null) {
     throw new ApiHttpError(
@@ -5826,6 +6667,8 @@ export async function submitPracticeAttemptWithOptions(
       return existingResult;
     }
   }
+
+  await assertAttemptCourseEntitlement(db, principal, attemptMeta.topic_id);
 
   // Acquire exclusive finalization lease BEFORE reading attempt_items/attempt_responses
   let acquiredLeaseToken: string | null = null;
@@ -6235,30 +7078,68 @@ export async function getTeacherDashboardForPrincipal(
 ): Promise<TeacherDashboardSummary> {
   assertTeacherOrOwner(principal);
 
-  const [classes, allowlist, pendingReqs, topicsRes, attemptsStats] = await Promise.all([
+  const [classes, allowlist, pendingReqs, managedCourseIds] = await Promise.all([
     listClassesForPrincipal(db, principal),
     listAllowlistEntries(db, principal),
     listTeacherAccessRequestRecords(db, principal, 'pending'),
-    db
-      .prepare(`SELECT COUNT(*) AS cnt FROM topics WHERE is_archived = 0`)
-      .first<{ cnt: number }>(),
-    db
-      .prepare(
-        `SELECT
-           COUNT(*) AS total_cnt,
-           SUM(CASE WHEN status = 'submitted' THEN 1 ELSE 0 END) AS submitted_cnt
-         FROM attempts`,
-      )
-      .first<{ total_cnt: number; submitted_cnt: number | null }>(),
+    resolveTeacherManagedCourseIds(db, principal),
   ]);
+
+  let topicsCount = 0;
+  let totalAttemptsCount = 0;
+  let submittedAttemptsCount = 0;
+
+  if (managedCourseIds === null) {
+    const [topicsRes, attemptsStats] = await Promise.all([
+      db
+        .prepare(`SELECT COUNT(*) AS cnt FROM topics WHERE is_archived = 0`)
+        .first<{ cnt: number }>(),
+      db
+        .prepare(
+          `SELECT
+             COUNT(*) AS total_cnt,
+             SUM(CASE WHEN status = 'submitted' THEN 1 ELSE 0 END) AS submitted_cnt
+           FROM attempts`,
+        )
+        .first<{ total_cnt: number; submitted_cnt: number | null }>(),
+    ]);
+    topicsCount = Number(topicsRes?.cnt) || 0;
+    totalAttemptsCount = Number(attemptsStats?.total_cnt) || 0;
+    submittedAttemptsCount = Number(attemptsStats?.submitted_cnt) || 0;
+  } else if (managedCourseIds.size > 0) {
+    const courseList = Array.from(managedCourseIds);
+    const placeholders = courseList.map((_, idx) => `?${idx + 1}`).join(', ');
+    const [topicsRes, attemptsStats] = await Promise.all([
+      db
+        .prepare(
+          `SELECT COUNT(*) AS cnt
+           FROM topics
+           WHERE is_archived = 0 AND course_id IN (${placeholders})`,
+        )
+        .bind(...courseList)
+        .first<{ cnt: number }>(),
+      db
+        .prepare(
+          `SELECT
+             COUNT(*) AS total_cnt,
+             SUM(CASE WHEN a.status = 'submitted' THEN 1 ELSE 0 END) AS submitted_cnt
+           FROM attempts a
+           INNER JOIN topics t ON t.id = a.topic_id
+           WHERE t.course_id IN (${placeholders})`,
+        )
+        .bind(...courseList)
+        .first<{ total_cnt: number; submitted_cnt: number | null }>(),
+    ]);
+    topicsCount = Number(topicsRes?.cnt) || 0;
+    totalAttemptsCount = Number(attemptsStats?.total_cnt) || 0;
+    submittedAttemptsCount = Number(attemptsStats?.submitted_cnt) || 0;
+  }
 
   const scopedClasses =
     principal.role === 'owner'
       ? classes.filter((c) => !c.isArchived)
       : classes.filter(
-          (c) =>
-            !c.isArchived &&
-            (c.ownerTeacherId === principal.userId || principal.activeClassIds.includes(c.id)),
+          (c) => !c.isArchived && c.ownerTeacherId === principal.userId,
         );
 
   return {
@@ -6267,8 +7148,8 @@ export async function getTeacherDashboardForPrincipal(
     activeAccountsCount: allowlist.filter((a) => a.status === 'active').length,
     blockedAccountsCount: allowlist.filter((a) => a.status === 'blocked').length,
     pendingRequestsCount: pendingReqs.length,
-    topicsCount: Number(topicsRes?.cnt) || 0,
-    totalDemoAttemptsCount: Number(attemptsStats?.total_cnt) || 0,
-    submittedDemoAttemptsCount: Number(attemptsStats?.submitted_cnt) || 0,
+    topicsCount,
+    totalDemoAttemptsCount: totalAttemptsCount,
+    submittedDemoAttemptsCount: submittedAttemptsCount,
   };
 }

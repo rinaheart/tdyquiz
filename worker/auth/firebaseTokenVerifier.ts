@@ -1,5 +1,6 @@
 import {
   createLocalJWKSet,
+  decodeJwt,
   decodeProtectedHeader,
   errors,
   jwtVerify,
@@ -168,6 +169,146 @@ function validateJwksPayload(rawData: unknown): {
   }
 
   return { jwks, knownKids };
+}
+
+function validateFirebaseJwtPayloadClaims(params: {
+  payload: Record<string, unknown>;
+  expectedIssuer: string;
+  projectId: string;
+  nowSeconds: number;
+  clockToleranceSeconds: number;
+  skipExpirationCheck?: boolean;
+}): VerifiedTokenIdentity {
+  const {
+    payload,
+    expectedIssuer,
+    projectId,
+    nowSeconds,
+    clockToleranceSeconds,
+    skipExpirationCheck = false,
+  } = params;
+
+  // Check 3: iss
+  if (payload.iss !== expectedIssuer) {
+    throw new InvalidTokenError('Invalid JWT issuer (iss)', 'invalid-claims');
+  }
+
+  // Check 4: aud (must be the exact string projectId, not an array)
+  if (typeof payload.aud !== 'string' || payload.aud !== projectId) {
+    throw new InvalidTokenError('Invalid JWT audience (aud)', 'invalid-claims');
+  }
+
+  // Check 5: exp (integer UNIX timestamp in the future within clockTolerance)
+  if (
+    typeof payload.exp !== 'number' ||
+    !Number.isInteger(payload.exp) ||
+    (!skipExpirationCheck && payload.exp <= nowSeconds - clockToleranceSeconds)
+  ) {
+    throw new InvalidTokenError('Expired or invalid JWT exp claim', 'expired');
+  }
+
+  // Check 6: iat (integer UNIX timestamp in the past within clockTolerance)
+  if (
+    typeof payload.iat !== 'number' ||
+    !Number.isInteger(payload.iat) ||
+    payload.iat <= 0 ||
+    payload.iat > nowSeconds + clockToleranceSeconds
+  ) {
+    throw new InvalidTokenError('Invalid or future JWT iat claim', 'invalid-claims');
+  }
+
+  // Check 7: auth_time (positive integer UNIX timestamp in the past and <= iat + tolerance)
+  if (
+    typeof payload.auth_time !== 'number' ||
+    !Number.isInteger(payload.auth_time) ||
+    payload.auth_time <= 0 ||
+    payload.auth_time > nowSeconds + clockToleranceSeconds ||
+    payload.auth_time > payload.iat + clockToleranceSeconds
+  ) {
+    throw new InvalidTokenError('Invalid or future JWT auth_time claim', 'invalid-claims');
+  }
+
+  // Check 8: sub (non-empty trimmed string <= 128 chars)
+  if (
+    typeof payload.sub !== 'string' ||
+    payload.sub.trim().length === 0 ||
+    payload.sub !== payload.sub.trim() ||
+    payload.sub.length > 128
+  ) {
+    throw new InvalidTokenError('Invalid JWT sub claim', 'invalid-claims');
+  }
+
+  // Check 9: email & email_verified (Atomic Verified Email Identity Check)
+  if (payload.email_verified !== true) {
+    throw new InvalidTokenError('Firebase token email_verified must be true', 'unverified-email');
+  }
+
+  if (typeof payload.email !== 'string') {
+    throw new InvalidTokenError('Firebase token email claim must be a string', 'invalid-claims');
+  }
+
+  const normalizedEmail = normalizeEmail(payload.email);
+  if (!isValidEmail(normalizedEmail)) {
+    throw new InvalidTokenError('Firebase token email claim is malformed', 'invalid-claims');
+  }
+
+  // Check 10: Nested field firebase.sign_in_provider === 'google.com'
+  const firebaseClaim = payload.firebase;
+  if (
+    !firebaseClaim ||
+    typeof firebaseClaim !== 'object' ||
+    Array.isArray(firebaseClaim)
+  ) {
+    throw new InvalidTokenError('Missing JWT firebase object claim', 'invalid-claims');
+  }
+
+  const signInProvider = (firebaseClaim as Record<string, unknown>).sign_in_provider;
+  if (signInProvider !== 'google.com') {
+    throw new InvalidTokenError(
+      'Firebase token sign_in_provider must be google.com',
+      'invalid-provider',
+    );
+  }
+
+  return {
+    uid: payload.sub,
+    email: normalizedEmail,
+    emailVerified: true,
+    authTime: payload.auth_time,
+  };
+}
+
+function preValidateCompactRs256Token(params: {
+  token: string;
+  expectedIssuer: string;
+  projectId: string;
+  nowSeconds: number;
+  clockToleranceSeconds: number;
+}): void {
+  const parts = params.token.split('.');
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
+    throw new InvalidTokenError('Malformed JWT compact structure', 'malformed');
+  }
+  // RS256 >= 1024-bit RSA produces >= 171 base64url chars; reject trivial dummy signatures before JWKS lookup
+  if (parts[2].length < 64) {
+    throw new InvalidTokenError('Malformed JWT signature length', 'malformed');
+  }
+
+  let unverifiedPayload: Record<string, unknown>;
+  try {
+    unverifiedPayload = decodeJwt(params.token) as Record<string, unknown>;
+  } catch {
+    throw new InvalidTokenError('Malformed JWT payload', 'malformed');
+  }
+
+  validateFirebaseJwtPayloadClaims({
+    payload: unverifiedPayload,
+    expectedIssuer: params.expectedIssuer,
+    projectId: params.projectId,
+    nowSeconds: params.nowSeconds,
+    clockToleranceSeconds: params.clockToleranceSeconds,
+    skipExpirationCheck: true,
+  });
 }
 
 export function createFirebaseTokenVerifier(options: FirebaseTokenVerifierOptions): TokenVerifier {
@@ -414,6 +555,15 @@ export function createFirebaseTokenVerifier(options: FirebaseTokenVerifierOption
       const nowMs = clock();
       const nowSeconds = Math.floor(nowMs / 1000);
 
+      // Cheap structural + claim pre-check BEFORE jose triggers resolveKeyForKid / JWKS rotation refresh
+      preValidateCompactRs256Token({
+        token,
+        expectedIssuer,
+        projectId,
+        nowSeconds,
+        clockToleranceSeconds: rawTolerance,
+      });
+
       // 2. Cryptographic signature verification + standard JOSE claim checks
       let payload: Record<string, unknown>;
       try {
@@ -468,94 +618,13 @@ export function createFirebaseTokenVerifier(options: FirebaseTokenVerifierOption
       }
 
       // 3. Explicit defense-in-depth validation of all 8 top-level claims + 1 nested field
-      // Check 3: iss
-      if (payload.iss !== expectedIssuer) {
-        throw new InvalidTokenError('Invalid JWT issuer (iss)', 'invalid-claims');
-      }
-
-      // Check 4: aud (must be the exact string projectId, not an array)
-      if (typeof payload.aud !== 'string' || payload.aud !== projectId) {
-        throw new InvalidTokenError('Invalid JWT audience (aud)', 'invalid-claims');
-      }
-
-      // Check 5: exp (integer UNIX timestamp in the future within clockTolerance)
-      if (
-        typeof payload.exp !== 'number' ||
-        !Number.isInteger(payload.exp) ||
-        payload.exp <= nowSeconds - rawTolerance
-      ) {
-        throw new InvalidTokenError('Expired or invalid JWT exp claim', 'expired');
-      }
-
-      // Check 6: iat (integer UNIX timestamp in the past within clockTolerance)
-      if (
-        typeof payload.iat !== 'number' ||
-        !Number.isInteger(payload.iat) ||
-        payload.iat <= 0 ||
-        payload.iat > nowSeconds + rawTolerance
-      ) {
-        throw new InvalidTokenError('Invalid or future JWT iat claim', 'invalid-claims');
-      }
-
-      // Check 7: auth_time (positive integer UNIX timestamp in the past and <= iat + tolerance)
-      if (
-        typeof payload.auth_time !== 'number' ||
-        !Number.isInteger(payload.auth_time) ||
-        payload.auth_time <= 0 ||
-        payload.auth_time > nowSeconds + rawTolerance ||
-        payload.auth_time > payload.iat + rawTolerance
-      ) {
-        throw new InvalidTokenError('Invalid or future JWT auth_time claim', 'invalid-claims');
-      }
-
-      // Check 8: sub (non-empty trimmed string <= 128 chars)
-      if (
-        typeof payload.sub !== 'string' ||
-        payload.sub.trim().length === 0 ||
-        payload.sub !== payload.sub.trim() ||
-        payload.sub.length > 128
-      ) {
-        throw new InvalidTokenError('Invalid JWT sub claim', 'invalid-claims');
-      }
-
-      // Check 9: email & email_verified (Atomic Verified Email Identity Check)
-      if (payload.email_verified !== true) {
-        throw new InvalidTokenError('Firebase token email_verified must be true', 'unverified-email');
-      }
-
-      if (typeof payload.email !== 'string') {
-        throw new InvalidTokenError('Firebase token email claim must be a string', 'invalid-claims');
-      }
-
-      const normalizedEmail = normalizeEmail(payload.email);
-      if (!isValidEmail(normalizedEmail)) {
-        throw new InvalidTokenError('Firebase token email claim is malformed', 'invalid-claims');
-      }
-
-      // Check 10: Nested field firebase.sign_in_provider === 'google.com'
-      const firebaseClaim = payload.firebase;
-      if (
-        !firebaseClaim ||
-        typeof firebaseClaim !== 'object' ||
-        Array.isArray(firebaseClaim)
-      ) {
-        throw new InvalidTokenError('Missing JWT firebase object claim', 'invalid-provider');
-      }
-
-      const signInProvider = (firebaseClaim as Record<string, unknown>).sign_in_provider;
-      if (signInProvider !== 'google.com') {
-        throw new InvalidTokenError(
-          'Firebase token sign_in_provider must be google.com',
-          'invalid-provider',
-        );
-      }
-
-      return {
-        uid: payload.sub,
-        email: normalizedEmail,
-        emailVerified: true,
-        authTime: payload.auth_time,
-      };
+      return validateFirebaseJwtPayloadClaims({
+        payload,
+        expectedIssuer,
+        projectId,
+        nowSeconds,
+        clockToleranceSeconds: rawTolerance,
+      });
     },
   };
 }

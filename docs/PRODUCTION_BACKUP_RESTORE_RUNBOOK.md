@@ -31,6 +31,7 @@ bunx wrangler d1 export tdyquiz-prod \
 ```
 
 - Thư mục `backups/*.sql` đã được đưa vào `.gitignore` — tuyệt đối **không** commit hoặc push dữ liệu người dùng thật lên Git.
+- **Cảnh báo bắt buộc về `--no-schema`**: Luôn xuất **đầy đủ schema + dữ liệu** (KHÔNG dùng cờ `--no-schema`), vì trong `0001_auth_core.sql` bảng `system_settings` được tạo trước `app_users`; bản xuất chỉ chứa dữ liệu (`--no-schema`) sẽ chèn `system_settings` trước `app_users` và bị trigger `trg_system_settings_owner_bootstrap_guard` chặn (`ABORT`) khi nạp vào DB đã migrate sẵn trigger.
 - Kiểm tra nhanh kích thước file vừa xuất (> 0 bytes) và sao lưu thêm một bản ra ổ lưu trữ riêng được kiểm soát quyền truy cập.
 
 ---

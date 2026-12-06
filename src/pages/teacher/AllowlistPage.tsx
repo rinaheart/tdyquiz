@@ -9,10 +9,10 @@ import {
   Search,
   Trash2,
   Unlock,
-  X,
 } from 'lucide-react';
 import { useAppServices } from '../../app/providers';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import {
   EmptyState,
   ErrorState,
@@ -107,8 +107,12 @@ export function AllowlistPage() {
   }, [entries, searchQuery, classFilter, statusFilter]);
 
   const bulkPreview = useMemo(
-    () => parseBulkEmails(bulkRawText, entries),
-    [bulkRawText, entries]
+    () =>
+      parseBulkEmails(
+        bulkRawText,
+        entries.filter((entry) => !bulkClassId || entry.classId === bulkClassId),
+      ),
+    [bulkRawText, entries, bulkClassId]
   );
 
   const openAddModal = () => {
@@ -328,7 +332,7 @@ export function AllowlistPage() {
               id="allowlist-class-filter"
               value={classFilter}
               onChange={(e) => setClassFilter(e.target.value)}
-              className="min-h-[42px] rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm text-[#172422] focus:border-[#0B5D56] focus:outline-none"
+              className="min-h-[42px] rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
             >
               <option value="all">Tất cả lớp</option>
               {classes.map((cls) => (
@@ -416,7 +420,11 @@ export function AllowlistPage() {
                           </p>
                         </td>
                         <td className="px-4 py-3.5 text-xs text-[#5A6B68]">
-                          {entry.role === 'teacher' ? 'Giảng viên' : 'Sinh viên'}
+                          {entry.role === 'owner'
+                            ? 'Owner'
+                            : entry.role === 'teacher'
+                              ? 'Giảng viên'
+                              : 'Sinh viên'}
                         </td>
                         <td className="px-4 py-3.5 text-xs font-semibold">
                           <span
@@ -515,7 +523,11 @@ export function AllowlistPage() {
                     <p className="mt-1.5 text-xs text-[#5A6B68]">
                       {cls?.code ?? entry.classId}
                       {entry.studentCode ? ` · ${entry.studentCode}` : ''} ·{' '}
-                      {entry.role === 'teacher' ? 'Giảng viên' : 'Sinh viên'}
+                      {entry.role === 'owner'
+                        ? 'Owner'
+                        : entry.role === 'teacher'
+                          ? 'Giảng viên'
+                          : 'Sinh viên'}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button
@@ -555,34 +567,17 @@ export function AllowlistPage() {
       </div>
 
       {/* Add / Edit Modal */}
-      {formOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#172422]/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="allowlist-form-title"
-        >
-          <div className="w-full max-w-md rounded-xl border border-[#DFE6E3] bg-white p-6 shadow-lg">
-            <div className="flex items-center justify-between">
-              <h2
-                id="allowlist-form-title"
-                className="text-lg font-semibold text-[#172422]"
-              >
-                {editingEntry ? 'Chỉnh sửa tài khoản' : 'Thêm email vào Accept List'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setFormOpen(false)}
-                aria-label="Đóng biểu mẫu"
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#5A6B68] hover:bg-[#F6F8F7]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
+      <ModalDialog
+        open={formOpen}
+        title={editingEntry ? 'Chỉnh sửa tài khoản' : 'Thêm email vào Accept List'}
+        onClose={() => setFormOpen(false)}
+        busy={savingForm}
+        maxWidthClass="max-w-md"
+        closeLabel="Đóng biểu mẫu"
+      >
             <form
               onSubmit={(e) => void handleSaveForm(e)}
-              className="mt-4 space-y-3.5"
+              className="space-y-3.5"
               noValidate
             >
               <div>
@@ -707,37 +702,18 @@ export function AllowlistPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      ) : null}
+      </ModalDialog>
 
       {/* Bulk Add Modal */}
-      {bulkOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#172422]/45 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="bulk-add-title"
-        >
-          <div className="w-full max-w-lg rounded-xl border border-[#DFE6E3] bg-white p-6 shadow-lg">
-            <div className="flex items-center justify-between">
-              <h2
-                id="bulk-add-title"
-                className="text-lg font-semibold text-[#172422]"
-              >
-                Thêm nhiều email cùng lúc (Bulk Add)
-              </h2>
-              <button
-                type="button"
-                onClick={() => setBulkOpen(false)}
-                aria-label="Đóng hộp thoại thêm nhiều email"
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#5A6B68] hover:bg-[#F6F8F7]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-4">
+      <ModalDialog
+        open={bulkOpen}
+        title="Thêm nhiều email cùng lúc (Bulk Add)"
+        onClose={() => setBulkOpen(false)}
+        busy={bulkBusy}
+        maxWidthClass="max-w-lg"
+        closeLabel="Đóng hộp thoại thêm nhiều email"
+      >
+            <div className="space-y-4">
               <div>
                 <label
                   htmlFor="bulk-class"
@@ -774,7 +750,7 @@ export function AllowlistPage() {
                   placeholder={
                     'sv10@campus.edu.vn\nsv11@gmail.com\nSV12@Example.test'
                   }
-                  className="mt-1 w-full rounded-lg border border-[#DFE6E3] p-3 font-mono text-xs text-[#172422] focus:border-[#0B5D56] focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-[#DFE6E3] p-3 font-mono text-xs text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                 />
               </div>
 
@@ -849,9 +825,7 @@ export function AllowlistPage() {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      ) : null}
+      </ModalDialog>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

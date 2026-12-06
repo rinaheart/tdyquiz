@@ -3,12 +3,16 @@ import type {
   AssignTeacherInput,
   ChapterSetupInput,
   ClassInput,
+  CourseSectionInput,
   CourseSetupInput,
   Difficulty,
+  EnrollFromClassInput,
   LessonSetupInput,
   QuestionInput,
   QuestionStatus,
   StartAttemptInput,
+  StudentClassInput,
+  StudentClassMemberInput,
   TopicSetupInput,
   UserRole,
 } from '../../src/types/domain';
@@ -41,6 +45,7 @@ import {
   createQuestionRecord,
   createStudentAccessRequest,
   createTopicRecord,
+  deleteQuestionRecord,
   EXPECTED_SCHEMA_TABLES,
   EXPECTED_SCHEMA_TRIGGERS,
   getActiveAttemptForPrincipal,
@@ -73,6 +78,30 @@ import {
   updateClassRecord,
   updateQuestionRecord,
 } from '../repositories/businessRepository';
+import {
+  addStudentClassMember,
+  bulkAddStudentClassMembers,
+  createCourseSection,
+  createStudentClass,
+  deleteCourseSection,
+  deleteSectionEnrollment,
+  deleteStudentClass,
+  deleteStudentClassMember,
+  deleteUserAccountRecord,
+  enrollSectionFromClass,
+  getCourseLessons,
+  listCourseSections,
+  listSectionEnrollments,
+  listStudentClasses,
+  listStudentClassMembers,
+  listTeacherCourses,
+  syncCourseLessons,
+  updateCourseSection,
+  updateSectionEnrollmentStatus,
+  updateStudentClass,
+  updateStudentClassMember,
+  updateTeacherCourse,
+} from '../repositories/academicHierarchyRepository';
 import {
   ApiHttpError,
   apiErrorResponse,
@@ -118,6 +147,63 @@ function requireConfiguredDb(db?: D1DatabaseLike): D1DatabaseLike {
   return db;
 }
 
+function safeDecodePathParam(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      'Tham số đường dẫn URL không hợp lệ.',
+    );
+  }
+}
+
+async function verifyTokenWithRateLimit(
+  request: Request,
+  tokenVerifier: TokenVerifier,
+  rateLimits: RateLimitBindings | undefined,
+  unauthKeyPrefix: string,
+): Promise<NormalizedTokenIdentity> {
+  try {
+    return await verifyBearerTokenIdentity(request, tokenVerifier);
+  } catch (err) {
+    if (
+      (err instanceof ApiHttpError && (err.status === 401 || err.status === 500)) ||
+      !(err instanceof ApiHttpError)
+    ) {
+      await enforceRateLimit(
+        rateLimits?.RL_AUTH,
+        `${unauthKeyPrefix}:${resolveClientIpKey(request)}`,
+      );
+    }
+    throw err;
+  }
+}
+
+async function authenticateWithRateLimit(
+  request: Request,
+  db: D1DatabaseLike,
+  tokenVerifier: TokenVerifier,
+  rateLimits: RateLimitBindings | undefined,
+  options?: { allowPending?: boolean },
+) {
+  try {
+    return await authenticatePrincipal(request, db, tokenVerifier, options);
+  } catch (err) {
+    if (
+      (err instanceof ApiHttpError && (err.status === 401 || err.status === 500)) ||
+      !(err instanceof ApiHttpError)
+    ) {
+      await enforceRateLimit(
+        rateLimits?.RL_AUTH,
+        `auth-api-unauth:${resolveClientIpKey(request)}`,
+      );
+    }
+    throw err;
+  }
+}
+
 export async function dispatchBusinessApiRoute(
   ctx: BusinessRouteContext,
 ): Promise<Response | null> {
@@ -134,6 +220,11 @@ export async function dispatchBusinessApiRoute(
           headers: { allow: 'GET' },
         });
       }
+
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_AUTH,
+        `ready-ip:${resolveClientIpKey(request)}`,
+      );
 
       const hasProjectId =
         typeof ctx.firebaseProjectId === 'string' &&
@@ -217,18 +308,12 @@ export async function dispatchBusinessApiRoute(
         });
       }
       const db = requireConfiguredDb(ctx.db);
-      let identity: NormalizedTokenIdentity;
-      try {
-        identity = await verifyBearerTokenIdentity(request, tokenVerifier);
-      } catch (err) {
-        if (err instanceof ApiHttpError && err.status === 401) {
-          await enforceRateLimit(
-            ctx.rateLimits?.RL_AUTH,
-            `auth-init-unauth:${resolveClientIpKey(request)}`,
-          );
-        }
-        throw err;
-      }
+      const identity = await verifyTokenWithRateLimit(
+        request,
+        tokenVerifier,
+        ctx.rateLimits,
+        'auth-init-unauth',
+      );
       await enforceRateLimit(
         ctx.rateLimits?.RL_AUTH,
         `auth-init:user:${identity.firebaseUid}`,
@@ -253,18 +338,12 @@ export async function dispatchBusinessApiRoute(
         });
       }
       const db = requireConfiguredDb(ctx.db);
-      let identity: NormalizedTokenIdentity;
-      try {
-        identity = await verifyBearerTokenIdentity(request, tokenVerifier);
-      } catch (err) {
-        if (err instanceof ApiHttpError && err.status === 401) {
-          await enforceRateLimit(
-            ctx.rateLimits?.RL_AUTH,
-            `auth-sync-unauth:${resolveClientIpKey(request)}`,
-          );
-        }
-        throw err;
-      }
+      const identity = await verifyTokenWithRateLimit(
+        request,
+        tokenVerifier,
+        ctx.rateLimits,
+        'auth-sync-unauth',
+      );
       await enforceRateLimit(
         ctx.rateLimits?.RL_AUTH,
         `auth-sync:user:${identity.firebaseUid}`,
@@ -279,14 +358,22 @@ export async function dispatchBusinessApiRoute(
     if (pathname === '/api/classes' || pathname === '/api/teacher/classes') {
       const db = requireConfiguredDb(ctx.db);
       if (method === 'GET') {
-        const principal = await authenticatePrincipal(request, db, tokenVerifier, {
-          allowPending: true,
-        });
+        const principal = await authenticateWithRateLimit(
+          request,
+          db,
+          tokenVerifier,
+          ctx.rateLimits,
+          { allowPending: true },
+        );
+        await enforceRateLimit(
+          ctx.rateLimits?.RL_ATTEMPTS,
+          `read:user:${principal.userId}`,
+        );
         const classes = await listClassesForPrincipal(db, principal);
         return jsonApiResponse({ classes }, 200);
       }
       if (method === 'POST') {
-        const principal = await authenticatePrincipal(request, db, tokenVerifier);
+        const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
         await enforceRateLimit(
           ctx.rateLimits?.RL_TEACHER_ADMIN,
           `teacher-admin:user:${principal.userId}`,
@@ -305,7 +392,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -313,7 +400,7 @@ export async function dispatchBusinessApiRoute(
       const updated = await archiveClassRecord(
         db,
         principal,
-        decodeURIComponent(archiveClassMatch[1]),
+        safeDecodePathParam(archiveClassMatch[1]),
       );
       return jsonApiResponse({ class: updated }, 200);
     }
@@ -326,7 +413,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -335,7 +422,7 @@ export async function dispatchBusinessApiRoute(
       const updated = await updateClassRecord(
         db,
         principal,
-        decodeURIComponent(classDetailMatch[1]),
+        safeDecodePathParam(classDetailMatch[1]),
         body,
       );
       return jsonApiResponse({ class: updated }, 200);
@@ -343,7 +430,7 @@ export async function dispatchBusinessApiRoute(
 
     if (pathname === '/api/owner/teachers') {
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -368,7 +455,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -377,7 +464,7 @@ export async function dispatchBusinessApiRoute(
       const user = await setUserGlobalBlockStatus(
         db,
         principal,
-        decodeURIComponent(ownerUserBlockMatch[1]),
+        safeDecodePathParam(ownerUserBlockMatch[1]),
         body.blocked !== false,
       );
       return jsonApiResponse({ user }, 200);
@@ -393,7 +480,7 @@ export async function dispatchBusinessApiRoute(
         });
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -402,9 +489,332 @@ export async function dispatchBusinessApiRoute(
       const result = await revokeUserSessions(
         db,
         principal,
-        decodeURIComponent(ownerUserRevokeMatch[1]),
+        safeDecodePathParam(ownerUserRevokeMatch[1]),
       );
       return jsonApiResponse(result, 200);
+    }
+
+    const ownerUserDeleteMatch = /^\/api\/owner\/users\/([^/]+)$/.exec(pathname);
+    if (ownerUserDeleteMatch) {
+      if (method !== 'DELETE') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed', {
+          headers: { allow: 'DELETE' },
+        });
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      await deleteUserAccountRecord(
+        db,
+        principal,
+        safeDecodePathParam(ownerUserDeleteMatch[1]),
+      );
+      return jsonApiResponse({ ok: true }, 200);
+    }
+
+    // ------------------------------------------------------------------
+    // 4B. 4-Tier Academic Hierarchy v2 (Lớp SV, Học phần/Bài, LHP)
+    // ------------------------------------------------------------------
+    const studentClassBulkMatch =
+      /^\/api\/teacher\/student-classes\/([^/]+)\/members\/bulk$/.exec(pathname);
+    if (studentClassBulkMatch) {
+      if (method !== 'POST') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<{ rawText?: string }>(request);
+      const result = await bulkAddStudentClassMembers(
+        db,
+        principal,
+        safeDecodePathParam(studentClassBulkMatch[1]),
+        String(body.rawText ?? ''),
+      );
+      return jsonApiResponse(result, 200);
+    }
+
+    const studentClassMemberItemMatch =
+      /^\/api\/teacher\/student-classes\/([^/]+)\/members\/([^/]+)$/.exec(pathname);
+    if (studentClassMemberItemMatch) {
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const studentClassId = safeDecodePathParam(studentClassMemberItemMatch[1]);
+      const memberId = safeDecodePathParam(studentClassMemberItemMatch[2]);
+      if (method === 'PATCH') {
+        const body = await readJsonBody<Partial<StudentClassMemberInput>>(request);
+        const member = await updateStudentClassMember(
+          db,
+          principal,
+          studentClassId,
+          memberId,
+          body,
+        );
+        return jsonApiResponse({ member }, 200);
+      }
+      if (method === 'DELETE') {
+        await deleteStudentClassMember(db, principal, studentClassId, memberId);
+        return jsonApiResponse({ ok: true }, 200);
+      }
+      throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+    }
+
+    const studentClassMembersMatch =
+      /^\/api\/teacher\/student-classes\/([^/]+)\/members$/.exec(pathname);
+    if (studentClassMembersMatch) {
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const studentClassId = safeDecodePathParam(studentClassMembersMatch[1]);
+      if (method === 'GET') {
+        const members = await listStudentClassMembers(db, principal, studentClassId);
+        return jsonApiResponse({ members }, 200);
+      }
+      if (method === 'POST') {
+        const body = await readJsonBody<StudentClassMemberInput>(request);
+        const member = await addStudentClassMember(db, principal, studentClassId, body);
+        return jsonApiResponse({ member }, 201);
+      }
+      throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+    }
+
+    const studentClassItemMatch = /^\/api\/teacher\/student-classes\/([^/]+)$/.exec(pathname);
+    if (studentClassItemMatch) {
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const studentClassId = safeDecodePathParam(studentClassItemMatch[1]);
+      if (method === 'PATCH') {
+        const body = await readJsonBody<Partial<StudentClassInput>>(request);
+        const studentClass = await updateStudentClass(db, principal, studentClassId, body);
+        return jsonApiResponse({ studentClass }, 200);
+      }
+      if (method === 'DELETE') {
+        await deleteStudentClass(db, principal, studentClassId);
+        return jsonApiResponse({ ok: true }, 200);
+      }
+      throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+    }
+
+    if (pathname === '/api/teacher/student-classes') {
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      if (method === 'GET') {
+        const studentClasses = await listStudentClasses(db, principal);
+        return jsonApiResponse({ studentClasses }, 200);
+      }
+      if (method === 'POST') {
+        const body = await readJsonBody<StudentClassInput>(request);
+        const studentClass = await createStudentClass(db, principal, body);
+        return jsonApiResponse({ studentClass }, 201);
+      }
+      throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+    }
+
+    const teacherCourseLessonsMatch =
+      /^\/api\/teacher\/courses\/([^/]+)\/lessons$/.exec(pathname);
+    if (teacherCourseLessonsMatch) {
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const courseId = safeDecodePathParam(teacherCourseLessonsMatch[1]);
+      if (method === 'GET') {
+        const lessons = await getCourseLessons(db, principal, courseId);
+        return jsonApiResponse({ lessons }, 200);
+      }
+      if (method === 'PUT') {
+        const body = await readJsonBody<{ rawLines?: string; linesText?: string }>(request);
+        const rawLines =
+          typeof body.rawLines === 'string'
+            ? body.rawLines
+            : typeof body.linesText === 'string'
+              ? body.linesText
+              : '';
+        const result = await syncCourseLessons(db, principal, courseId, rawLines);
+        return jsonApiResponse(result, 200);
+      }
+      throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+    }
+
+    const teacherCourseItemMatch = /^\/api\/teacher\/courses\/([^/]+)$/.exec(pathname);
+    if (teacherCourseItemMatch) {
+      if (method !== 'PATCH') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<Partial<CourseSetupInput>>(request);
+      const course = await updateTeacherCourse(
+        db,
+        principal,
+        safeDecodePathParam(teacherCourseItemMatch[1]),
+        body,
+      );
+      return jsonApiResponse({ course }, 200);
+    }
+
+    if (pathname === '/api/teacher/courses') {
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      if (method === 'GET') {
+        const courses = await listTeacherCourses(db, principal);
+        return jsonApiResponse({ courses }, 200);
+      }
+      if (method === 'POST') {
+        if (principal.role !== 'owner') {
+          throw new ApiHttpError(
+            403,
+            'FORBIDDEN',
+            'Chỉ quản trị viên hệ thống (Owner) mới có quyền tạo Học phần mới.',
+          );
+        }
+        const body = await readJsonBody<CourseSetupInput>(request);
+        const course = await createCourseRecord(db, principal, body);
+        return jsonApiResponse({ course }, 201);
+      }
+      throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+    }
+
+    const sectionEnrollFromClassMatch =
+      /^\/api\/teacher\/sections\/([^/]+)\/enroll-from-class$/.exec(pathname);
+    if (sectionEnrollFromClassMatch) {
+      if (method !== 'POST') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<EnrollFromClassInput>(request);
+      const result = await enrollSectionFromClass(
+        db,
+        principal,
+        safeDecodePathParam(sectionEnrollFromClassMatch[1]),
+        body,
+      );
+      return jsonApiResponse(result, 200);
+    }
+
+    const sectionEnrollmentItemMatch =
+      /^\/api\/teacher\/sections\/([^/]+)\/enrollments\/([^/]+)$/.exec(pathname);
+    if (sectionEnrollmentItemMatch) {
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const sectionId = safeDecodePathParam(sectionEnrollmentItemMatch[1]);
+      const enrollmentId = safeDecodePathParam(sectionEnrollmentItemMatch[2]);
+      if (method === 'PATCH') {
+        const body = await readJsonBody<{ status?: AccessStatus }>(request);
+        const enrollment = await updateSectionEnrollmentStatus(
+          db,
+          principal,
+          sectionId,
+          enrollmentId,
+          body.status as AccessStatus,
+        );
+        return jsonApiResponse({ enrollment }, 200);
+      }
+      if (method === 'DELETE') {
+        await deleteSectionEnrollment(db, principal, sectionId, enrollmentId);
+        return jsonApiResponse({ ok: true }, 200);
+      }
+      throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+    }
+
+    const sectionEnrollmentsMatch =
+      /^\/api\/teacher\/sections\/([^/]+)\/enrollments$/.exec(pathname);
+    if (sectionEnrollmentsMatch) {
+      if (method !== 'GET') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const enrollments = await listSectionEnrollments(
+        db,
+        principal,
+        safeDecodePathParam(sectionEnrollmentsMatch[1]),
+      );
+      return jsonApiResponse({ enrollments }, 200);
+    }
+
+    const sectionItemMatch = /^\/api\/teacher\/sections\/([^/]+)$/.exec(pathname);
+    if (sectionItemMatch) {
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const sectionId = safeDecodePathParam(sectionItemMatch[1]);
+      if (method === 'PATCH') {
+        const body = await readJsonBody<Partial<CourseSectionInput>>(request);
+        const section = await updateCourseSection(db, principal, sectionId, body);
+        return jsonApiResponse({ section }, 200);
+      }
+      if (method === 'DELETE') {
+        await deleteCourseSection(db, principal, sectionId);
+        return jsonApiResponse({ ok: true }, 200);
+      }
+      throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+    }
+
+    if (pathname === '/api/teacher/sections') {
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      if (method === 'GET') {
+        const sections = await listCourseSections(db, principal);
+        return jsonApiResponse({ sections }, 200);
+      }
+      if (method === 'POST') {
+        const body = await readJsonBody<CourseSectionInput>(request);
+        const section = await createCourseSection(db, principal, body);
+        return jsonApiResponse({ section }, 201);
+      }
+      throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
     }
 
     if (pathname === '/api/owner/courses') {
@@ -412,7 +822,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -430,13 +840,13 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
       );
       const body = await readJsonBody<{ classIds?: string[] }>(request);
-      const courseId = decodeURIComponent(courseClassesMatch[1]);
+      const courseId = safeDecodePathParam(courseClassesMatch[1]);
       const classIds = await setCourseClassMappings(
         db,
         principal,
@@ -451,7 +861,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -472,7 +882,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -494,7 +904,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -530,7 +940,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -556,7 +966,7 @@ export async function dispatchBusinessApiRoute(
 
     if (pathname === '/api/allowlist' || pathname === '/api/teacher/allowlist') {
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -592,12 +1002,12 @@ export async function dispatchBusinessApiRoute(
     );
     if (allowlistItemMatch) {
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
       );
-      const id = decodeURIComponent(allowlistItemMatch[1]);
+      const id = safeDecodePathParam(allowlistItemMatch[1]);
       if (method === 'PATCH') {
         const body = await readJsonBody<Record<string, unknown>>(request);
         const entry = await updateAllowlistEntryRecord(db, principal, id, body);
@@ -621,9 +1031,17 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier, {
-        allowPending: true,
-      });
+      const principal = await authenticateWithRateLimit(
+        request,
+        db,
+        tokenVerifier,
+        ctx.rateLimits,
+        { allowPending: true },
+      );
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
       const requests = await listMyAccessRequestRecords(db, principal);
       return jsonApiResponse(
         {
@@ -641,7 +1059,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -652,7 +1070,7 @@ export async function dispatchBusinessApiRoute(
       const entry = await approveAccessRequestRecord(
         db,
         principal,
-        decodeURIComponent(approveReqMatch[1]),
+        safeDecodePathParam(approveReqMatch[1]),
         body.classId,
         body.reviewNote,
       );
@@ -666,7 +1084,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -675,7 +1093,7 @@ export async function dispatchBusinessApiRoute(
       const rejected = await rejectAccessRequestRecord(
         db,
         principal,
-        decodeURIComponent(rejectReqMatch[1]),
+        safeDecodePathParam(rejectReqMatch[1]),
         body.reviewNote,
       );
       return jsonApiResponse({ request: rejected }, 200);
@@ -686,7 +1104,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -705,9 +1123,13 @@ export async function dispatchBusinessApiRoute(
     if (pathname === '/api/access-requests') {
       const db = requireConfiguredDb(ctx.db);
       if (method === 'POST') {
-        const principal = await authenticatePrincipal(request, db, tokenVerifier, {
-          allowPending: true,
-        });
+        const principal = await authenticateWithRateLimit(
+          request,
+          db,
+          tokenVerifier,
+          ctx.rateLimits,
+          { allowPending: true },
+        );
         await enforceRateLimit(
           ctx.rateLimits?.RL_ACCESS_REQUESTS,
           `access-req:user:${principal.userId}`,
@@ -727,7 +1149,7 @@ export async function dispatchBusinessApiRoute(
         return jsonApiResponse({ request: created }, 201);
       }
       if (method === 'GET') {
-        const principal = await authenticatePrincipal(request, db, tokenVerifier);
+        const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
         await enforceRateLimit(
           ctx.rateLimits?.RL_TEACHER_ADMIN,
           `teacher-admin:user:${principal.userId}`,
@@ -753,7 +1175,11 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
       const courses = await getCatalogForPrincipal(db, principal);
       return jsonApiResponse({ courses }, 200);
     }
@@ -763,7 +1189,11 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
       const courseId = searchParams.get('courseId') ?? undefined;
       const topics = await listTopicsWithStatsForPrincipal(
         db,
@@ -779,11 +1209,15 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
       const topic = await getTopicDetailForPrincipal(
         db,
         principal,
-        decodeURIComponent(topicMatch[1]),
+        safeDecodePathParam(topicMatch[1]),
       );
       return jsonApiResponse({ topic }, 200);
     }
@@ -796,7 +1230,11 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
       const summary = await getStudentDashboardForPrincipal(db, principal);
       return jsonApiResponse(summary, 200);
     }
@@ -809,7 +1247,11 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
       const summary = await getTeacherDashboardForPrincipal(db, principal);
       return jsonApiResponse(summary, 200);
     }
@@ -822,7 +1264,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_QUESTION_IMPORT,
         `q-import:user:${principal.userId}`,
@@ -830,11 +1272,13 @@ export async function dispatchBusinessApiRoute(
       const body = await readJsonBody<{
         format?: 'csv' | 'json';
         content?: string;
+        courseId?: string;
         defaultTopicId?: string;
       }>(request, IMPORT_MAX_JSON_BODY_BYTES);
       const preview = await previewQuestionsImport(db, principal, {
         format: body.format === 'json' ? 'json' : 'csv',
         content: String(body.content ?? ''),
+        courseId: typeof body.courseId === 'string' ? body.courseId : undefined,
         defaultTopicId: body.defaultTopicId,
       });
       return jsonApiResponse(preview, 200);
@@ -845,7 +1289,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_QUESTION_IMPORT,
         `q-import:user:${principal.userId}`,
@@ -853,6 +1297,7 @@ export async function dispatchBusinessApiRoute(
       const body = await readJsonBody<{
         format?: 'csv' | 'json';
         content?: string;
+        courseId?: string;
         defaultTopicId?: string;
         idempotencyKey?: string;
         chunkIndex?: number;
@@ -862,6 +1307,7 @@ export async function dispatchBusinessApiRoute(
       const result = await commitQuestionsImport(db, principal, {
         format: body.format === 'json' ? 'json' : 'csv',
         content: String(body.content ?? ''),
+        courseId: typeof body.courseId === 'string' ? body.courseId : undefined,
         defaultTopicId: body.defaultTopicId,
         idempotencyKey:
           typeof body.idempotencyKey === 'string'
@@ -884,7 +1330,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -892,7 +1338,7 @@ export async function dispatchBusinessApiRoute(
       const question = await publishQuestionRecord(
         db,
         principal,
-        decodeURIComponent(publishQuestionMatch[1]),
+        safeDecodePathParam(publishQuestionMatch[1]),
       );
       return jsonApiResponse({ question }, 200);
     }
@@ -904,7 +1350,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -912,7 +1358,7 @@ export async function dispatchBusinessApiRoute(
       const question = await archiveQuestionRecord(
         db,
         principal,
-        decodeURIComponent(archiveQuestionMatch[1]),
+        safeDecodePathParam(archiveQuestionMatch[1]),
       );
       return jsonApiResponse({ question }, 200);
     }
@@ -922,12 +1368,12 @@ export async function dispatchBusinessApiRoute(
     );
     if (questionItemMatch) {
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
       );
-      const questionId = decodeURIComponent(questionItemMatch[1]);
+      const questionId = safeDecodePathParam(questionItemMatch[1]);
       if (method === 'GET') {
         const question = await getQuestionForTeacher(db, principal, questionId);
         return jsonApiResponse({ question }, 200);
@@ -942,23 +1388,30 @@ export async function dispatchBusinessApiRoute(
         );
         return jsonApiResponse({ question }, 200);
       }
+      if (method === 'DELETE') {
+        await deleteQuestionRecord(db, principal, questionId);
+        return jsonApiResponse({ ok: true }, 200);
+      }
       throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
     }
 
     if (pathname === '/api/teacher/questions') {
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
       );
       if (method === 'GET') {
         const questions = await listQuestionsForTeacher(db, principal, {
+          courseId: searchParams.get('courseId') ?? undefined,
+          lessonId: searchParams.get('lessonId') ?? undefined,
           topicId: searchParams.get('topicId') ?? undefined,
           difficulty:
             (searchParams.get('difficulty') as Difficulty | null) ?? undefined,
           status:
             (searchParams.get('status') as QuestionStatus | null) ?? undefined,
+          tag: searchParams.get('tag') ?? undefined,
           search: searchParams.get('search') ?? undefined,
         });
         return jsonApiResponse({ questions }, 200);
@@ -982,7 +1435,11 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
       const attempts = await listAttemptHistoryForPrincipal(db, principal);
       return jsonApiResponse({ attempts }, 200);
     }
@@ -995,10 +1452,14 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_ATTEMPTS,
         `attempt:user:${principal.userId}`,
+      );
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ACCESS_REQUESTS,
+        `attempt-start:user:${principal.userId}`,
       );
       const body = await readJsonBody<StartAttemptInput>(request);
       const payload = await startPracticeAttempt(db, principal, body);
@@ -1012,7 +1473,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_ATTEMPTS,
         `attempt:user:${principal.userId}`,
@@ -1022,8 +1483,8 @@ export async function dispatchBusinessApiRoute(
         clientRevision?: number;
       }>(request);
       const result = await saveAttemptResponseMonotonic(db, principal, {
-        attemptId: decodeURIComponent(attemptResponseWithQMatch[1]),
-        questionId: decodeURIComponent(attemptResponseWithQMatch[2]),
+        attemptId: safeDecodePathParam(attemptResponseWithQMatch[1]),
+        questionId: safeDecodePathParam(attemptResponseWithQMatch[2]),
         selectedOptionId:
           body.selectedOptionId === undefined ? null : body.selectedOptionId,
         clientRevision: Number(body.clientRevision),
@@ -1038,7 +1499,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_ATTEMPTS,
         `attempt:user:${principal.userId}`,
@@ -1049,7 +1510,7 @@ export async function dispatchBusinessApiRoute(
         clientRevision?: number;
       }>(request);
       const result = await saveAttemptResponseMonotonic(db, principal, {
-        attemptId: decodeURIComponent(attemptResponseMatch[1]),
+        attemptId: safeDecodePathParam(attemptResponseMatch[1]),
         questionId: String(body.questionId ?? ''),
         selectedOptionId:
           body.selectedOptionId === undefined ? null : body.selectedOptionId,
@@ -1065,7 +1526,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_ATTEMPTS,
         `attempt:user:${principal.userId}`,
@@ -1073,8 +1534,8 @@ export async function dispatchBusinessApiRoute(
       const flaggedQuestionIds = await toggleAttemptQuestionFlag(
         db,
         principal,
-        decodeURIComponent(attemptFlagWithQMatch[1]),
-        decodeURIComponent(attemptFlagWithQMatch[2]),
+        safeDecodePathParam(attemptFlagWithQMatch[1]),
+        safeDecodePathParam(attemptFlagWithQMatch[2]),
       );
       return jsonApiResponse({ flaggedQuestionIds }, 200);
     }
@@ -1085,7 +1546,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_ATTEMPTS,
         `attempt:user:${principal.userId}`,
@@ -1094,7 +1555,7 @@ export async function dispatchBusinessApiRoute(
       const flaggedQuestionIds = await toggleAttemptQuestionFlag(
         db,
         principal,
-        decodeURIComponent(attemptFlagMatch[1]),
+        safeDecodePathParam(attemptFlagMatch[1]),
         String(body.questionId ?? ''),
       );
       return jsonApiResponse({ flaggedQuestionIds }, 200);
@@ -1108,7 +1569,7 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
       await enforceRateLimit(
         ctx.rateLimits?.RL_ATTEMPTS,
         `attempt:user:${principal.userId}`,
@@ -1116,7 +1577,7 @@ export async function dispatchBusinessApiRoute(
       const result = await submitPracticeAttempt(
         db,
         principal,
-        decodeURIComponent(attemptSubmitMatch[1]),
+        safeDecodePathParam(attemptSubmitMatch[1]),
       );
       return jsonApiResponse(result, 200);
     }
@@ -1128,8 +1589,12 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
-      const attemptId = decodeURIComponent(
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
+      const attemptId = safeDecodePathParam(
         attemptResultMatch[1] ?? attemptResultMatch[2] ?? '',
       );
       const result = await getAttemptResultForPrincipal(db, principal, attemptId);
@@ -1142,11 +1607,15 @@ export async function dispatchBusinessApiRoute(
         throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
       }
       const db = requireConfiguredDb(ctx.db);
-      const principal = await authenticatePrincipal(request, db, tokenVerifier);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
       const payload = await getActiveAttemptForPrincipal(
         db,
         principal,
-        decodeURIComponent(attemptGetMatch[1]),
+        safeDecodePathParam(attemptGetMatch[1]),
       );
       return jsonApiResponse(payload, 200);
     }

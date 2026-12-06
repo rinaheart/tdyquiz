@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "dev:worker": "wrangler dev --local --port 8787",
-    "build": "vite build",
+    "build": "vite build --mode production-app",
     "build:demo": "vite build --mode demo-app",
     "build:staging": "vite build --mode staging-app",
     "build:production": "vite build --mode production-app",

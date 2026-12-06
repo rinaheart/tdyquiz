@@ -26,6 +26,16 @@ const MIGRATION_0004_PATH = path.resolve(
   'migrations',
   '0004_question_import_chunk_idempotency.sql',
 );
+const MIGRATION_0005_PATH = path.resolve(
+  process.cwd(),
+  'migrations',
+  '0005_scope_external_code_per_topic.sql',
+);
+const MIGRATION_0006_PATH = path.resolve(
+  process.cwd(),
+  'migrations',
+  '0006_academic_hierarchy_v2.sql',
+);
 
 const EXPECTED_TABLES: readonly string[] = [
   'system_settings',
@@ -50,6 +60,11 @@ const EXPECTED_TABLES: readonly string[] = [
   'attempt_results',
   'question_import_jobs',
   'question_import_job_chunks',
+  'student_classes',
+  'student_class_members',
+  'course_lessons',
+  'course_sections',
+  'section_enrollments',
 ];
 
 const EXPECTED_TRIGGERS: readonly string[] = [
@@ -87,6 +102,11 @@ const TABLE_RESTORE_ORDER: readonly string[] = [
   'attempt_results',
   'question_import_jobs',
   'question_import_job_chunks',
+  'student_classes',
+  'student_class_members',
+  'course_lessons',
+  'course_sections',
+  'section_enrollments',
 ];
 
 async function applyMigrationFile(
@@ -508,6 +528,8 @@ async function runRestoreDrill(): Promise<void> {
     await applyMigrationFile(sourceDb, MIGRATION_0002_PATH);
     await applyMigrationFile(sourceDb, MIGRATION_0003_PATH);
     await applyMigrationFile(sourceDb, MIGRATION_0004_PATH);
+    await applyMigrationFile(sourceDb, MIGRATION_0005_PATH);
+    await applyMigrationFile(sourceDb, MIGRATION_0006_PATH);
     await seedSourceDatabase(sourceDb, { include0003Data: true, include0004Data: true });
 
     const exportedSql = await exportDataSqlFromDatabase(sourceDb);
@@ -518,6 +540,8 @@ async function runRestoreDrill(): Promise<void> {
     await applyMigrationFile(targetDb, MIGRATION_0002_PATH);
     await applyMigrationFile(targetDb, MIGRATION_0003_PATH);
     await applyMigrationFile(targetDb, MIGRATION_0004_PATH);
+    await applyMigrationFile(targetDb, MIGRATION_0005_PATH);
+    await applyMigrationFile(targetDb, MIGRATION_0006_PATH);
 
     const backupContent = fs.readFileSync(backupFilePath, 'utf8');
     const restoreStatements = unstable_splitSqlQuery(backupContent)
@@ -584,6 +608,8 @@ async function runRestoreDrill(): Promise<void> {
     await seedSourceDatabase(upgradeDb, { include0003Data: false, include0004Data: false });
     await applyMigrationFile(upgradeDb, MIGRATION_0003_PATH);
     await applyMigrationFile(upgradeDb, MIGRATION_0004_PATH);
+    await applyMigrationFile(upgradeDb, MIGRATION_0005_PATH);
+    await applyMigrationFile(upgradeDb, MIGRATION_0006_PATH);
 
     await verifySchemaCompleteness(upgradeDb);
     const upgradeFkRes = await upgradeDb
@@ -607,6 +633,8 @@ async function runRestoreDrill(): Promise<void> {
     await applyMigrationFile(upgrade0003Db, MIGRATION_0003_PATH);
     await seedSourceDatabase(upgrade0003Db, { include0003Data: true, include0004Data: false });
     await applyMigrationFile(upgrade0003Db, MIGRATION_0004_PATH);
+    await applyMigrationFile(upgrade0003Db, MIGRATION_0005_PATH);
+    await applyMigrationFile(upgrade0003Db, MIGRATION_0006_PATH);
 
     await verifySchemaCompleteness(upgrade0003Db);
     const upgrade0003FkRes = await upgrade0003Db

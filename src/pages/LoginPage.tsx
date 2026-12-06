@@ -3,7 +3,6 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
-  ClipboardCheck,
   LogOut,
   RotateCcw,
   Shield,
@@ -13,6 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppServices } from '../app/providers';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { DemoModeBanner } from '../components/common/StateViews';
+import { TdyQuizLogo } from '../components/common/TdyQuizLogo';
 import { DEMO_QUICK_ACCOUNTS } from '../data/seed/users';
 import type { AuthSession } from '../types/domain';
 import { isValidEmail, normalizeEmail } from '../utils/email';
@@ -173,29 +173,27 @@ export function LoginPage() {
 
   return (
     <div className="min-h-screen bg-[#F6F8F7] text-[#172422]">
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
         <DemoModeBanner />
 
         <div className="mt-8 grid gap-8 lg:grid-cols-12 lg:items-start">
           {/* Left Column: Academic Intro & Security Boundary Explanation */}
           <section className="lg:col-span-5 lg:pr-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0B5D56] text-white">
-                <ClipboardCheck className="h-6 w-6" aria-hidden="true" />
-              </div>
+              <TdyQuizLogo className="h-11 w-11 shrink-0" />
               <div>
-                <h1 className="text-2xl font-bold tracking-tight text-[#172422]">
+                <p className="text-xl font-bold tracking-tight text-[#172422]">
                   TdyQuiz
-                </h1>
+                </p>
                 <p className="text-xs text-[#5A6B68]">
                   Hệ thống học tập & kiểm tra trắc nghiệm trực tuyến
                 </p>
               </div>
             </div>
 
-            <h2 className="mt-6 text-2xl font-semibold leading-snug text-[#172422] sm:text-3xl">
+            <h1 className="mt-6 text-2xl font-semibold leading-snug text-[#172422] sm:text-3xl">
               Ôn tập chủ động, kiểm soát quyền truy cập theo lớp học
-            </h2>
+            </h1>
 
             <p className="mt-4 text-sm leading-relaxed text-[#5A6B68] sm:text-base">
               TdyQuiz tách biệt rõ ràng giữa xác thực tài khoản Google và phân
@@ -205,9 +203,9 @@ export function LoginPage() {
 
             <div className="mt-6 space-y-4 border-t border-[#DFE6E3] pt-6">
               <div>
-                <h3 className="text-sm font-semibold text-[#172422]">
+                <h2 className="text-sm font-semibold text-[#172422]">
                   1. Xác thực (Authentication)
-                </h3>
+                </h2>
                 <p className="mt-1 text-sm text-[#5A6B68]">
                   {showDemoUi
                     ? 'Định danh người dùng qua địa chỉ email Google. Ở bản Demo, bước này được mô phỏng bằng chọn tài khoản hoặc nhập email.'
@@ -215,9 +213,9 @@ export function LoginPage() {
                 </p>
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-[#172422]">
+                <h2 className="text-sm font-semibold text-[#172422]">
                   2. Phân quyền (Authorization)
-                </h3>
+                </h2>
                 <p className="mt-1 text-sm text-[#5A6B68]">
                   Có tài khoản Google không đồng nghĩa được vào học. Sinh viên
                   cần nằm trong Accept List ở trạng thái hoạt động, hoặc gửi yêu
@@ -388,7 +386,7 @@ export function LoginPage() {
                       onChange={(e) => setCustomEmail(e.target.value)}
                       placeholder="ten@gmail.com hoặc sv@campus.edu.vn"
                       autoComplete="email"
-                      className="min-h-[44px] flex-1 rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-sm text-[#172422] placeholder:text-[#8A9996] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                      className="min-h-[44px] flex-1 rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-sm text-[#172422] placeholder:text-[#5A6B68] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
                     />
                     <button
                       type="submit"
@@ -471,7 +469,7 @@ export function LoginPage() {
             )}
           </section>
         </div>
-      </div>
+      </main>
 
       {showDemoUi ? (
         <ConfirmDialog

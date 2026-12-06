@@ -19,7 +19,13 @@ export type ApiErrorCode =
   | 'RATE_LIMIT_UNAVAILABLE'
   | 'METHOD_NOT_ALLOWED'
   | 'SERVICE_UNAVAILABLE'
-  | 'INTERNAL_ERROR';
+  | 'INTERNAL_ERROR'
+  | 'LESSON_IN_USE'
+  | 'USER_HAS_IMMUTABLE_HISTORY'
+  | 'QUESTION_IN_USE'
+  | 'MISSING_COURSE_LESSONS'
+  | 'LESSON_SYNTAX_ERROR'
+  | 'STUDENT_MEMBER_PARSE_ERROR';
 
 export const JSON_SECURITY_HEADERS: Record<string, string> = {
   'content-type': 'application/json; charset=utf-8',
@@ -27,6 +33,10 @@ export const JSON_SECURITY_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
   'referrer-policy': 'strict-origin-when-cross-origin',
+  'strict-transport-security': 'max-age=31536000',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'cross-origin-resource-policy': 'same-origin',
 };
 
 export class ApiHttpError extends Error {
