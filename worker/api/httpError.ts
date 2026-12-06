@@ -77,6 +77,14 @@ export function jsonApiResponse(
   });
 }
 
+function isDatabaseSchemaMismatchError(error: unknown): boolean {
+  const message =
+    error instanceof Error
+      ? `${error.message} ${String((error as { cause?: unknown }).cause ?? '')}`
+      : String(error ?? '');
+  return /\bno such (?:table|column)\b/i.test(message);
+}
+
 export function apiErrorResponse(error: unknown): Response {
   if (error instanceof ApiHttpError) {
     return jsonApiResponse(
@@ -89,6 +97,20 @@ export function apiErrorResponse(error: unknown): Response {
       },
       error.status,
       error.headers,
+    );
+  }
+
+  if (isDatabaseSchemaMismatchError(error)) {
+    console.error('[worker/api] D1 schema migration required', error);
+    return jsonApiResponse(
+      {
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message:
+            'Cơ sở dữ liệu D1 chưa được cập nhật migration mới nhất. Vui lòng chạy migration cho D1 rồi thử lại.',
+        },
+      },
+      503,
     );
   }
 

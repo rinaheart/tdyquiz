@@ -203,8 +203,55 @@ test('GET /api/ready verifies all 22 D1 tables, 7 triggers, 0003/0004 schemas, a
     assert.equal(pre0004Json.checks.schema0003, true);
     assert.equal(pre0004Json.checks.schema0004, false);
 
-    // 4. Apply 0004, missing INITIAL_OWNER_EMAIL before bootstrap -> 503 not_ready
+    // 4. Apply 0004 without 0006 -> 503 not_ready (schema0004: true, schema0006: false) & /api/auth/initialize returns 503 SERVICE_UNAVAILABLE
     await applySqlFile(db, MIGRATION_0004_PATH);
+    const pre0006Res = await handleApiRequest(
+      new Request('https://quiz.tdy.io.vn/api/ready', { method: 'GET' }),
+      {
+        DB: db,
+        FIREBASE_PROJECT_ID: 'tdyquiz-test-project',
+        INITIAL_OWNER_EMAIL: 'owner@tdy.local',
+      }
+    );
+    assert.equal(pre0006Res.status, 503);
+    const pre0006Json = (await pre0006Res.json()) as {
+      ready: boolean;
+      checks: Record<string, boolean>;
+    };
+    assert.equal(pre0006Json.ready, false);
+    assert.equal(pre0006Json.checks.schema0004, true);
+    assert.equal(pre0006Json.checks.schema0006, false);
+
+    const pre0006InitRes = await handleApiRequest(
+      new Request('https://quiz.tdy.io.vn/api/auth/initialize', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer unmigrated-student-token',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ displayName: 'Student Unmigrated' }),
+      }),
+      {
+        DB: db,
+        FIREBASE_PROJECT_ID: 'tdyquiz-test-project',
+        INITIAL_OWNER_EMAIL: 'owner@tdy.local',
+      },
+      {
+        tokenVerifier: {
+          async verifyIdToken() {
+            return makeIdentity('uid-unmigrated-sv', 'unmigrated@tdy.local');
+          },
+        },
+      }
+    );
+    assert.equal(pre0006InitRes.status, 503);
+    const pre0006InitJson = (await pre0006InitRes.json()) as {
+      error?: { code?: string; message?: string };
+    };
+    assert.equal(pre0006InitJson.error?.code, 'SERVICE_UNAVAILABLE');
+    assert.equal(pre0006InitJson.error?.message?.includes('section_enrollments'), false);
+
+    // 5. Apply 0005 & 0006, missing INITIAL_OWNER_EMAIL before bootstrap -> 503 not_ready
     await applySqlFile(db, MIGRATION_0005_PATH);
     await applySqlFile(db, MIGRATION_0006_PATH);
     const missingOwnerCfgRes = await handleApiRequest(
@@ -222,7 +269,7 @@ test('GET /api/ready verifies all 22 D1 tables, 7 triggers, 0003/0004 schemas, a
     assert.equal(missingOwnerCfgJson.ready, false);
     assert.equal(missingOwnerCfgJson.checks.ownerConfigured, false);
 
-    // 5. All migrations + FIREBASE_PROJECT_ID + INITIAL_OWNER_EMAIL -> 200 ready (22 tables, 7 triggers)
+    // 6. All migrations + FIREBASE_PROJECT_ID + INITIAL_OWNER_EMAIL -> 200 ready (22 tables, 7 triggers, schema0006: true)
     const readyRes = await handleApiRequest(
       new Request('https://quiz.tdy.io.vn/api/ready', { method: 'GET' }),
       {
@@ -262,6 +309,7 @@ test('GET /api/ready verifies all 22 D1 tables, 7 triggers, 0003/0004 schemas, a
     assert.equal(readyJson.missingTriggers, undefined);
     assert.equal(readyJson.checks.schema0003, true);
     assert.equal(readyJson.checks.schema0004, true);
+    assert.equal(readyJson.checks.schema0006, true);
     assert.equal(readyJson.checks.ownerConfigured, true);
 
     // 5. After owner bootstrap in DB, /api/ready stays 200 even if INITIAL_OWNER_EMAIL is omitted

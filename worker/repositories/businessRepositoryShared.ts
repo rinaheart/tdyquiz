@@ -103,6 +103,7 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
   missingTriggers: string[];
   schema0003Ready: boolean;
   schema0004Ready: boolean;
+  schema0006Ready: boolean;
   ownerBootstrapped: boolean;
 }> {
   try {
@@ -113,6 +114,8 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       reqInfo,
       usersInfo,
       importChunksInfo,
+      coursesInfo,
+      questionsInfo,
       bootstrapRow,
     ] = await Promise.all([
       db
@@ -138,6 +141,8 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       db
         .prepare(`PRAGMA table_info(question_import_job_chunks)`)
         .all<{ name: string }>(),
+      db.prepare(`PRAGMA table_info(courses)`).all<{ name: string }>(),
+      db.prepare(`PRAGMA table_info(questions)`).all<{ name: string }>(),
       db
         .prepare(
           `SELECT
@@ -159,6 +164,8 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
     const reqCols = new Set((reqInfo.results ?? []).map((r) => r.name));
     const userCols = new Set((usersInfo.results ?? []).map((r) => r.name));
     const importChunkCols = new Set((importChunksInfo.results ?? []).map((r) => r.name));
+    const courseCols = new Set((coursesInfo.results ?? []).map((r) => r.name));
+    const questionCols = new Set((questionsInfo.results ?? []).map((r) => r.name));
 
     const schema0003Ready =
       presentSet.has('question_import_jobs') &&
@@ -175,6 +182,17 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       importChunkCols.has('claim_expires_at') &&
       importChunkCols.has('committed_row_indices_json');
 
+    const schema0006Ready =
+      presentSet.has('student_classes') &&
+      presentSet.has('student_class_members') &&
+      presentSet.has('course_lessons') &&
+      presentSet.has('course_sections') &&
+      presentSet.has('section_enrollments') &&
+      courseCols.has('planned_lesson_count') &&
+      questionCols.has('course_id') &&
+      questionCols.has('lesson_id') &&
+      questionCols.has('tags');
+
     const ownerBootstrapped =
       Number(bootstrapRow?.has_marker ?? 0) === 1 ||
       Number(bootstrapRow?.has_owner ?? 0) === 1;
@@ -183,7 +201,8 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       missingTables.length === 0 &&
       missingTriggers.length === 0 &&
       schema0003Ready &&
-      schema0004Ready;
+      schema0004Ready &&
+      schema0006Ready;
 
     return {
       ready,
@@ -195,6 +214,7 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       missingTriggers,
       schema0003Ready,
       schema0004Ready,
+      schema0006Ready,
       ownerBootstrapped,
     };
   } catch {
@@ -208,6 +228,7 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       missingTriggers: [...EXPECTED_SCHEMA_TRIGGERS],
       schema0003Ready: false,
       schema0004Ready: false,
+      schema0006Ready: false,
       ownerBootstrapped: false,
     };
   }
