@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useAppServices } from '../app/providers';
+import { useAppServices } from '../../app/providers';
 import {
   EmptyState,
   ErrorState,
   LoadingState,
-} from '../components/common/StateViews';
-import { AppShell } from '../components/layout/AppShell';
-import type { Course, TopicWithStats } from '../types/domain';
+} from '../../components/common/StateViews';
+import { AppShell } from '../../components/layout/AppShell';
+import type { Course, TopicWithStats } from '../../types/domain';
 
 export function CatalogPage() {
   const { dataService } = useAppServices();

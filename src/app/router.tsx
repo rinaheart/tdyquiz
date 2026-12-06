@@ -7,15 +7,15 @@ import {
   Routes,
 } from 'react-router-dom';
 import { LoadingState } from '../components/common/StateViews';
-import { AttemptPage } from '../pages/AttemptPage';
-import { CatalogPage } from '../pages/CatalogPage';
-import { HistoryPage } from '../pages/HistoryPage';
+import { AttemptPage } from '../pages/student/AttemptPage';
+import { CatalogPage } from '../pages/student/CatalogPage';
+import { HistoryPage } from '../pages/student/HistoryPage';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { PendingAccessPage } from '../pages/PendingAccessPage';
-import { ResultPage } from '../pages/ResultPage';
-import { StudentDashboardPage } from '../pages/StudentDashboardPage';
-import { TopicPage } from '../pages/TopicPage';
+import { ResultPage } from '../pages/student/ResultPage';
+import { StudentDashboardPage } from '../pages/student/StudentDashboardPage';
+import { TopicPage } from '../pages/student/TopicPage';
 import { AccessRequestsPage } from '../pages/teacher/AccessRequestsPage';
 import { AllowlistPage } from '../pages/teacher/AllowlistPage';
 import { OwnerSetupPage } from '../pages/teacher/OwnerSetupPage';

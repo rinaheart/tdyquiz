@@ -7,7 +7,7 @@ import {
   type NormalizedTokenIdentity,
   type SessionSystemRole,
   type SessionUserProfile,
-} from '../authSession';
+} from './authSession';
 import type { D1DatabaseLike } from './d1Types';
 
 export type AccountStateErrorCode =

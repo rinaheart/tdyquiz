@@ -11,6 +11,8 @@ import {
   type FirebaseAuthAdapter,
 } from './production/firebaseAuthService';
 
+declare const __TDYQUIZ_PROD_BUILD__: boolean | undefined;
+
 export type AppRuntimeMode = 'demo' | 'production';
 
 export interface ServiceContainer {
@@ -39,6 +41,26 @@ export function resolveAppRuntimeMode(explicitMode?: string): AppRuntimeMode {
   return 'demo';
 }
 
+export function createProductionServices(options?: {
+  firebaseAdapter?: FirebaseAuthAdapter;
+  apiClient?: ApiClient;
+}): ServiceContainer {
+  const authService = new FirebaseAuthService({
+    adapter: options?.firebaseAdapter,
+    apiClient: options?.apiClient,
+  });
+  const dataService = new ApiDataService(
+    options?.apiClient ?? authService.getApiClient()
+  );
+
+  return {
+    mode: 'production',
+    isDemoMode: false,
+    authService,
+    dataService,
+  };
+}
+
 export function createServices(options?: {
   mode?: AppRuntimeMode;
   storage?: KeyValueStorage;
@@ -49,20 +71,10 @@ export function createServices(options?: {
   const mode = resolveAppRuntimeMode(options?.mode);
 
   if (mode === 'production') {
-    const authService = new FirebaseAuthService({
-      adapter: options?.firebaseAdapter,
+    return createProductionServices({
+      firebaseAdapter: options?.firebaseAdapter,
       apiClient: options?.apiClient,
     });
-    const dataService = new ApiDataService(
-      options?.apiClient ?? authService.getApiClient()
-    );
-
-    return {
-      mode: 'production',
-      isDemoMode: false,
-      authService,
-      dataService,
-    };
   }
 
   const storage = options?.storage ?? getBrowserStorage();
@@ -82,7 +94,10 @@ let singletonContainer: ServiceContainer | null = null;
 
 export function getServices(): ServiceContainer {
   if (!singletonContainer) {
-    singletonContainer = createServices();
+    singletonContainer =
+      typeof __TDYQUIZ_PROD_BUILD__ !== 'undefined' && __TDYQUIZ_PROD_BUILD__
+        ? createProductionServices()
+        : createServices();
   }
   return singletonContainer;
 }

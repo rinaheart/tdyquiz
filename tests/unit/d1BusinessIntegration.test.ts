@@ -5,7 +5,7 @@ import test from 'node:test';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import { unstable_splitSqlQuery } from 'wrangler';
 import type { D1DatabaseLike } from '../../worker/auth/d1Types';
-import type { TokenVerifier, VerifiedTokenIdentity } from '../../worker/authSession';
+import type { TokenVerifier, VerifiedTokenIdentity } from '../../worker/auth/authSession';
 import { handleApiRequest, type WorkerEnv } from '../../worker/index';
 
 const MIGRATION_0001_PATH = path.resolve(process.cwd(), 'migrations', '0001_auth_core.sql');

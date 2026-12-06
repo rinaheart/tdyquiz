@@ -15,7 +15,7 @@ import {
 import {
   InvalidTokenError,
   TokenVerifierInfrastructureError,
-} from '../../worker/authSession';
+} from '../../worker/auth/authSession';
 
 const TEST_PROJECT_ID = 'tdyquiz-test-proj';
 const TEST_ISSUER = `https://securetoken.google.com/${TEST_PROJECT_ID}`;

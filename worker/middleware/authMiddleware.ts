@@ -9,7 +9,7 @@ import {
   type NormalizedTokenIdentity,
   type TokenVerifier,
   TokenVerifierInfrastructureError,
-} from '../authSession';
+} from '../auth/authSession';
 
 export interface VerifiedPrincipal {
   userId: string;

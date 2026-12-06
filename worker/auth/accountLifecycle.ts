@@ -7,7 +7,7 @@ import type {
 import { isValidEmail, normalizeEmail } from '../../src/utils/email';
 import { ApiHttpError } from '../api/httpError';
 import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
-import type { NormalizedTokenIdentity } from '../authSession';
+import type { NormalizedTokenIdentity } from './authSession';
 import { buildAuditLogStatement } from '../repositories/businessRepository';
 
 export interface InitializeAccountResult {

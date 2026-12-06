@@ -12,7 +12,7 @@ import {
   type SessionUserProfile,
   type TokenVerifier,
   type VerifiedTokenIdentity,
-} from '../../worker/authSession';
+} from '../../worker/auth/authSession';
 
 function createSampleProfile(
   overrides?: Partial<SessionUserProfile>,
@@ -583,7 +583,7 @@ test('Non-GET methods (including HEAD and POST) return 405 JSON with Allow: GET 
 });
 
 test('StaleAuthTimeError from AccountStateReader (auth_time < min_valid_auth_time) returns 401 Unauthorized instead of 500', async () => {
-  const { StaleAuthTimeError } = await import('../../worker/authSession');
+  const { StaleAuthTimeError } = await import('../../worker/auth/authSession');
   const handler = createAuthSessionHandler({
     tokenVerifier: {
       async verifyIdToken() {

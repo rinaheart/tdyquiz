@@ -13,7 +13,7 @@ import type {
 import {
   StaleAuthTimeError,
   type NormalizedTokenIdentity,
-} from '../../worker/authSession';
+} from '../../worker/auth/authSession';
 
 interface RecordedQuery {
   sql: string;

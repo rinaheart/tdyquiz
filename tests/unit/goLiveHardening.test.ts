@@ -11,7 +11,7 @@ import {
   validateWranglerStagingConfig,
 } from '../../scripts/verifyDeploymentConfig';
 import type { D1DatabaseLike } from '../../worker/auth/d1Types';
-import type { TokenVerifier, VerifiedTokenIdentity } from '../../worker/authSession';
+import type { TokenVerifier, VerifiedTokenIdentity } from '../../worker/auth/authSession';
 import type { RateLimitBindings } from '../../worker/api/rateLimit';
 import { handleApiRequest, type WorkerEnv } from '../../worker/index';
 

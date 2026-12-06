@@ -25,7 +25,7 @@ import {
   InvalidTokenError,
   type TokenVerifier,
   type VerifiedTokenIdentity,
-} from '../../worker/authSession';
+} from '../../worker/auth/authSession';
 import {
   enforceRateLimit,
   resolveClientIpKey,

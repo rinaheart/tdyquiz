@@ -19,7 +19,7 @@ import type {
 import type {
   NormalizedTokenIdentity,
   TokenVerifier,
-} from '../authSession';
+} from '../auth/authSession';
 import {
   initializeAccountSession,
   synchronizeAccountEmail,

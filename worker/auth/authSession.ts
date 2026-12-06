@@ -1,9 +1,9 @@
-import { apiErrorResponse, ApiHttpError } from './api/httpError';
+import { apiErrorResponse, ApiHttpError } from '../api/httpError';
 import {
   enforceRateLimit,
   resolveClientIpKey,
   type RateLimitBinding,
-} from './api/rateLimit';
+} from '../api/rateLimit';
 
 export type AccessStatus = 'active' | 'pending' | 'blocked' | 'unregistered';
 export type UserRole = 'owner' | 'teacher' | 'student';

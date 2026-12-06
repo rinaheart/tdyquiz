@@ -11,7 +11,7 @@ import {
   type AccountStateReader,
   type AuthSessionDependencies,
   type TokenVerifier,
-} from './authSession';
+} from './auth/authSession';
 import { dispatchBusinessApiRoute } from './api/businessRoutes';
 import {
   createMissingRequiredRateLimitBinding,

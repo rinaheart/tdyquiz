@@ -11,7 +11,7 @@ import {
   InvalidTokenError,
   type TokenVerifier,
   type VerifiedTokenIdentity,
-} from '../../worker/authSession';
+} from '../../worker/auth/authSession';
 import { handleApiRequest, type WorkerEnv } from '../../worker/index';
 
 /**

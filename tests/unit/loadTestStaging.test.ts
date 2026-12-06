@@ -910,13 +910,18 @@ test('GL45-02: Staging runner enforces LOAD_TEST_CONFIRM=STAGING_ONLY, validates
     }
 
     // 6. Contract assertion: STAGING_DEPLOYMENT_RUNBOOK uses 100% canonical env vars and zero legacy names
-    const runbookPath = path.resolve(process.cwd(), 'docs', 'STAGING_DEPLOYMENT_RUNBOOK.md');
+    const runbookPath = path.resolve(
+      process.cwd(),
+      'docs',
+      'runbooks',
+      'STAGING_DEPLOYMENT_RUNBOOK.md',
+    );
     const runbookContent = fs.readFileSync(runbookPath, 'utf-8');
     for (const envVar of CANONICAL_STAGING_LOAD_TEST_ENV_VARS) {
       assert.equal(
         runbookContent.includes(envVar),
         true,
-        `Expected docs/STAGING_DEPLOYMENT_RUNBOOK.md to document canonical env var ${envVar}`,
+        `Expected docs/runbooks/STAGING_DEPLOYMENT_RUNBOOK.md to document canonical env var ${envVar}`,
       );
     }
     const legacyMismatchedNames = [
@@ -929,7 +934,7 @@ test('GL45-02: Staging runner enforces LOAD_TEST_CONFIRM=STAGING_ONLY, validates
       assert.equal(
         runbookContent.includes(legacyVar),
         false,
-        `Found obsolete mismatched env var ${legacyVar} in docs/STAGING_DEPLOYMENT_RUNBOOK.md`,
+        `Found obsolete mismatched env var ${legacyVar} in docs/runbooks/STAGING_DEPLOYMENT_RUNBOOK.md`,
       );
     }
 

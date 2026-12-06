@@ -18,7 +18,7 @@ import {
 import {
   StaleAuthTimeError,
   type NormalizedTokenIdentity,
-} from '../../worker/authSession';
+} from '../../worker/auth/authSession';
 import { handleApiRequest, type WorkerEnv } from '../../worker/index';
 
 const MIGRATION_0001_PATH = path.resolve(

@@ -13,16 +13,16 @@ import {
   X,
 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useAppServices } from '../app/providers';
-import { ConfirmDialog } from '../components/common/ConfirmDialog';
-import { MarkdownContent } from '../components/common/MarkdownContent';
-import { ErrorState, LoadingState } from '../components/common/StateViews';
-import { AppShell } from '../components/layout/AppShell';
-import type { ActiveAttemptPayload } from '../types/domain';
+import { useAppServices } from '../../app/providers';
+import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { MarkdownContent } from '../../components/common/MarkdownContent';
+import { ErrorState, LoadingState } from '../../components/common/StateViews';
+import { AppShell } from '../../components/layout/AppShell';
+import type { ActiveAttemptPayload } from '../../types/domain';
 import {
   AutosaveCoordinator,
   type AutosaveSnapshot,
-} from '../utils/autosave';
+} from '../../utils/autosave';
 import {
   clearAttemptPendingResponses,
   dequeuePendingKeys,
@@ -31,8 +31,8 @@ import {
   listPendingResponsesForAttempt,
   purgeStalePendingResponses,
   reconcileAttemptResponsesWithQueue,
-} from '../utils/autosaveQueue';
-import { DIFFICULTY_LABELS } from '../utils/quiz';
+} from '../../utils/autosaveQueue';
+import { DIFFICULTY_LABELS } from '../../utils/quiz';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 

@@ -3,7 +3,7 @@
 Tài liệu này hướng dẫn người vận hành tự cấp phát và kiểm thử môi trường **Staging** hoàn toàn tách biệt với Production (`quiz.tdy.io.vn`), sử dụng tên miền tạm Cloudflare Workers (`https://<worker>.<account-subdomain>.workers.dev`).
 
 - **Điều kiện tiên quyết (`Gate G-11`):** **PASS** trên GitHub Actions Run `#23` (`https://github.com/rinaheart/tdyquiz-demo/actions/runs/47617440623`, commit `dcf66bca98269a645af548aa5ea75cd4682add50`). Repository ở trạng thái **`READY FOR STAGING`**.
-- **Quy trình nghiệm thu ngân hàng câu hỏi (`Gate G-15`):** Thực hiện song song hoặc tiếp nối theo [`docs/QUESTION_BANK_100_STAGING_ACCEPTANCE.md`](QUESTION_BANK_100_STAGING_ACCEPTANCE.md) trước khi khóa tải 100 câu trên `G-16`.
+- **Quy trình nghiệm thu ngân hàng câu hỏi (`Gate G-15`):** Thực hiện song song hoặc tiếp nối theo [`docs/runbooks/QUESTION_BANK_100_STAGING_ACCEPTANCE.md`](QUESTION_BANK_100_STAGING_ACCEPTANCE.md) trước khi khóa tải 100 câu trên `G-16`.
 
 ---
 
@@ -93,7 +93,7 @@ VITE_FIREBASE_APP_ID=<STAGING_APP_ID>
    curl -i https://<worker-name>.<account-subdomain>.workers.dev/api/ready
    ```
    Kỳ vọng `/api/ready` trả `HTTP/2 200` với `"infrastructureReady": true`, `"presentTablesCount": 22`, `"presentTriggersCount": 7`.
-2. Truy cập `/login` trên Staging, đăng nhập Google thật bằng `INITIAL_OWNER_EMAIL` để xác nhận **Owner Bootstrap** (`confirmBootstrap: true`), tạo khóa học/lớp học mẫu và nghiệm thu bộ 100 câu hỏi theo [`docs/QUESTION_BANK_100_STAGING_ACCEPTANCE.md`](QUESTION_BANK_100_STAGING_ACCEPTANCE.md) (`Gate G-15`).
+2. Truy cập `/login` trên Staging, đăng nhập Google thật bằng `INITIAL_OWNER_EMAIL` để xác nhận **Owner Bootstrap** (`confirmBootstrap: true`), tạo khóa học/lớp học mẫu và nghiệm thu bộ 100 câu hỏi theo [`docs/runbooks/QUESTION_BANK_100_STAGING_ACCEPTANCE.md`](QUESTION_BANK_100_STAGING_ACCEPTANCE.md) (`Gate G-15`).
 
 ### 5.2. Chuẩn bị Tệp Token Cục bộ & Hợp đồng Biến Môi trường (`scripts/loadTestStaging.ts`)
 1. Tạo tối thiểu `50` / `100` / `150` tài khoản sinh viên Staging **độc lập về `user.id`**, ở trạng thái `active`, đã thuộc lớp học gắn với `LOAD_TEST_TOPIC_ID`.
@@ -117,7 +117,7 @@ VITE_FIREBASE_APP_ID=<STAGING_APP_ID>
    - `LOAD_TEST_MAX_AUTOSAVES=5` *(số lượt autosave mỗi bài thử: `1..10`, mặc định `5`)*
 
 ### 5.3. Lệnh Chạy Lần lượt `50 / 100 / 150 CCU` & Lưu Báo cáo Kết quả
-*(Lưu thư mục báo cáo đầu ra vào `./backups/` — đã nằm trong `.gitignore` — trước khi ghi nhận D1 `Rows Written` thực tế theo Mục 2.4 của [`docs/PRODUCTION_MONITORING_RUNBOOK.md`](PRODUCTION_MONITORING_RUNBOOK.md)).*
+*(Lưu thư mục báo cáo đầu ra vào `./backups/` — đã nằm trong `.gitignore` — trước khi ghi nhận D1 `Rows Written` thực tế theo Mục 2.4 của [`docs/runbooks/PRODUCTION_MONITORING_RUNBOOK.md`](PRODUCTION_MONITORING_RUNBOOK.md)).*
 
 **Mức 1 — `50 CCU`:**
 ```bash
@@ -163,7 +163,7 @@ bun run load:test:staging | tee backups/staging-load-150ccu.json
 ```
 
 ### 5.4. So sánh Ngưỡng Nghiệm thu Định lượng Bắt buộc (`Gate G-16`)
-Đối chiếu trực tiếp JSON trong `backups/staging-load-{50,100,150}ccu.json` với `docs/GO_LIVE_RELEASE_GATES.md` (Mục 3). Chỉ đánh dấu `G-16 PASS` khi **cả 3 mức** đạt đồng thời:
+Đối chiếu trực tiếp JSON trong `backups/staging-load-{50,100,150}ccu.json` với `docs/go-live/GO_LIVE_RELEASE_GATES.md` (Mục 3). Chỉ đánh dấu `G-16 PASS` khi **cả 3 mức** đạt đồng thời:
 - `status === "PASS"`, `failureCount === 0`, `timeoutErrors === 0`, `networkErrors === 0`, `dataIntegrityErrors === 0`, `foreignKeyErrorCount === 0`.
 - `distinctUserIdsVerified === ccu`, `attemptsCreated === ccu`, `attemptsSubmitted === ccu`, `validResultsCount === ccu`.
 - `0` lỗi `5xx`, `0` lỗi `429` giả trên `/api/auth/initialize` hoặc `/api/auth/session` khi chạy đồng thời từ cùng IP.

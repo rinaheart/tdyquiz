@@ -74,7 +74,7 @@
 1. Trước khi chạy `bun run load:test:staging` (mức `50`, `100`, `150` CCU), ghi nhận mốc **`Rows Written` hiện tại trong ngày** tại **Cloudflare Dashboard → Storage & Databases → D1 → `tdyquiz-staging` → Metrics**.
 2. Thực hiện lần lượt 3 lượt đo tách biệt (hoặc ghi nhận `wrangler d1 insights tdyquiz-staging` / D1 Analytics sau mỗi lần):
    - Nhập `100` câu hỏi qua `/teacher/questions` (`3` chunks `40+40+20`) và đo chênh lệch `rows_written` thực tế (**kỳ vọng `1.253 ± 15%` rows**).
-   - Chạy `LOAD_TEST_CCU=50`, `100`, `150` với `bun run load:test:staging` (theo hợp đồng chuẩn tại `docs/STAGING_DEPLOYMENT_RUNBOOK.md`), đo tổng `rows_written` phát sinh chia cho tổng số lượt làm bài hoàn tất.
+   - Chạy `LOAD_TEST_CCU=50`, `100`, `150` với `bun run load:test:staging` (theo hợp đồng chuẩn tại `docs/runbooks/STAGING_DEPLOYMENT_RUNBOOK.md`), đo tổng `rows_written` phát sinh chia cho tổng số lượt làm bài hoàn tất.
 3. Đối chiếu `observed_rows_written_per_attempt` với dự phóng `67` (`Q=10`) / `119` (`Q=20`). Nếu chênh lệch `> +15%` do hành vi tối ưu B-tree nội bộ của D1 hoặc tỷ lệ retry/autosave, cập nhật lại ngưỡng cảnh báo `70%` và quyết định bật **Workers Paid (`$5/tháng`, gồm `50M` rows written/tháng)** trước khi mở rộng lên `300–500` sinh viên/ngày.
 
 ---

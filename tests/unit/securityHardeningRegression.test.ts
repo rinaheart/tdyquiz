@@ -8,7 +8,7 @@ import { AutosaveCoordinator } from '../../src/utils/autosave';
 import { parseCsvMatrix } from '../../src/utils/csvParser';
 import { isSafeMarkdownHref } from '../../src/utils/markdown';
 import type { D1DatabaseLike } from '../../worker/auth/d1Types';
-import type { TokenVerifier, VerifiedTokenIdentity } from '../../worker/authSession';
+import type { TokenVerifier, VerifiedTokenIdentity } from '../../worker/auth/authSession';
 import { handleApiRequest, type WorkerEnv } from '../../worker/index';
 
 const MIGRATION_PATHS = [

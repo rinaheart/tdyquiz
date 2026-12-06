@@ -14,7 +14,7 @@ import {
   TokenVerifierInfrastructureError,
   type TokenVerifier,
   type VerifiedTokenIdentity,
-} from '../authSession';
+} from './authSession';
 
 /**
  * Official Google Secure Token JSON Web Key Set (JWKS) endpoint for Firebase ID Tokens.

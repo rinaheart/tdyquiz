@@ -1,13 +1,13 @@
 # SỔ TAY PHÁT HÀNH PRODUCTION (`PRODUCTION_RELEASE_RUNBOOK` — `quiz.tdy.io.vn`)
 
-- **Tài liệu liên quan:** `docs/STAGING_DEPLOYMENT_RUNBOOK.md`, `docs/PRODUCTION_DEPLOYMENT_RUNBOOK.md`, `docs/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md`.
+- **Tài liệu liên quan:** `docs/runbooks/STAGING_DEPLOYMENT_RUNBOOK.md`, `docs/runbooks/PRODUCTION_DEPLOYMENT_RUNBOOK.md`, `docs/runbooks/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md`.
 - **Nguyên tắc:** Không chạy thao tác triển khai Production khi chưa hoàn tất Staging Verification và sao lưu D1 (nếu database Production đã tồn tại).
 
 ---
 
 ## 1. Danh mục Kiểm tra Trước Phát hành (Pre-Release Gate)
 
-1. Toàn bộ CI trên `main` (**GitHub Actions Run `#23`**: `https://github.com/rinaheart/tdyquiz-demo/actions/runs/47617440623`, commit `dcf66bca98269a645af548aa5ea75cd4682add50`) đã đạt **PASS** trên cả `Verify (ubuntu-latest)`, `Verify (windows-latest)` và `Browser E2E (ubuntu-24.04)` (**`Gate G-11 = PASS`** trong `docs/GO_LIVE_RELEASE_GATES.md`):
+1. Toàn bộ CI trên `main` (**GitHub Actions Run `#23`**: `https://github.com/rinaheart/tdyquiz-demo/actions/runs/47617440623`, commit `dcf66bca98269a645af548aa5ea75cd4682add50`) đã đạt **PASS** trên cả `Verify (ubuntu-latest)`, `Verify (windows-latest)` và `Browser E2E (ubuntu-24.04)` (**`Gate G-11 = PASS`** trong `docs/go-live/GO_LIVE_RELEASE_GATES.md`):
    - `bun run lint` (`0` lỗi TypeScript)
    - `bun run verify:config` & `bun run verify:staging:config`
    - `bun run verify:audit` (fail-closed `bun audit --json` gắn đúng version `bun.lock` + quét Wrangler dry-run Worker bundle)
@@ -87,7 +87,7 @@
    bunx wrangler rollback <PREVIOUS_VERSION_ID> --config wrangler.production.jsonc
    ```
 2. **Rollback Database (nếu sự cố có thay đổi dữ liệu hoặc schema):**
-   - Thực hiện theo `docs/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md` (Mục 3 — D1 Time Travel hoặc Mục 4 — Restore từ file `pre-release-*.sql`).
+   - Thực hiện theo `docs/runbooks/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md` (Mục 3 — D1 Time Travel hoặc Mục 4 — Restore từ file `pre-release-*.sql`).
 3. Kiểm tra lại `/api/health`, `/api/ready` và nhật ký `wrangler tail`.
 
 ---

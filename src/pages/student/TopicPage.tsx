@@ -7,20 +7,20 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useAppServices } from '../app/providers';
-import { ErrorState, LoadingState } from '../components/common/StateViews';
-import { AppShell } from '../components/layout/AppShell';
+import { useAppServices } from '../../app/providers';
+import { ErrorState, LoadingState } from '../../components/common/StateViews';
+import { AppShell } from '../../components/layout/AppShell';
 import type {
   Difficulty,
   StartAttemptConfigInput,
   TopicWithStats,
-} from '../types/domain';
+} from '../../types/domain';
 import {
   DEFAULT_QUIZ_CONFIG,
   DIFFICULTY_LABELS,
   DIFFICULTY_ORDER,
   allocateQuestionsByDifficulty,
-} from '../utils/quiz';
+} from '../../utils/quiz';
 
 export function TopicPage() {
   const { topicId } = useParams<{ topicId: string }>();

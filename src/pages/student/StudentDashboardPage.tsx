@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, PlayCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useAppServices } from '../app/providers';
+import { useAppServices } from '../../app/providers';
 import {
   DemoModeBanner,
   EmptyState,
   ErrorState,
   LoadingState,
-} from '../components/common/StateViews';
-import { AppShell } from '../components/layout/AppShell';
-import type { StudentDashboardSummary } from '../types/domain';
-import { formatDateTimeVi } from '../utils/format';
+} from '../../components/common/StateViews';
+import { AppShell } from '../../components/layout/AppShell';
+import type { StudentDashboardSummary } from '../../types/domain';
+import { formatDateTimeVi } from '../../utils/format';
 
 export function StudentDashboardPage() {
   const { user, dataService } = useAppServices();

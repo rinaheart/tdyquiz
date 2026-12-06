@@ -2,11 +2,11 @@
 
 Ứng dụng web giảng dạy, học tập và kiểm tra trắc nghiệm **TdyQuiz** (giao diện Tiếng Việt, thiết kế Mobile-first · Responsive, hỗ trợ bảng số liệu GFM Markdown an toàn XSS), vận hành song song ở **Demo Mode** (100% trình duyệt) và **Staging / Production Mode** trên **Firebase Authentication + Cloudflare Workers + Cloudflare D1**.
 
-- **Phiên bản tài liệu:** `v20261206-2121`
+- **Phiên bản tài liệu:** `v20261206-2255`
 - **Domain mục tiêu (Production):** `https://quiz.tdy.io.vn`
-- **Trạng thái kiểm định hiện tại (Local Verification sau Security Hardening):**
+- **Trạng thái kiểm định hiện tại (Local Verification sau Cleanup & Security Hardening):**
   - `tsc --noEmit` (`npm run lint`): **PASS**
-  - `tsx --test tests/unit/*.test.ts` (`npm test`): **139/139 PASS** (gồm test hồi quy bảo mật P0/P1/P2)
+  - `tsx --test tests/unit/*.test.ts` (`npm test`): **143/143 PASS** (gồm test hồi quy bảo mật P0/P1/P2, academic hierarchy & kiểm tra cấu trúc/barrel)
   - `verify:config`: **PASS** | `verify:audit`: **PASS** (`0` import Firestore/gRPC)
   - **Public Production:** Chờ hoàn tất các cổng Staging thực tế (`G-12..G-16`) và tạo `.env.production-app.local` trước khi build/deploy production.
 
@@ -45,13 +45,13 @@
 ```text
 tdyquiz/
 ├── .github/workflows/ci.yml   # CI đa nền tảng (Ubuntu, Windows) + Browser E2E
-├── docs/                      # Tài liệu kiến trúc, runbooks và báo cáo nghiệm thu
-├── migrations/                # SQL migrations D1 (0001 → 0005)
+├── docs/                      # Tài liệu phân nhóm (architecture, go-live, runbooks, templates, archive)
+├── migrations/                # SQL migrations D1 (0001 → 0006)
 ├── public/                    # Static assets & _headers bảo mật Cloudflare Pages/Assets
 ├── scripts/                   # Scripts audit, config verify, D1 setup, load/restore drill
-├── src/                       # Frontend React (app, components, pages, services, utils)
+├── src/                       # Frontend React (app, components, pages/student, pages/teacher, services, utils)
 ├── tests/                     # Unit, D1 integration (Miniflare), smoke & browser E2E
-└── worker/                    # Cloudflare Worker API router, auth middleware, D1 repositories
+└── worker/                    # Cloudflare Worker API router, auth/ & middleware/, D1 domain repositories
 ```
 
 ---
@@ -83,10 +83,10 @@ bun run verify:staging:config
 # Kiểm tra bảo mật dependency & quét zero Firestore/gRPC imports
 bun run verify:audit
 
-# Áp dụng migrations (0001 → 0005) lên Cloudflare D1 local
+# Áp dụng migrations (0001 → 0006) lên Cloudflare D1 local
 bun run d1:migrate:local
 
-# Chạy toàn bộ unit, service & local D1 integration tests (139 tests)
+# Chạy toàn bộ unit, service & local D1 integration tests (143 tests)
 bun run test
 
 # Diễn tập Export/Restore D1 local & kiểm thử tải đồng thời cục bộ
@@ -134,21 +134,19 @@ Bạn có thể nhấn nút **Reset Demo Data** (có hộp thoại xác nhận) 
 ## 7. Tài liệu & Runbooks (`docs/`)
 
 ### Triển khai, Go-Live & Vận hành Production
-- [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) — Đặc tả API backend `/api/*`.
-- [`docs/STAGING_DEPLOYMENT_RUNBOOK.md`](docs/STAGING_DEPLOYMENT_RUNBOOK.md) — Cấp phát môi trường Staging tách biệt và chạy `load:test:staging`.
-- [`docs/PRODUCTION_DEPLOYMENT_RUNBOOK.md`](docs/PRODUCTION_DEPLOYMENT_RUNBOOK.md) — Cấu hình Cloudflare D1, Firebase Auth và triển khai lên `https://quiz.tdy.io.vn`.
-- [`docs/PRODUCTION_RELEASE_RUNBOOK.md`](docs/PRODUCTION_RELEASE_RUNBOOK.md) — Quy trình Cutover, Smoke Check, Rollback và bảo vệ nhánh `main`.
-- [`docs/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md`](docs/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md) — Quy trình sao lưu & phục hồi 2 tầng (D1 Time Travel + `wrangler d1 export --remote`, lưu ý không dùng `--no-schema`).
-- [`docs/PRODUCTION_MONITORING_RUNBOOK.md`](docs/PRODUCTION_MONITORING_RUNBOOK.md) — Giám sát Workers, mô hình hạn mức D1 (`scripts/d1CapacityModel.ts`) và xử lý cảnh báo `429`/`413`/`503`/`5xx`.
-- [`docs/PRODUCTION_OPERATIONS_RUNBOOK.md`](docs/PRODUCTION_OPERATIONS_RUNBOOK.md) — Sổ tay vận hành hàng ngày và thu hồi quyền truy cập.
+- [`docs/architecture/API_CONTRACT.md`](docs/architecture/API_CONTRACT.md) — Đặc tả API backend `/api/*`.
+- [`docs/runbooks/STAGING_DEPLOYMENT_RUNBOOK.md`](docs/runbooks/STAGING_DEPLOYMENT_RUNBOOK.md) — Cấp phát môi trường Staging tách biệt và chạy `load:test:staging`.
+- [`docs/runbooks/PRODUCTION_DEPLOYMENT_RUNBOOK.md`](docs/runbooks/PRODUCTION_DEPLOYMENT_RUNBOOK.md) — Cấu hình Cloudflare D1, Firebase Auth và triển khai lên `https://quiz.tdy.io.vn`.
+- [`docs/runbooks/PRODUCTION_RELEASE_RUNBOOK.md`](docs/runbooks/PRODUCTION_RELEASE_RUNBOOK.md) — Quy trình Cutover, Smoke Check, Rollback và bảo vệ nhánh `main`.
+- [`docs/runbooks/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md`](docs/runbooks/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md) — Quy trình sao lưu & phục hồi 2 tầng (D1 Time Travel + `wrangler d1 export --remote`, lưu ý không dùng `--no-schema`).
+- [`docs/runbooks/PRODUCTION_MONITORING_RUNBOOK.md`](docs/runbooks/PRODUCTION_MONITORING_RUNBOOK.md) — Giám sát Workers, mô hình hạn mức D1 (`scripts/d1CapacityModel.ts`) và xử lý cảnh báo `429`/`413`/`503`/`5xx`.
+- [`docs/runbooks/PRODUCTION_OPERATIONS_RUNBOOK.md`](docs/runbooks/PRODUCTION_OPERATIONS_RUNBOOK.md) — Sổ tay vận hành hàng ngày và thu hồi quyền truy cập.
 
 ### Báo cáo Kiểm thử, Hardening & Kiến trúc
-- [`docs/GL45_IMPLEMENTATION_REPORT.md`](docs/GL45_IMPLEMENTATION_REPORT.md) — Báo cáo Phase GL-45 (`main` @ `dcf66bc`, Run `#23`, đối soát D1 & quy trình Go-Live).
-- [`docs/GL44_IMPLEMENTATION_REPORT.md`](docs/GL44_IMPLEMENTATION_REPORT.md) & [`docs/GL43_IMPLEMENTATION_REPORT.md`](docs/GL43_IMPLEMENTATION_REPORT.md) — Báo cáo CI Browser E2E, Dependency Audit và Rate-Limit Isolation.
-- [`docs/QUESTION_BANK_100_STAGING_ACCEPTANCE.md`](docs/QUESTION_BANK_100_STAGING_ACCEPTANCE.md) — Quy trình nghiệm thu ngân hàng 100 câu hỏi trên Staging (`Gate G-15`).
-- [`docs/GO_LIVE_RELEASE_GATES.md`](docs/GO_LIVE_RELEASE_GATES.md), [`docs/GO_LIVE_READINESS_REPORT.md`](docs/GO_LIVE_READINESS_REPORT.md), [`docs/GO_LIVE_HARDENING_REPORT.md`](docs/GO_LIVE_HARDENING_REPORT.md), [`docs/GO_LIVE_ACCEPTANCE_MATRIX.md`](docs/GO_LIVE_ACCEPTANCE_MATRIX.md).
-- [`docs/PHASE_C0_FINAL_HARDENING_REPORT.md`](docs/PHASE_C0_FINAL_HARDENING_REPORT.md), [`docs/PHASE_C0_1_VERIFICATION_CLOSURE_REPORT.md`](docs/PHASE_C0_1_VERIFICATION_CLOSURE_REPORT.md), [`docs/PHASE_C0_2_IMPORT_CONCURRENCY_HARDENING_REPORT.md`](docs/PHASE_C0_2_IMPORT_CONCURRENCY_HARDENING_REPORT.md).
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/PRODUCTION_SECURITY_MODEL.md`](docs/PRODUCTION_SECURITY_MODEL.md), [`docs/DATA_MODEL_PROPOSAL.md`](docs/DATA_MODEL_PROPOSAL.md), [`docs/ARCHITECTURE_DECISION_RECORD.md`](docs/ARCHITECTURE_DECISION_RECORD.md), [`docs/FREE_TIER_OPTIONS.md`](docs/FREE_TIER_OPTIONS.md).
+- [`docs/runbooks/QUESTION_BANK_100_STAGING_ACCEPTANCE.md`](docs/runbooks/QUESTION_BANK_100_STAGING_ACCEPTANCE.md) — Quy trình nghiệm thu ngân hàng 100 câu hỏi trên Staging (`Gate G-15`).
+- [`docs/go-live/GO_LIVE_RELEASE_GATES.md`](docs/go-live/GO_LIVE_RELEASE_GATES.md), [`docs/go-live/GO_LIVE_READINESS_REPORT.md`](docs/go-live/GO_LIVE_READINESS_REPORT.md), [`docs/go-live/GO_LIVE_HARDENING_REPORT.md`](docs/go-live/GO_LIVE_HARDENING_REPORT.md), [`docs/go-live/GO_LIVE_ACCEPTANCE_MATRIX.md`](docs/go-live/GO_LIVE_ACCEPTANCE_MATRIX.md).
+- [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md), [`docs/architecture/PRODUCTION_SECURITY_MODEL.md`](docs/architecture/PRODUCTION_SECURITY_MODEL.md), [`docs/architecture/DATA_MODEL.md`](docs/architecture/DATA_MODEL.md), [`docs/architecture/ARCHITECTURE_DECISION_RECORD.md`](docs/architecture/ARCHITECTURE_DECISION_RECORD.md), [`docs/architecture/FREE_TIER_OPTIONS.md`](docs/architecture/FREE_TIER_OPTIONS.md).
+- **Lịch sử các phase cũ (`docs/archive/`):** `GL43..GL45_IMPLEMENTATION_REPORT.md`, `PHASE_C0*`, `PHASE_B*`, `SLICE_*`.
 
 ---
 

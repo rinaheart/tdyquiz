@@ -7,7 +7,7 @@ import { unstable_splitSqlQuery } from 'wrangler';
 import { ApiHttpError } from '../../worker/api/httpError';
 import { initializeAccountSession } from '../../worker/auth/accountLifecycle';
 import type { D1DatabaseLike } from '../../worker/auth/d1Types';
-import type { TokenVerifier, VerifiedTokenIdentity } from '../../worker/authSession';
+import type { TokenVerifier, VerifiedTokenIdentity } from '../../worker/auth/authSession';
 import { handleApiRequest, type WorkerEnv } from '../../worker/index';
 import {
   authenticatePrincipal,

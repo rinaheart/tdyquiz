@@ -1,6 +1,6 @@
 # QUY TRÌNH BÀN GIAO & NGHIỆM THU NGÂN HÀNG 100 CÂU HỎI TRÊN STAGING (`QUESTION_BANK_100_STAGING_ACCEPTANCE`)
 
-- **Mục đích:** Tài liệu chuẩn bị và quy trình nghiệm thu bắt buộc dành cho Chủ hệ thống (`Owner`) / Giảng viên (`Teacher`) và Kỹ sư QA khi nạp bộ ngân hàng **100 câu hỏi thật** vào môi trường **Staging** (`Gate G-15` trong `docs/GO_LIVE_RELEASE_GATES.md`), trước khi chạy tải từ xa (`Gate G-16`) và trước khi cho phép triển khai lên Production (`https://quiz.tdy.io.vn`).
+- **Mục đích:** Tài liệu chuẩn bị và quy trình nghiệm thu bắt buộc dành cho Chủ hệ thống (`Owner`) / Giảng viên (`Teacher`) và Kỹ sư QA khi nạp bộ ngân hàng **100 câu hỏi thật** vào môi trường **Staging** (`Gate G-15` trong `docs/go-live/GO_LIVE_RELEASE_GATES.md`), trước khi chạy tải từ xa (`Gate G-16`) và trước khi cho phép triển khai lên Production (`https://quiz.tdy.io.vn`).
 - **Nguyên tắc:** Không bịa đặt nội dung câu hỏi mẫu trong tài liệu này; chỉ quy định chuẩn định dạng, cấu trúc schema, giới hạn payload, quy trình kiểm tra thực địa trên Staging và tiêu chí nghiệm thu định lượng.
 
 ---

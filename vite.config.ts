@@ -138,6 +138,7 @@ export default defineConfig(({command, mode}) => {
     },
     define: {
       'import.meta.env.VITE_APP_MODE': JSON.stringify(appMode),
+      __TDYQUIZ_PROD_BUILD__: JSON.stringify(isProductionMode),
     },
     plugins: [
       createProductionBundleIsolationPlugin(isProductionMode),

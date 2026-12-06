@@ -1,0 +1,468 @@
+import type { Difficulty, QuestionOption } from '../../src/types/domain';
+import { ApiHttpError } from '../api/httpError';
+import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
+import type { VerifiedPrincipal } from '../middleware/authMiddleware';
+
+export type AuditTargetType =
+  | 'system'
+  | 'user'
+  | 'allowlist'
+  | 'access_request'
+  | 'class'
+  | 'question';
+
+export const EXPECTED_SCHEMA_TABLES: readonly string[] = [
+  'system_settings',
+  'app_users',
+  'user_identities',
+  'audit_logs',
+  'classes',
+  'email_allowlist',
+  'class_memberships',
+  'access_requests',
+  'courses',
+  'course_classes',
+  'chapters',
+  'lessons',
+  'topics',
+  'questions',
+  'question_options',
+  'exam_sessions',
+  'attempts',
+  'attempt_items',
+  'attempt_responses',
+  'attempt_results',
+  'question_import_jobs',
+  'question_import_job_chunks',
+];
+
+export const EXPECTED_SCHEMA_TRIGGERS: readonly string[] = [
+  'trg_system_settings_owner_bootstrap_guard',
+  'trg_system_settings_no_delete_bootstrap_marker',
+  'trg_system_settings_no_update_bootstrap_marker',
+  'trg_audit_logs_no_update',
+  'trg_audit_logs_no_delete',
+  'trg_attempt_results_no_update',
+  'trg_attempt_results_no_delete',
+];
+
+export const MAX_QUESTIONS_PER_COMMIT_REQUEST = 40;
+export const MAX_BULK_ALLOWLIST_EMAILS = 500;
+export const CANONICAL_SBA_OPTION_IDS = new Set(['A', 'B', 'C', 'D']);
+
+export interface FrozenQuestionSnapshot {
+  id: string;
+  topicId: string;
+  version: number;
+  difficulty: Difficulty;
+  stem: string;
+  options: QuestionOption[];
+  correctOptionId: string;
+  explanation: string;
+}
+
+export function buildAuditLogStatement(
+  db: D1DatabaseLike,
+  params: {
+    actorUserId: string | null;
+    actorEmail: string;
+    action: string;
+    targetType: AuditTargetType;
+    targetId: string;
+    metadata?: Record<string, unknown>;
+    createdAt?: string;
+  },
+): D1PreparedStatement {
+  const nowIso = params.createdAt ?? new Date().toISOString();
+  return db
+    .prepare(
+      `INSERT INTO audit_logs (
+         id, actor_user_id, actor_email, action, target_type, target_id, metadata_json, created_at
+       )
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      params.actorUserId,
+      params.actorEmail,
+      params.action,
+      params.targetType,
+      params.targetId,
+      params.metadata ? JSON.stringify(params.metadata) : null,
+      nowIso,
+    );
+}
+
+export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
+  ready: boolean;
+  tableCount: number;
+  expectedTableCount: number;
+  missingTables: string[];
+  triggerCount: number;
+  expectedTriggerCount: number;
+  missingTriggers: string[];
+  schema0003Ready: boolean;
+  schema0004Ready: boolean;
+  ownerBootstrapped: boolean;
+}> {
+  try {
+    const [
+      tablesRes,
+      triggersRes,
+      attemptsInfo,
+      reqInfo,
+      usersInfo,
+      importChunksInfo,
+      bootstrapRow,
+    ] = await Promise.all([
+      db
+        .prepare(
+          `SELECT name
+           FROM sqlite_master
+           WHERE type = 'table'
+             AND name NOT LIKE 'sqlite_%'
+             AND name NOT LIKE '_cf_%'
+             AND name != 'd1_migrations'`,
+        )
+        .all<{ name: string }>(),
+      db
+        .prepare(
+          `SELECT name
+           FROM sqlite_master
+           WHERE type = 'trigger'`,
+        )
+        .all<{ name: string }>(),
+      db.prepare(`PRAGMA table_info(attempts)`).all<{ name: string }>(),
+      db.prepare(`PRAGMA table_info(access_requests)`).all<{ name: string }>(),
+      db.prepare(`PRAGMA table_info(app_users)`).all<{ name: string }>(),
+      db
+        .prepare(`PRAGMA table_info(question_import_job_chunks)`)
+        .all<{ name: string }>(),
+      db
+        .prepare(
+          `SELECT
+             EXISTS (SELECT 1 FROM system_settings WHERE key = 'owner_bootstrapped') AS has_marker,
+             EXISTS (SELECT 1 FROM app_users WHERE system_role = 'owner' AND account_status = 'active') AS has_owner`,
+        )
+        .first<{ has_marker: number; has_owner: number }>(),
+    ]);
+
+    const presentSet = new Set((tablesRes.results ?? []).map((r) => r.name));
+    const missingTables = EXPECTED_SCHEMA_TABLES.filter((t) => !presentSet.has(t));
+
+    const presentTriggers = new Set((triggersRes.results ?? []).map((r) => r.name));
+    const missingTriggers = EXPECTED_SCHEMA_TRIGGERS.filter(
+      (trg) => !presentTriggers.has(trg),
+    );
+
+    const attemptCols = new Set((attemptsInfo.results ?? []).map((r) => r.name));
+    const reqCols = new Set((reqInfo.results ?? []).map((r) => r.name));
+    const userCols = new Set((usersInfo.results ?? []).map((r) => r.name));
+    const importChunkCols = new Set((importChunksInfo.results ?? []).map((r) => r.name));
+
+    const schema0003Ready =
+      presentSet.has('question_import_jobs') &&
+      attemptCols.has('submission_started_at') &&
+      attemptCols.has('submission_lease_token') &&
+      attemptCols.has('submission_lease_expires_at') &&
+      reqCols.has('decision_nonce') &&
+      userCols.has('block_scope');
+
+    const schema0004Ready =
+      presentSet.has('question_import_job_chunks') &&
+      importChunkCols.has('payload_sha256') &&
+      importChunkCols.has('claim_token') &&
+      importChunkCols.has('claim_expires_at') &&
+      importChunkCols.has('committed_row_indices_json');
+
+    const ownerBootstrapped =
+      Number(bootstrapRow?.has_marker ?? 0) === 1 ||
+      Number(bootstrapRow?.has_owner ?? 0) === 1;
+
+    const ready =
+      missingTables.length === 0 &&
+      missingTriggers.length === 0 &&
+      schema0003Ready &&
+      schema0004Ready;
+
+    return {
+      ready,
+      tableCount: EXPECTED_SCHEMA_TABLES.length - missingTables.length,
+      expectedTableCount: EXPECTED_SCHEMA_TABLES.length,
+      missingTables,
+      triggerCount: EXPECTED_SCHEMA_TRIGGERS.length - missingTriggers.length,
+      expectedTriggerCount: EXPECTED_SCHEMA_TRIGGERS.length,
+      missingTriggers,
+      schema0003Ready,
+      schema0004Ready,
+      ownerBootstrapped,
+    };
+  } catch {
+    return {
+      ready: false,
+      tableCount: 0,
+      expectedTableCount: EXPECTED_SCHEMA_TABLES.length,
+      missingTables: [...EXPECTED_SCHEMA_TABLES],
+      triggerCount: 0,
+      expectedTriggerCount: EXPECTED_SCHEMA_TRIGGERS.length,
+      missingTriggers: [...EXPECTED_SCHEMA_TRIGGERS],
+      schema0003Ready: false,
+      schema0004Ready: false,
+      ownerBootstrapped: false,
+    };
+  }
+}
+
+export function assertTeacherOrOwner(principal: VerifiedPrincipal): void {
+  if (principal.role !== 'teacher' && principal.role !== 'owner') {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Chỉ giảng viên hoặc quản trị viên hệ thống (Owner) mới có quyền thực hiện thao tác này.',
+    );
+  }
+}
+
+export function assertOwnerOnly(principal: VerifiedPrincipal): void {
+  if (principal.role !== 'owner') {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Chỉ quản trị viên hệ thống (Owner) mới có quyền thực hiện thao tác này.',
+    );
+  }
+}
+
+export async function assertClassManagePermission(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  classId: string,
+): Promise<{
+  id: string;
+  code: string;
+  name: string;
+  academic_year: string;
+  description: string;
+  owner_teacher_id: string | null;
+  is_archived: number;
+  created_at: string;
+}> {
+  assertTeacherOrOwner(principal);
+
+  const cls = await db
+    .prepare(
+      `SELECT id, code, name, academic_year, description, owner_teacher_id, is_archived, created_at
+       FROM classes
+       WHERE id = ?1
+       LIMIT 1`,
+    )
+    .bind(classId)
+    .first<{
+      id: string;
+      code: string;
+      name: string;
+      academic_year: string;
+      description: string;
+      owner_teacher_id: string | null;
+      is_archived: number;
+      created_at: string;
+    }>();
+
+  if (!cls) {
+    throw new ApiHttpError(404, 'NOT_FOUND', `Không tìm thấy lớp học "${classId}".`);
+  }
+
+  if (principal.role !== 'owner' && cls.owner_teacher_id !== principal.userId) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Bạn chỉ có quyền quản lý các lớp học được phân công phụ trách.',
+    );
+  }
+
+  return cls;
+}
+
+export async function resolveTeacherManagedCourseIds(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+): Promise<Set<string> | null> {
+  if (principal.role === 'owner') {
+    return null;
+  }
+  if (principal.role !== 'teacher') {
+    return new Set();
+  }
+
+  const res = await db
+    .prepare(
+      `SELECT DISTINCT co.id AS course_id
+       FROM courses co
+       LEFT JOIN course_classes cc ON cc.course_id = co.id
+       LEFT JOIN classes c ON c.id = cc.class_id AND c.is_archived = 0
+       WHERE co.is_archived = 0
+         AND (
+           c.owner_teacher_id = ?1
+           OR NOT EXISTS (SELECT 1 FROM course_classes cc2 WHERE cc2.course_id = co.id)
+         )`,
+    )
+    .bind(principal.userId)
+    .all<{ course_id: string }>();
+
+  return new Set((res.results ?? []).map((r) => r.course_id));
+}
+
+export async function assertTeacherCourseManagePermission(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  courseId: string,
+): Promise<void> {
+  assertTeacherOrOwner(principal);
+  const courseRow = await db
+    .prepare(`SELECT id, is_archived FROM courses WHERE id = ?1 LIMIT 1`)
+    .bind(courseId)
+    .first<{ id: string; is_archived: number }>();
+
+  if (!courseRow || courseRow.is_archived === 1) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy môn học.');
+  }
+
+  if (principal.role === 'owner') {
+    return;
+  }
+
+  const managedCourseIds = await resolveTeacherManagedCourseIds(db, principal);
+  if (!managedCourseIds || !managedCourseIds.has(courseId)) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Bạn chỉ có quyền quản lý khóa học gắn với các lớp bạn phụ trách.',
+    );
+  }
+}
+
+export async function assertTeacherTopicManagePermission(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  topicId: string,
+): Promise<void> {
+  assertTeacherOrOwner(principal);
+  const topicRow = await db
+    .prepare(`SELECT id, course_id, is_archived FROM topics WHERE id = ?1 LIMIT 1`)
+    .bind(topicId)
+    .first<{ id: string; course_id: string; is_archived: number }>();
+
+  if (!topicRow || topicRow.is_archived === 1) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Chủ đề được chọn không tồn tại.');
+  }
+
+  if (principal.role === 'owner') {
+    return;
+  }
+
+  const managedCourseIds = await resolveTeacherManagedCourseIds(db, principal);
+  if (!managedCourseIds || !managedCourseIds.has(topicRow.course_id)) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Bạn không có quyền quản lý ngân hàng câu hỏi cho chủ đề thuộc lớp khác.',
+    );
+  }
+}
+
+export async function resolveAccessibleCourseIds(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+): Promise<Set<string>> {
+  if (principal.role === 'owner') {
+    const res = await db
+      .prepare(`SELECT id FROM courses WHERE is_archived = 0`)
+      .all<{ id: string }>();
+    return new Set((res.results ?? []).map((r) => r.id));
+  }
+
+  if (principal.role === 'teacher') {
+    const managed = (await resolveTeacherManagedCourseIds(db, principal)) ?? new Set<string>();
+    const sectionRes = await db
+      .prepare(
+        `SELECT DISTINCT cs.course_id
+         FROM section_enrollments se
+         INNER JOIN course_sections cs ON cs.id = se.section_id
+         INNER JOIN courses c ON c.id = cs.course_id
+         WHERE se.email = ?1
+           AND se.status = 'active'
+           AND cs.status = 'active'
+           AND c.is_published = 1
+           AND c.is_archived = 0`,
+      )
+      .bind(principal.email)
+      .all<{ course_id: string }>();
+    for (const row of sectionRes.results ?? []) {
+      managed.add(row.course_id);
+    }
+    if (principal.activeClassIds.length > 0) {
+      const enrolledRes = await db
+        .prepare(
+          `SELECT DISTINCT cc.course_id
+           FROM course_classes cc
+           INNER JOIN courses c ON c.id = cc.course_id
+           INNER JOIN class_memberships cm ON cm.class_id = cc.class_id
+           INNER JOIN classes cl ON cl.id = cm.class_id
+           WHERE cm.user_id = ?1
+             AND cm.membership_status = 'active'
+             AND cl.is_archived = 0
+             AND c.is_published = 1
+             AND c.is_archived = 0`,
+        )
+        .bind(principal.userId)
+        .all<{ course_id: string }>();
+      for (const row of enrolledRes.results ?? []) {
+        managed.add(row.course_id);
+      }
+    }
+    return managed;
+  }
+
+  const accessibleCourses = new Set<string>();
+
+  if (principal.activeClassIds.length > 0) {
+    const res = await db
+      .prepare(
+        `SELECT DISTINCT cc.course_id
+         FROM course_classes cc
+         INNER JOIN courses c ON c.id = cc.course_id
+         INNER JOIN class_memberships cm ON cm.class_id = cc.class_id
+         INNER JOIN classes cl ON cl.id = cm.class_id
+         WHERE cm.user_id = ?1
+           AND cm.membership_status = 'active'
+           AND cl.is_archived = 0
+           AND c.is_published = 1
+           AND c.is_archived = 0`,
+      )
+      .bind(principal.userId)
+      .all<{ course_id: string }>();
+    for (const r of res.results ?? []) {
+      accessibleCourses.add(r.course_id);
+    }
+  }
+
+  const sectionRes = await db
+    .prepare(
+      `SELECT DISTINCT cs.course_id
+       FROM section_enrollments se
+       INNER JOIN course_sections cs ON cs.id = se.section_id
+       INNER JOIN courses c ON c.id = cs.course_id
+       WHERE se.email = ?1
+         AND se.status = 'active'
+         AND cs.status = 'active'
+         AND c.is_published = 1
+         AND c.is_archived = 0`,
+    )
+    .bind(principal.email)
+    .all<{ course_id: string }>();
+  for (const r of sectionRes.results ?? []) {
+    accessibleCourses.add(r.course_id);
+  }
+
+  return accessibleCourses;
+}

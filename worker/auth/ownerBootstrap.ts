@@ -17,7 +17,7 @@ import {
   type NormalizedTokenIdentity,
   type TokenVerifier,
   type VerifiedTokenIdentity,
-} from '../authSession';
+} from './authSession';
 import type { D1DatabaseLike } from './d1Types';
 
 export type OwnerBootstrapStatus =

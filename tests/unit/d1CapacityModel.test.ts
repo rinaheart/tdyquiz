@@ -62,9 +62,9 @@ test('GL45-04: Reconciled D1 import & attempt write arithmetic matches actual SQ
   assert.equal(WORKERS_PAID_PLAN_INFO.overagesBilledSeparately, true);
 
   const docsToCheck = [
-    'docs/PRODUCTION_MONITORING_RUNBOOK.md',
-    'docs/GL44_IMPLEMENTATION_REPORT.md',
-    'docs/QUESTION_BANK_100_STAGING_ACCEPTANCE.md',
+    'docs/runbooks/PRODUCTION_MONITORING_RUNBOOK.md',
+    'docs/archive/GL44_IMPLEMENTATION_REPORT.md',
+    'docs/runbooks/QUESTION_BANK_100_STAGING_ACCEPTANCE.md',
   ];
   for (const relPath of docsToCheck) {
     const content = fs.readFileSync(path.resolve(process.cwd(), relPath), 'utf-8');

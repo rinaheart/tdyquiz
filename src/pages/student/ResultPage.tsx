@@ -6,13 +6,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import { useAppServices } from '../app/providers';
-import { MarkdownContent } from '../components/common/MarkdownContent';
-import { ErrorState, LoadingState } from '../components/common/StateViews';
-import { AppShell } from '../components/layout/AppShell';
-import type { AttemptResultPayload } from '../types/domain';
-import { formatDateTimeVi } from '../utils/format';
-import { DIFFICULTY_LABELS } from '../utils/quiz';
+import { useAppServices } from '../../app/providers';
+import { MarkdownContent } from '../../components/common/MarkdownContent';
+import { ErrorState, LoadingState } from '../../components/common/StateViews';
+import { AppShell } from '../../components/layout/AppShell';
+import type { AttemptResultPayload } from '../../types/domain';
+import { formatDateTimeVi } from '../../utils/format';
+import { DIFFICULTY_LABELS } from '../../utils/quiz';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
