@@ -81,6 +81,7 @@ import {
 import {
   DEFAULT_QUIZ_CONFIG,
   generateAttemptBlueprint,
+  resolveFeasibleQuizConfig,
   toStudentQuestionPayload,
 } from '../../utils/quiz';
 import { applyResponseRevision, gradeAttempt } from '../../utils/scoring';
@@ -516,16 +517,33 @@ export class MockDataService implements IDataService {
       );
     }
 
-    const questionCount =
-      input.config?.questionCount ??
-      lookup.topic.defaultQuestionCount ??
-      DEFAULT_QUIZ_CONFIG.questionCount;
-    const ratios = input.config?.ratios ?? {
-      easy: lookup.topic.defaultRatios?.easy ?? DEFAULT_QUIZ_CONFIG.ratios.easy,
-      medium:
-        lookup.topic.defaultRatios?.medium ?? DEFAULT_QUIZ_CONFIG.ratios.medium,
-      hard: lookup.topic.defaultRatios?.hard ?? DEFAULT_QUIZ_CONFIG.ratios.hard,
+    const topicQuestions = this.getQuestionsForTopic(input.topicId);
+    const availableCounts: Record<Difficulty, number> = {
+      easy: 0,
+      medium: 0,
+      hard: 0,
     };
+    for (const q of topicQuestions) {
+      availableCounts[q.difficulty] += 1;
+    }
+
+    const defaultFeasible = resolveFeasibleQuizConfig({
+      availableCounts,
+      preferredQuestionCount:
+        input.config?.questionCount ??
+        lookup.topic.defaultQuestionCount ??
+        DEFAULT_QUIZ_CONFIG.questionCount,
+      preferredRatios: {
+        easy: lookup.topic.defaultRatios?.easy ?? DEFAULT_QUIZ_CONFIG.ratios.easy,
+        medium:
+          lookup.topic.defaultRatios?.medium ?? DEFAULT_QUIZ_CONFIG.ratios.medium,
+        hard: lookup.topic.defaultRatios?.hard ?? DEFAULT_QUIZ_CONFIG.ratios.hard,
+      },
+    });
+
+    const questionCount =
+      input.config?.questionCount ?? defaultFeasible.questionCount;
+    const ratios = input.config?.ratios ?? defaultFeasible.ratios;
 
     if (
       !Number.isInteger(questionCount) ||
@@ -556,7 +574,6 @@ export class MockDataService implements IDataService {
         DEFAULT_QUIZ_CONFIG.passThresholdPercent,
     };
 
-    const topicQuestions = this.getQuestionsForTopic(input.topicId);
     const blueprint = generateAttemptBlueprint(topicQuestions, config, this.rng);
 
     const newAttempt: Attempt = {

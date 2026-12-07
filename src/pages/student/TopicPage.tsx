@@ -28,6 +28,7 @@ import {
   DIFFICULTY_LABELS,
   DIFFICULTY_ORDER,
   allocateQuestionsByDifficulty,
+  resolveFeasibleQuizConfig,
 } from '../../utils/quiz';
 
 interface TopicNeighbor {
@@ -52,6 +53,7 @@ export function TopicPage() {
   const [ratios, setRatios] = useState<Record<Difficulty, number>>({
     ...DEFAULT_QUIZ_CONFIG.ratios,
   });
+  const [hasCustomRatios, setHasCustomRatios] = useState(false);
   const [showConfigEditor, setShowConfigEditor] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -82,17 +84,23 @@ export function TopicPage() {
               )
               .slice(0, 3),
           );
-          setQuestionCount(
-            found.defaultQuestionCount ?? DEFAULT_QUIZ_CONFIG.questionCount,
-          );
-          setRatios({
-            easy:
-              found.defaultRatios?.easy ?? DEFAULT_QUIZ_CONFIG.ratios.easy,
-            medium:
-              found.defaultRatios?.medium ?? DEFAULT_QUIZ_CONFIG.ratios.medium,
-            hard:
-              found.defaultRatios?.hard ?? DEFAULT_QUIZ_CONFIG.ratios.hard,
+          const feasible = resolveFeasibleQuizConfig({
+            availableCounts: found.questionCounts,
+            preferredQuestionCount:
+              found.defaultQuestionCount ?? DEFAULT_QUIZ_CONFIG.questionCount,
+            preferredRatios: {
+              easy:
+                found.defaultRatios?.easy ?? DEFAULT_QUIZ_CONFIG.ratios.easy,
+              medium:
+                found.defaultRatios?.medium ??
+                DEFAULT_QUIZ_CONFIG.ratios.medium,
+              hard:
+                found.defaultRatios?.hard ?? DEFAULT_QUIZ_CONFIG.ratios.hard,
+            },
           });
+          setQuestionCount(feasible.questionCount);
+          setRatios(feasible.ratios);
+          setHasCustomRatios(false);
         }
       })
       .catch((err) => {
@@ -180,11 +188,71 @@ export function TopicPage() {
     }
   }, [topic, questionCount, ratios]);
 
+  const autoFeasibleConfig = useMemo(() => {
+    if (!topic) return null;
+    return resolveFeasibleQuizConfig({
+      availableCounts: topic.questionCounts,
+      preferredQuestionCount:
+        topic.defaultQuestionCount ?? DEFAULT_QUIZ_CONFIG.questionCount,
+      preferredRatios: {
+        easy: topic.defaultRatios?.easy ?? DEFAULT_QUIZ_CONFIG.ratios.easy,
+        medium:
+          topic.defaultRatios?.medium ?? DEFAULT_QUIZ_CONFIG.ratios.medium,
+        hard: topic.defaultRatios?.hard ?? DEFAULT_QUIZ_CONFIG.ratios.hard,
+      },
+    });
+  }, [topic]);
+
+  const handleSelectQuestionCount = (targetCount: number) => {
+    const safeCount = Math.max(1, Math.min(100, Math.round(targetCount) || 1));
+    if (!topic) {
+      setQuestionCount(safeCount);
+      return;
+    }
+
+    // If the student picks a feasible total count (<= bank total) and hasn't
+    // manually locked custom ratios, automatically balance ratios to fit the bank.
+    // If the student picks a count > bank total (unfeasible), keep it as-is so
+    // the shortage warning is displayed.
+    if (safeCount <= topic.questionCounts.total && !hasCustomRatios) {
+      const feasibleForCount = resolveFeasibleQuizConfig({
+        availableCounts: topic.questionCounts,
+        preferredQuestionCount: safeCount,
+        preferredRatios: {
+          easy: topic.defaultRatios?.easy ?? DEFAULT_QUIZ_CONFIG.ratios.easy,
+          medium:
+            topic.defaultRatios?.medium ?? DEFAULT_QUIZ_CONFIG.ratios.medium,
+          hard: topic.defaultRatios?.hard ?? DEFAULT_QUIZ_CONFIG.ratios.hard,
+        },
+      });
+      setQuestionCount(feasibleForCount.questionCount);
+      setRatios(feasibleForCount.ratios);
+    } else {
+      setQuestionCount(safeCount);
+      if (!hasCustomRatios) {
+        setRatios({
+          easy: topic.defaultRatios?.easy ?? DEFAULT_QUIZ_CONFIG.ratios.easy,
+          medium:
+            topic.defaultRatios?.medium ?? DEFAULT_QUIZ_CONFIG.ratios.medium,
+          hard: topic.defaultRatios?.hard ?? DEFAULT_QUIZ_CONFIG.ratios.hard,
+        });
+      }
+    }
+  };
+
+  const handleApplyFeasibleConfig = () => {
+    if (!autoFeasibleConfig) return;
+    setQuestionCount(autoFeasibleConfig.questionCount);
+    setRatios(autoFeasibleConfig.ratios);
+    setHasCustomRatios(false);
+  };
+
   const handleRatioChange = (difficulty: Difficulty, raw: string) => {
     const parsed = Number(raw);
     const safe = Number.isFinite(parsed)
       ? Math.max(0, Math.min(100, Math.round(parsed)))
       : 0;
+    setHasCustomRatios(true);
     setRatios((prev) => ({
       ...prev,
       [difficulty]: safe,
@@ -223,9 +291,13 @@ export function TopicPage() {
 
   const questionPresets = useMemo(() => {
     if (!topic) return [];
-    const maxAvail = Math.max(questionCount, topic.questionCounts.total);
-    return [5, 10, 15, 20].filter((n) => n <= maxAvail);
-  }, [topic, questionCount]);
+    const total = topic.questionCounts.total;
+    const baseSet = new Set<number>([5, 10, 15, 20]);
+    if (total > 0 && total <= 50) {
+      baseSet.add(total);
+    }
+    return Array.from(baseSet).sort((a, b) => a - b);
+  }, [topic]);
 
   const latestAttempt = topicAttempts[0] ?? null;
 
@@ -384,13 +456,26 @@ export function TopicPage() {
                     Cấu hình bài luyện tập
                   </h2>
                   <p className="mt-0.5 text-xs text-[#3F4947] tabular-nums">
-                    Mặc định{' '}
-                    {topic.defaultQuestionCount ??
-                      DEFAULT_QUIZ_CONFIG.questionCount}{' '}
-                    câu · 4 lựa chọn · Đạt từ{' '}
-                    {topic.defaultPassThresholdPercent ??
-                      DEFAULT_QUIZ_CONFIG.passThresholdPercent}
-                    %
+                    {autoFeasibleConfig?.isAdjusted && shortages.length === 0 ? (
+                      <>
+                        Tự động tối ưu{' '}
+                        <strong className="font-semibold text-[#00443E]">
+                          {questionCount} câu
+                        </strong>{' '}
+                        khớp ngân hàng đề ({ratios.easy}% Dễ · {ratios.medium}%
+                        TB · {ratios.hard}% Khó) · Đạt từ{' '}
+                        {topic.defaultPassThresholdPercent ??
+                          DEFAULT_QUIZ_CONFIG.passThresholdPercent}
+                        %
+                      </>
+                    ) : (
+                      <>
+                        Đang chọn {questionCount} câu · 4 lựa chọn · Đạt từ{' '}
+                        {topic.defaultPassThresholdPercent ??
+                          DEFAULT_QUIZ_CONFIG.passThresholdPercent}
+                        %
+                      </>
+                    )}
                   </p>
                 </div>
                 <button
@@ -406,30 +491,40 @@ export function TopicPage() {
                 </button>
               </div>
 
-              {showConfigEditor ? (
-                <div className="mt-5 space-y-4 rounded-[20px] border border-[#BEC9C6]/50 bg-[#F8FAF8] p-4 sm:p-5">
-                  {questionPresets.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-semibold text-[#3F4947]">
-                        Chọn nhanh:
-                      </span>
-                      {questionPresets.map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setQuestionCount(preset)}
-                          className={`min-h-[40px] rounded-full px-4 text-xs font-semibold tabular-nums transition-colors duration-100 ${
-                            questionCount === preset
-                              ? 'bg-[#00443E] text-white'
+              {/* Quick Question Count Presets */}
+              {questionPresets.length > 0 ? (
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-[#3F4947]">
+                    Chọn nhanh số câu:
+                  </span>
+                  {questionPresets.map((preset) => {
+                    const isSelected = questionCount === preset;
+                    const isMaxBank = preset === topic.questionCounts.total;
+                    const exceedsBank = preset > topic.questionCounts.total;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => handleSelectQuestionCount(preset)}
+                        className={`min-h-[38px] rounded-full px-3.5 text-xs font-semibold tabular-nums transition-colors duration-100 ${
+                          isSelected
+                            ? exceedsBank
+                              ? 'bg-[#BA1A1A] text-white'
+                              : 'bg-[#00443E] text-white'
+                            : exceedsBank
+                              ? 'border border-[#BEC9C6]/70 bg-[#F8FAF8] text-[#3F4947] hover:border-[#BA1A1A]/40 hover:text-[#93000A]'
                               : 'border border-[#BEC9C6]/80 bg-white text-[#191C1C] hover:bg-[#F2F4F2]'
-                          }`}
-                        >
-                          {preset} câu
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
+                        }`}
+                      >
+                        {preset} câu{isMaxBank ? ' (Tối đa)' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
 
+              {showConfigEditor ? (
+                <div className="mt-4 space-y-4 rounded-[20px] border border-[#BEC9C6]/50 bg-[#F8FAF8] p-4 sm:p-5">
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
                     <div>
                       <label
@@ -443,20 +538,11 @@ export function TopicPage() {
                         type="number"
                         inputMode="numeric"
                         min={1}
-                        max={Math.max(30, topic.questionCounts.total)}
+                        max={Math.max(50, topic.questionCounts.total)}
                         value={questionCount}
-                        onChange={(e) => {
-                          const maxCount = Math.max(
-                            30,
-                            topic.questionCounts.total,
-                          );
-                          setQuestionCount(
-                            Math.max(
-                              1,
-                              Math.min(maxCount, Number(e.target.value) || 1),
-                            ),
-                          );
-                        }}
+                        onChange={(e) =>
+                          handleSelectQuestionCount(Number(e.target.value) || 1)
+                        }
                         className="mt-1.5 min-h-[46px] w-full rounded-[14px] border border-[#BEC9C6]/75 bg-white px-3.5 font-mono text-base font-semibold tabular-nums text-[#191C1C] sm:text-sm"
                       />
                     </div>
@@ -495,26 +581,10 @@ export function TopicPage() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => {
-                        setQuestionCount(
-                          topic.defaultQuestionCount ??
-                            DEFAULT_QUIZ_CONFIG.questionCount,
-                        );
-                        setRatios({
-                          easy:
-                            topic.defaultRatios?.easy ??
-                            DEFAULT_QUIZ_CONFIG.ratios.easy,
-                          medium:
-                            topic.defaultRatios?.medium ??
-                            DEFAULT_QUIZ_CONFIG.ratios.medium,
-                          hard:
-                            topic.defaultRatios?.hard ??
-                            DEFAULT_QUIZ_CONFIG.ratios.hard,
-                        });
-                      }}
+                      onClick={handleApplyFeasibleConfig}
                       className="inline-flex min-h-[40px] items-center px-1 font-semibold text-[#00443E] hover:underline"
                     >
-                      Đặt lại mặc định
+                      Tự động cân đối theo ngân hàng đề
                     </button>
                   </div>
                 </div>
@@ -570,11 +640,12 @@ export function TopicPage() {
                 </div>
               ) : null}
 
-              {/* Explicit shortage warning without silently changing ratios */}
+              {/* Explicit shortage warning when the student selects an unfeasible configuration */}
               {shortages.length > 0 ? (
                 <div
                   className="mt-4 rounded-[20px] border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-4"
                   role="alert"
+                  data-testid="shortage-warning"
                 >
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#BA1A1A]" />
@@ -583,8 +654,8 @@ export function TopicPage() {
                         Không đủ câu hỏi để sinh đề theo cấu hình hiện tại
                       </h3>
                       <p className="mt-1 text-xs text-[#93000A]/90">
-                        Hệ thống không tự ý thay đổi tỷ lệ độ khó. Vui lòng điều
-                        chỉnh cấu hình hoặc đợi giảng viên bổ sung câu hỏi:
+                        Phương án bạn đang chọn vượt quá số câu hỏi hiện có trong
+                        ngân hàng của chủ đề này:
                       </p>
                       <ul className="mt-2.5 space-y-1 text-xs font-semibold text-[#93000A] tabular-nums">
                         {shortages.map((s) => (
@@ -595,6 +666,16 @@ export function TopicPage() {
                           </li>
                         ))}
                       </ul>
+                      {autoFeasibleConfig &&
+                      autoFeasibleConfig.totalAvailable > 0 ? (
+                        <button
+                          type="button"
+                          onClick={handleApplyFeasibleConfig}
+                          className="mt-3 inline-flex min-h-[38px] items-center justify-center rounded-full bg-[#00443E] px-4 py-1.5 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                        >
+                          Chuyển về phương án khả thi ({autoFeasibleConfig.questionCount} câu)
+                        </button>
+                      ) : null}
                     </div>
                   </div>
                 </div>

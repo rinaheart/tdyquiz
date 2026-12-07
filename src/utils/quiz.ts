@@ -129,6 +129,258 @@ export function detectQuestionShortages(
   return shortages;
 }
 
+export interface FeasibleQuizConfigInput {
+  availableCounts: Record<Difficulty, number>;
+  preferredQuestionCount?: number;
+  preferredRatios?: Record<Difficulty, number>;
+}
+
+export interface FeasibleQuizConfigResult {
+  questionCount: number;
+  ratios: Record<Difficulty, number>;
+  allocation: DifficultyAllocation;
+  isAdjusted: boolean;
+  totalAvailable: number;
+}
+
+/**
+ * Converts integer question counts per difficulty (summing to totalQuestions)
+ * into integer percentages (summing to 100%) using largest-remainder rounding,
+ * and nudges by 1% if needed so allocateQuestionsByDifficulty(totalQuestions, ratios)
+ * never exceeds availableCounts.
+ */
+function countsToFeasibleRatios(
+  targetCounts: DifficultyAllocation,
+  totalQuestions: number,
+  availableCounts: Record<Difficulty, number>,
+): Record<Difficulty, number> {
+  if (totalQuestions <= 0) {
+    return { ...DEFAULT_QUIZ_CONFIG.ratios };
+  }
+
+  const exact = DIFFICULTY_ORDER.map((difficulty) => {
+    const raw = (targetCounts[difficulty] * 100) / totalQuestions;
+    const base = Math.floor(raw);
+    return {
+      difficulty,
+      base,
+      remainder: raw - base,
+    };
+  });
+
+  let remaining = 100 - exact.reduce((sum, item) => sum + item.base, 0);
+  const sorted = [...exact].sort((a, b) => {
+    if (b.remainder !== a.remainder) {
+      return b.remainder - a.remainder;
+    }
+    return (
+      DIFFICULTY_ORDER.indexOf(a.difficulty) -
+      DIFFICULTY_ORDER.indexOf(b.difficulty)
+    );
+  });
+
+  for (let i = 0; i < remaining; i += 1) {
+    sorted[i % sorted.length].base += 1;
+  }
+
+  const ratios: Record<Difficulty, number> = {
+    easy: 0,
+    medium: 0,
+    hard: 0,
+  };
+  for (const item of exact) {
+    ratios[item.difficulty] = item.base;
+  }
+
+  // Verify round-trip through allocateQuestionsByDifficulty; if tie-breaking
+  // nudged 1 question into a bucket that exceeds availableCounts, shift 1%
+  // from the overflowing bucket to the under-allocated bucket.
+  for (let guard = 0; guard < 10; guard += 1) {
+    const alloc = allocateQuestionsByDifficulty(totalQuestions, ratios);
+    const overBucket = DIFFICULTY_ORDER.find(
+      (d) => alloc[d] > availableCounts[d],
+    );
+    if (!overBucket) {
+      break;
+    }
+    const underBucket = DIFFICULTY_ORDER.find(
+      (d) => alloc[d] < targetCounts[d] && alloc[d] < availableCounts[d],
+    );
+    if (!underBucket || ratios[overBucket] <= 0) {
+      break;
+    }
+    ratios[overBucket] -= 1;
+    ratios[underBucket] += 1;
+  }
+
+  return ratios;
+}
+
+/**
+ * Automatically computes a feasible quiz configuration (questionCount + ratios summing to 100%)
+ * that fits within the topic's actual available question bank (easy/medium/hard counts).
+ * Preserves preferredQuestionCount and preferredRatios whenever possible, and proportionally
+ * rebalances across available difficulty buckets when any bucket has insufficient questions.
+ */
+export function resolveFeasibleQuizConfig(
+  input: FeasibleQuizConfigInput,
+): FeasibleQuizConfigResult {
+  const avail: Record<Difficulty, number> = {
+    easy: Math.max(0, Math.floor(input.availableCounts.easy || 0)),
+    medium: Math.max(0, Math.floor(input.availableCounts.medium || 0)),
+    hard: Math.max(0, Math.floor(input.availableCounts.hard || 0)),
+  };
+  const totalAvailable = avail.easy + avail.medium + avail.hard;
+
+  const prefCountRaw =
+    input.preferredQuestionCount ?? DEFAULT_QUIZ_CONFIG.questionCount;
+  const preferredCount = Math.max(1, Math.round(prefCountRaw));
+
+  const prefRatiosRaw = input.preferredRatios ?? DEFAULT_QUIZ_CONFIG.ratios;
+  const prefRatioSum =
+    prefRatiosRaw.easy + prefRatiosRaw.medium + prefRatiosRaw.hard;
+  const preferredRatios: Record<Difficulty, number> =
+    prefRatiosRaw.easy >= 0 &&
+    prefRatiosRaw.medium >= 0 &&
+    prefRatiosRaw.hard >= 0 &&
+    Math.abs(prefRatioSum - 100) <= 0.001
+      ? {
+          easy: Math.round(prefRatiosRaw.easy),
+          medium: Math.round(prefRatiosRaw.medium),
+          hard: Math.round(prefRatiosRaw.hard),
+        }
+      : { ...DEFAULT_QUIZ_CONFIG.ratios };
+
+  if (totalAvailable <= 0) {
+    return {
+      questionCount: preferredCount,
+      ratios: preferredRatios,
+      allocation: { easy: 0, medium: 0, hard: 0 },
+      isAdjusted: false,
+      totalAvailable: 0,
+    };
+  }
+
+  const questionCount = Math.min(preferredCount, totalAvailable);
+
+  // Fast path: check if preferredRatios is already feasible for questionCount
+  try {
+    const directAllocation = allocateQuestionsByDifficulty(
+      questionCount,
+      preferredRatios,
+    );
+    const hasShortage = DIFFICULTY_ORDER.some(
+      (d) => directAllocation[d] > avail[d],
+    );
+    if (!hasShortage) {
+      return {
+        questionCount,
+        ratios: preferredRatios,
+        allocation: directAllocation,
+        isAdjusted: questionCount !== preferredCount,
+        totalAvailable,
+      };
+    }
+  } catch {
+    // Fall through to constrained water-filling allocation
+  }
+
+  // Constrained water-filling: distribute questionCount across buckets bounded by avail[d]
+  const targetCounts: DifficultyAllocation = { easy: 0, medium: 0, hard: 0 };
+  const remainingCap: Record<Difficulty, number> = { ...avail };
+  let remainingToAllocate = questionCount;
+
+  while (remainingToAllocate > 0) {
+    const activeBuckets = DIFFICULTY_ORDER.filter((d) => remainingCap[d] > 0);
+    if (activeBuckets.length === 0) {
+      break;
+    }
+
+    let weightSum = activeBuckets.reduce(
+      (sum, d) => sum + Math.max(0, preferredRatios[d]),
+      0,
+    );
+    const getWeight = (d: Difficulty) =>
+      weightSum > 0 ? Math.max(0, preferredRatios[d]) : remainingCap[d];
+    if (weightSum <= 0) {
+      weightSum = activeBuckets.reduce((sum, d) => sum + remainingCap[d], 0);
+    }
+
+    const quotas = activeBuckets.map((d) => ({
+      difficulty: d,
+      quota: (remainingToAllocate * getWeight(d)) / weightSum,
+    }));
+
+    const saturated = quotas.filter(
+      (item) => item.quota >= remainingCap[item.difficulty],
+    );
+
+    if (saturated.length > 0) {
+      for (const item of saturated) {
+        const d = item.difficulty;
+        const take = remainingCap[d];
+        targetCounts[d] += take;
+        remainingToAllocate -= take;
+        remainingCap[d] = 0;
+      }
+      continue;
+    }
+
+    // No bucket exceeds its remaining capacity; use largest-remainder
+    const exact = quotas.map((item) => {
+      const base = Math.floor(item.quota);
+      return {
+        difficulty: item.difficulty,
+        base,
+        remainder: item.quota - base,
+      };
+    });
+
+    for (const item of exact) {
+      targetCounts[item.difficulty] += item.base;
+      remainingCap[item.difficulty] -= item.base;
+      remainingToAllocate -= item.base;
+    }
+
+    const sortedByRem = [...exact].sort((a, b) => {
+      if (b.remainder !== a.remainder) {
+        return b.remainder - a.remainder;
+      }
+      return (
+        DIFFICULTY_ORDER.indexOf(a.difficulty) -
+        DIFFICULTY_ORDER.indexOf(b.difficulty)
+      );
+    });
+
+    for (const item of sortedByRem) {
+      if (remainingToAllocate <= 0) break;
+      if (remainingCap[item.difficulty] > 0) {
+        targetCounts[item.difficulty] += 1;
+        remainingCap[item.difficulty] -= 1;
+        remainingToAllocate -= 1;
+      }
+    }
+    break;
+  }
+
+  const ratios = countsToFeasibleRatios(targetCounts, questionCount, avail);
+  const allocation = allocateQuestionsByDifficulty(questionCount, ratios);
+
+  const isAdjusted =
+    questionCount !== preferredCount ||
+    ratios.easy !== preferredRatios.easy ||
+    ratios.medium !== preferredRatios.medium ||
+    ratios.hard !== preferredRatios.hard;
+
+  return {
+    questionCount,
+    ratios,
+    allocation,
+    isAdjusted,
+    totalAvailable,
+  };
+}
+
 /**
  * Fisher-Yates shuffle with injectable PRNG (deterministic in unit tests).
  */

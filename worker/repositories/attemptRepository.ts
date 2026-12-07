@@ -20,6 +20,7 @@ import {
   DEFAULT_QUIZ_CONFIG,
   InsufficientQuestionsError,
   generateAttemptBlueprint,
+  resolveFeasibleQuizConfig,
 } from '../../src/utils/quiz';
 import { gradeAttempt } from '../../src/utils/scoring';
 import { ApiHttpError } from '../api/httpError';
@@ -399,6 +400,31 @@ export async function startPracticeAttempt(
       version: q.version,
     }),
   );
+
+  const hasExplicitCount = Boolean(rawConfig && rawConfig.questionCount !== undefined);
+  const hasExplicitRatios = Boolean(rawConfig && rawConfig.ratios !== undefined);
+
+  if ((!hasExplicitCount || !hasExplicitRatios) && questionPool.length > 0) {
+    const availableCounts: Record<Difficulty, number> = {
+      easy: 0,
+      medium: 0,
+      hard: 0,
+    };
+    for (const q of questionPool) {
+      availableCounts[q.difficulty] += 1;
+    }
+    const autoFeasible = resolveFeasibleQuizConfig({
+      availableCounts,
+      preferredQuestionCount: boundedQuestionCount,
+      preferredRatios: finalRatios,
+    });
+    if (!hasExplicitCount) {
+      boundedQuestionCount = autoFeasible.questionCount;
+    }
+    if (!hasExplicitRatios) {
+      finalRatios = autoFeasible.ratios;
+    }
+  }
 
   const config: QuizConfig = {
     questionCount: boundedQuestionCount,
