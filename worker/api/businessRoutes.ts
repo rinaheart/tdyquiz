@@ -12,6 +12,7 @@ import type {
   QuestionInput,
   QuestionStatus,
   StartAttemptInput,
+  StartCourseExamInput,
   StudentClassInput,
   StudentClassMemberInput,
   TopicSetupInput,
@@ -72,6 +73,7 @@ import {
   saveAttemptResponseMonotonic,
   setCourseClassMappings,
   setUserGlobalBlockStatus,
+  startCourseExamAttempt,
   startPracticeAttempt,
   submitPracticeAttempt,
   toggleAttemptQuestionFlag,
@@ -99,6 +101,7 @@ import {
   listStudentClassMembers,
   listTeacherCourses,
   syncCourseLessons,
+  updateCourseLessonLockRecord,
   updateCourseSection,
   updateSectionEnrollmentStatus,
   updateStudentClass,
@@ -707,6 +710,31 @@ export async function dispatchBusinessApiRoute(
       throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
     }
 
+    const teacherCourseLessonLockMatch =
+      /^\/api\/teacher\/courses\/([^/]+)\/lessons\/([^/]+)\/lock$/.exec(pathname);
+    if (teacherCourseLessonLockMatch) {
+      if (method !== 'PATCH') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const courseId = safeDecodePathParam(teacherCourseLessonLockMatch[1]);
+      const topicId = safeDecodePathParam(teacherCourseLessonLockMatch[2]);
+      const body = await readJsonBody<{ isLocked?: boolean }>(request);
+      const result = await updateCourseLessonLockRecord(
+        db,
+        principal,
+        courseId,
+        topicId,
+        Boolean(body.isLocked),
+      );
+      return jsonApiResponse(result, 200);
+    }
+
     const teacherCourseItemMatch = /^\/api\/teacher\/courses\/([^/]+)$/.exec(pathname);
     if (teacherCourseItemMatch) {
       if (method !== 'PATCH') {
@@ -788,13 +816,17 @@ export async function dispatchBusinessApiRoute(
       const sectionId = safeDecodePathParam(sectionEnrollmentItemMatch[1]);
       const enrollmentId = safeDecodePathParam(sectionEnrollmentItemMatch[2]);
       if (method === 'PATCH') {
-        const body = await readJsonBody<{ status?: AccessStatus }>(request);
+        const body = await readJsonBody<{
+          status?: AccessStatus;
+          unlockedTopicIds?: string[] | null;
+        }>(request);
         const enrollment = await updateSectionEnrollmentStatus(
           db,
           principal,
           sectionId,
           enrollmentId,
-          body.status as AccessStatus,
+          body.status,
+          body.unlockedTopicIds,
         );
         return jsonApiResponse({ enrollment }, 200);
       }
@@ -1511,6 +1543,25 @@ export async function dispatchBusinessApiRoute(
       );
       const body = await readJsonBody<StartAttemptInput>(request);
       const payload = await startPracticeAttempt(db, principal, body);
+      return jsonApiResponse(payload, 201);
+    }
+
+    if (pathname === '/api/attempts/start-course-exam') {
+      if (method !== 'POST') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `attempt:user:${principal.userId}`,
+      );
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ACCESS_REQUESTS,
+        `attempt-start:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<StartCourseExamInput>(request);
+      const payload = await startCourseExamAttempt(db, principal, body);
       return jsonApiResponse(payload, 201);
     }
 

@@ -495,10 +495,107 @@ test('2-4. D1 4-Tier Academic Hierarchy: 32 SV -> 2 LHP (16/nhóm), 100-question
     );
     assert.equal((await callApi('/api/catalog', { token: 'tok-sv1' })).status, 200);
 
-    // RBAC: Teacher CANNOT delete user account; Owner CAN delete user account
+    // 4b. Per-lesson access control (Course lock, Section unlockedTopicIds, Enrollment unlockedTopicIds)
+    // and Comprehensive Course Exam Generator (20 or 30 questions from approved lessons)
+    const lessonsRes = await callApi(`/api/teacher/courses/${courseMainId}/lessons`, {
+      token: 'tok-teacher',
+    });
+    assert.equal(lessonsRes.status, 200);
+    const syncedLessons = lessonsRes.json.lessons as Array<{
+      lessonCode: string;
+      backingTopicId: string;
+      isLocked?: boolean;
+    }>;
+    assert.equal(syncedLessons.length, 8);
+    const b01TopicId = syncedLessons.find((l) => l.lessonCode === 'B01')!.backingTopicId;
+    const b02TopicId = syncedLessons.find((l) => l.lessonCode === 'B02')!.backingTopicId;
+    const b08TopicId = syncedLessons.find((l) => l.lessonCode === 'B08')!.backingTopicId;
+
+    // Lock B08 at the Course level
+    const lockB08Res = await callApi(
+      `/api/teacher/courses/${courseMainId}/lessons/${b08TopicId}/lock`,
+      {
+        method: 'PATCH',
+        token: 'tok-teacher',
+        body: { isLocked: true },
+      },
+    );
+    assert.equal(lockB08Res.status, 200);
+    assert.deepEqual(lockB08Res.json.lockedTopicIds, [b08TopicId]);
+
+    // SV1 attempting to start practice on locked B08 gets 403 FORBIDDEN
+    const lockedAttemptRes = await callApi('/api/attempts/start', {
+      method: 'POST',
+      token: 'tok-sv1',
+      body: { topicId: b08TopicId },
+    });
+    assert.equal(lockedAttemptRes.status, 403);
+
+    // SV1 can start 20-question and 30-question comprehensive course exams pooling across unlocked B01..B07
+    const exam20Res = await callApi('/api/attempts/start-course-exam', {
+      method: 'POST',
+      token: 'tok-sv1',
+      body: { courseId: courseMainId, questionCount: 20, forceNew: true },
+    });
+    assert.equal(exam20Res.status, 201);
+    assert.equal((exam20Res.json.questions as unknown[]).length, 20);
+
+    const exam30Res = await callApi('/api/attempts/start-course-exam', {
+      method: 'POST',
+      token: 'tok-sv1',
+      body: { courseId: courseMainId, questionCount: 30, forceNew: true },
+    });
+    assert.equal(exam30Res.status, 201);
+    assert.equal((exam30Res.json.questions as unknown[]).length, 30);
+
+    // Restrict SV1's individual enrollment in LHP to ONLY B01 and B02
+    const restrictSv1Res = await callApi(
+      `/api/teacher/sections/${sec1Id}/enrollments/${sv1Enrollment.id}`,
+      {
+        method: 'PATCH',
+        token: 'tok-teacher',
+        body: { status: 'active', unlockedTopicIds: [b01TopicId, b02TopicId] },
+      },
+    );
+    assert.equal(restrictSv1Res.status, 200);
+    assert.deepEqual(
+      (restrictSv1Res.json.enrollment as { unlockedTopicIds?: string[] }).unlockedTopicIds,
+      [b01TopicId, b02TopicId],
+    );
+
+    // Now B03 is locked for SV1, while B01 is unlocked
+    const b03TopicId = syncedLessons.find((l) => l.lessonCode === 'B03')!.backingTopicId;
     assert.equal(
       (
-        await callApi(`/api/owner/users/${sv1UserId}`, {
+        await callApi('/api/attempts/start', {
+          method: 'POST',
+          token: 'tok-sv1',
+          body: { topicId: b03TopicId },
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await callApi('/api/attempts/start', {
+          method: 'POST',
+          token: 'tok-sv1',
+          body: { topicId: b01TopicId },
+        })
+      ).status,
+      201,
+    );
+
+    // RBAC: Teacher CANNOT delete user account; Owner gets 409 if user has attempts, and 200 on user without attempts
+    const svOtherInit = await callApi('/api/auth/initialize', {
+      method: 'POST',
+      token: 'tok-sv-other',
+      body: { displayName: 'Sinh viên 17' },
+    });
+    const svOtherUserId = (svOtherInit.json.user as { id: string }).id;
+    assert.equal(
+      (
+        await callApi(`/api/owner/users/${svOtherUserId}`, {
           method: 'DELETE',
           token: 'tok-teacher',
         })
@@ -508,6 +605,15 @@ test('2-4. D1 4-Tier Academic Hierarchy: 32 SV -> 2 LHP (16/nhóm), 100-question
     assert.equal(
       (
         await callApi(`/api/owner/users/${sv1UserId}`, {
+          method: 'DELETE',
+          token: 'tok-owner',
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await callApi(`/api/owner/users/${svOtherUserId}`, {
           method: 'DELETE',
           token: 'tok-owner',
         })
@@ -1089,4 +1195,60 @@ test('7. Demo Mode UMS TSV + CSV Import & Accept All syncs unified lastName/firs
   assert.equal(postSession.user?.studentCode, '241010001');
   assert.equal(postSession.user?.classIds.includes(dd19a.linkedClassId!), true);
 });
+
+test('8. Demo Mode per-lesson lock control & 20/30-question comprehensive course exam generator', async () => {
+  const store = new MockDemoStore(createMemoryStorage());
+  const auth = new MockAuthService(store);
+  const data = new MockDataService(store, auth);
+
+  // Teacher locks topic-research-ethics in course-research
+  await auth.signInDemo('teacher@example.test');
+  const lockRes = await data.updateCourseLessonLock(
+    'course-research',
+    'topic-research-ethics',
+    true,
+  );
+  assert.deepEqual(lockRes.lockedTopicIds, ['topic-research-ethics']);
+
+  // Student signs in and checks catalog
+  await auth.signInDemo('sv01@example.test');
+  const topics = await data.listTopics('course-research');
+  const lockedTopic = topics.find((t) => t.id === 'topic-research-ethics');
+  const unlockedTopic1 = topics.find((t) => t.id === 'topic-vars-design');
+  const unlockedTopic3 = topics.find((t) => t.id === 'topic-research-sampling');
+  assert.equal(lockedTopic?.isLocked, true);
+  assert.equal(unlockedTopic1?.isLocked, false);
+  assert.equal(unlockedTopic3?.isLocked, false);
+
+  // Attempting to practice locked topic throws
+  await assert.rejects(
+    () => data.startAttempt({ topicId: 'topic-research-ethics' }),
+    /tạm khóa/,
+  );
+
+  // Student generates 20-question and 30-question comprehensive course exam from unlocked topics (22 + 10 = 32 available questions)
+  const exam20 = await data.startCourseExam({
+    courseId: 'course-research',
+    questionCount: 20,
+    forceNew: true,
+  });
+  assert.equal(exam20.questions.length, 20);
+  // None of the pooled questions come from locked topic-research-ethics
+  assert.equal(
+    exam20.questions.some((q) => q.topicId === 'topic-research-ethics'),
+    false,
+  );
+
+  const exam30 = await data.startCourseExam({
+    courseId: 'course-research',
+    questionCount: 30,
+    forceNew: true,
+  });
+  assert.equal(exam30.questions.length, 30);
+  assert.equal(
+    exam30.questions.some((q) => q.topicId === 'topic-research-ethics'),
+    false,
+  );
+});
+
 

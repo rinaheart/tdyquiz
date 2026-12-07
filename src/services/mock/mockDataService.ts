@@ -48,6 +48,7 @@ import type {
   SaveResponseResult,
   SectionEnrollment,
   StartAttemptInput,
+  StartCourseExamInput,
   StudentClass,
   StudentClassInput,
   StudentClassMember,
@@ -117,6 +118,8 @@ export class MockDataService implements IDataService {
   private demoCourseLessons: CourseLesson[] = [];
   private demoSections: CourseSection[] = [];
   private demoSectionEnrollments: SectionEnrollment[] = [];
+  private demoCourseLockedTopicIds: Record<string, string[]> = {};
+  private demoSyntheticExamTopics = new Map<string, TopicLookup>();
 
   constructor(
     store: MockDemoStore,
@@ -193,6 +196,8 @@ export class MockDataService implements IDataService {
     }
     this.demoSections = [];
     this.demoSectionEnrollments = [];
+    this.demoCourseLockedTopicIds = {};
+    this.demoSyntheticExamTopics.clear();
   }
 
   private buildInitialDemoClasses(): ManagedClass[] {
@@ -274,7 +279,63 @@ export class MockDataService implements IDataService {
   }
 
   private findTopicLookup(topicId: string): TopicLookup | undefined {
+    const synthetic = this.demoSyntheticExamTopics.get(topicId);
+    if (synthetic) {
+      return synthetic;
+    }
     return this.getAllTopicLookups().find((item) => item.topic.id === topicId);
+  }
+
+  private resolveTopicAccessForUser(
+    user: AppUser,
+    course: Course,
+    topicId: string,
+  ): { isLocked: boolean; lockReason?: string; lessonCode?: string } {
+    const cl = this.demoCourseLessons.find(
+      (l) => l.courseId === course.id && l.backingTopicId === topicId,
+    );
+    const lessonCode = cl?.lessonCode;
+    if (user.role === 'teacher' || user.role === 'owner') {
+      return { isLocked: false, lessonCode };
+    }
+    const courseLocked = this.demoCourseLockedTopicIds[course.id] ?? [];
+    if (courseLocked.includes(topicId) || cl?.isLocked) {
+      return {
+        isLocked: true,
+        lockReason: 'Giảng viên đang tạm khóa bài học này trên toàn học phần.',
+        lessonCode,
+      };
+    }
+    const activeCourseSections = this.demoSections.filter(
+      (s) => s.courseId === course.id && s.status === 'active',
+    );
+    const userEnrollments = this.demoSectionEnrollments.filter(
+      (e) =>
+        activeCourseSections.some((s) => s.id === e.sectionId) &&
+        normalizeEmail(e.email) === normalizeEmail(user.email) &&
+        e.status === 'active',
+    );
+    if (userEnrollments.length > 0) {
+      const grantedByAnyEnrollment = userEnrollments.some((enr) => {
+        if (Array.isArray(enr.unlockedTopicIds)) {
+          return enr.unlockedTopicIds.includes(topicId);
+        }
+        const sec = activeCourseSections.find((s) => s.id === enr.sectionId);
+        if (sec && Array.isArray(sec.unlockedTopicIds)) {
+          return sec.unlockedTopicIds.includes(topicId);
+        }
+        return true;
+      });
+      if (!grantedByAnyEnrollment) {
+        return {
+          isLocked: true,
+          lockReason:
+            'Bài học này chưa được giảng viên mở quyền truy cập cho bạn trong Lớp học phần.',
+          lessonCode,
+        };
+      }
+    }
+    return { isLocked: false, lessonCode };
   }
 
   private getQuestionsForTopic(topicId: string): Question[] {
@@ -330,8 +391,21 @@ export class MockDataService implements IDataService {
     if (user.role === 'teacher' || user.role === 'owner') {
       return this.demoCourses;
     }
-    return this.demoCourses.filter((course) =>
-      course.allowedClassIds.some((cid) => user.classIds.includes(cid))
+    const enrolledCourseIds = new Set(
+      this.demoSectionEnrollments
+        .filter(
+          (e) =>
+            normalizeEmail(e.email) === normalizeEmail(user.email) &&
+            e.status === 'active',
+        )
+        .map((e) => this.demoSections.find((s) => s.id === e.sectionId))
+        .filter((s): s is CourseSection => Boolean(s && s.status === 'active'))
+        .map((s) => s.courseId),
+    );
+    return this.demoCourses.filter(
+      (course) =>
+        course.allowedClassIds.some((cid) => user.classIds.includes(cid)) ||
+        enrolledCourseIds.has(course.id),
     );
   }
 
@@ -416,7 +490,26 @@ export class MockDataService implements IDataService {
 
   public async listCatalog(): Promise<Course[]> {
     const user = await this.requireActiveUser();
-    return this.getAccessibleCoursesForUser(user);
+    const courses = this.getAccessibleCoursesForUser(user);
+    return courses.map((course) => ({
+      ...course,
+      lockedTopicIds: this.demoCourseLockedTopicIds[course.id] ?? [],
+      chapters: course.chapters.map((chapter) => ({
+        ...chapter,
+        lessons: chapter.lessons.map((lesson) => ({
+          ...lesson,
+          topics: lesson.topics.map((topic) => {
+            const access = this.resolveTopicAccessForUser(user, course, topic.id);
+            return {
+              ...topic,
+              isLocked: access.isLocked,
+              ...(access.lockReason ? { lockReason: access.lockReason } : {}),
+              ...(access.lessonCode ? { lessonCode: access.lessonCode } : {}),
+            };
+          }),
+        })),
+      })),
+    }));
   }
 
   public async listTopics(courseId?: string): Promise<TopicWithStats[]> {
@@ -428,7 +521,20 @@ export class MockDataService implements IDataService {
     return this.getAllTopicLookups()
       .filter((lookup) => accessibleCourseIds.has(lookup.course.id))
       .filter((lookup) => !courseId || lookup.course.id === courseId)
-      .map((lookup) => this.buildTopicWithStats(lookup, user.id));
+      .map((lookup) => {
+        const stats = this.buildTopicWithStats(lookup, user.id);
+        const access = this.resolveTopicAccessForUser(
+          user,
+          lookup.course,
+          lookup.topic.id,
+        );
+        return {
+          ...stats,
+          isLocked: access.isLocked,
+          ...(access.lockReason ? { lockReason: access.lockReason } : {}),
+          ...(access.lessonCode ? { lessonCode: access.lessonCode } : {}),
+        };
+      });
   }
 
   public async getTopicById(topicId: string): Promise<TopicWithStats | null> {
@@ -443,7 +549,18 @@ export class MockDataService implements IDataService {
     if (!accessibleCourseIds.has(lookup.course.id)) {
       throw new Error('Bạn không có quyền truy cập chủ đề này.');
     }
-    return this.buildTopicWithStats(lookup, user.id);
+    const stats = this.buildTopicWithStats(lookup, user.id);
+    const access = this.resolveTopicAccessForUser(
+      user,
+      lookup.course,
+      lookup.topic.id,
+    );
+    return {
+      ...stats,
+      isLocked: access.isLocked,
+      ...(access.lockReason ? { lockReason: access.lockReason } : {}),
+      ...(access.lessonCode ? { lessonCode: access.lessonCode } : {}),
+    };
   }
 
   public async getStudentDashboard(): Promise<StudentDashboardSummary> {
@@ -492,6 +609,16 @@ export class MockDataService implements IDataService {
     );
     if (!accessibleCourseIds.has(lookup.course.id)) {
       throw new Error('Bạn chưa được cấp quyền học chủ đề này.');
+    }
+    const access = this.resolveTopicAccessForUser(
+      user,
+      lookup.course,
+      lookup.topic.id,
+    );
+    if (access.isLocked) {
+      throw new Error(
+        access.lockReason ?? 'Bài học này hiện đang bị khóa quyền truy cập.',
+      );
     }
 
     const existingAttempts = this.store.getAttempts();
@@ -591,6 +718,133 @@ export class MockDataService implements IDataService {
 
     this.store.saveAttempts([newAttempt, ...existingAttempts]);
     return this.buildActivePayload(newAttempt, lookup);
+  }
+
+  public async startCourseExam(
+    input: StartCourseExamInput,
+  ): Promise<ActiveAttemptPayload> {
+    const user = await this.requireActiveUser();
+    const courseId = String(input.courseId ?? '').trim();
+    if (!courseId) {
+      throw new Error('Vui lòng chọn học phần để tạo đề kiểm tra tổng hợp.');
+    }
+    const requestedQuestionCount = Number(input.questionCount);
+    if (requestedQuestionCount !== 20 && requestedQuestionCount !== 30) {
+      throw new Error(
+        'Đề kiểm tra tổng hợp học phần chỉ hỗ trợ tùy chọn 20 hoặc 30 câu hỏi.',
+      );
+    }
+    const accessibleCourses = this.getAccessibleCoursesForUser(user);
+    const course = accessibleCourses.find((c) => c.id === courseId);
+    if (!course) {
+      throw new Error('Bạn chưa được cấp quyền truy cập học phần này.');
+    }
+
+    const courseTopicLookups = this.getAllTopicLookups().filter(
+      (item) => item.course.id === courseId,
+    );
+    const unlockedLookups = courseTopicLookups.filter(
+      (item) =>
+        !this.resolveTopicAccessForUser(user, course, item.topic.id).isLocked,
+    );
+    if (unlockedLookups.length === 0) {
+      throw new Error(
+        'Học phần này hiện chưa có bài học nào được mở khóa cho bạn.',
+      );
+    }
+
+    const unlockedTopicIds = new Set(unlockedLookups.map((l) => l.topic.id));
+    const pooledQuestions = this.demoQuestions.filter(
+      (q) => unlockedTopicIds.has(q.topicId) && q.status === 'published',
+    );
+    if (pooledQuestions.length === 0) {
+      throw new Error(
+        'Các bài học đã mở khóa trong học phần này hiện chưa có câu hỏi nào.',
+      );
+    }
+
+    const examTopicId = `topic-course-exam-${course.id}`;
+    const examTitle = `Đề kiểm tra tổng hợp (${requestedQuestionCount} câu) - ${course.title}`;
+    const syntheticLookup: TopicLookup = {
+      course,
+      chapterTitle: 'Đề kiểm tra tổng hợp học phần',
+      lessonTitle: `Tổng hợp ${unlockedLookups.length} bài học đã duyệt`,
+      topic: {
+        id: examTopicId,
+        courseId: course.id,
+        chapterId: course.chapters[0]?.id ?? `ch-${course.id}`,
+        lessonId: course.chapters[0]?.lessons[0]?.id ?? `les-${course.id}`,
+        title: examTitle,
+        description: `Đề kiểm tra tổng hợp từ ${unlockedLookups.length} bài học đã được cấp quyền trong học phần ${course.title}.`,
+        estimatedMinutes: requestedQuestionCount === 30 ? 40 : 25,
+        defaultQuestionCount: requestedQuestionCount,
+        defaultPassThresholdPercent: 70,
+        defaultRatios: DEFAULT_QUIZ_CONFIG.ratios,
+      },
+    };
+    this.demoSyntheticExamTopics.set(examTopicId, syntheticLookup);
+
+    const existingAttempts = this.store.getAttempts();
+    if (!input.forceNew) {
+      const existingInProgress = existingAttempts
+        .filter(
+          (a) =>
+            a.userId === user.id &&
+            a.topicId === examTopicId &&
+            a.status === 'in_progress' &&
+            a.questionIds.length === Math.min(requestedQuestionCount, pooledQuestions.length),
+        )
+        .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+      if (existingInProgress) {
+        return this.buildActivePayload(existingInProgress, syntheticLookup);
+      }
+    }
+
+    const availableCounts: Record<Difficulty, number> = {
+      easy: 0,
+      medium: 0,
+      hard: 0,
+    };
+    for (const q of pooledQuestions) {
+      availableCounts[q.difficulty] += 1;
+    }
+
+    const feasible = resolveFeasibleQuizConfig({
+      availableCounts,
+      preferredQuestionCount: Math.min(
+        requestedQuestionCount,
+        pooledQuestions.length,
+      ),
+      preferredRatios: input.ratios ?? DEFAULT_QUIZ_CONFIG.ratios,
+    });
+
+    const config: QuizConfig = {
+      questionCount: feasible.questionCount,
+      ratios: feasible.ratios,
+      passThresholdPercent: 70,
+    };
+
+    const blueprint = generateAttemptBlueprint(
+      pooledQuestions,
+      config,
+      this.rng,
+    );
+
+    const newAttempt: Attempt = {
+      id: createId('att-exam'),
+      userId: user.id,
+      topicId: examTopicId,
+      questionIds: blueprint.questionIds,
+      optionOrders: blueprint.optionOrders,
+      flaggedQuestionIds: [],
+      config,
+      status: 'in_progress',
+      startedAt: new Date().toISOString(),
+      submittedAt: null,
+    };
+
+    this.store.saveAttempts([newAttempt, ...existingAttempts]);
+    return this.buildActivePayload(newAttempt, syntheticLookup);
   }
 
   public async getAttempt(attemptId: string): Promise<ActiveAttemptPayload> {
@@ -2630,10 +2884,12 @@ export class MockDataService implements IDataService {
   public async listTeacherCourses(): Promise<Course[]> {
     await this.requireTeacher();
     return this.demoCourses.map((c) => {
+      const lockedSet = new Set(this.demoCourseLockedTopicIds[c.id] ?? []);
       const courseLessons = this.demoCourseLessons
         .filter((l) => l.courseId === c.id)
         .map((l) => ({
           ...l,
+          isLocked: lockedSet.has(l.backingTopicId) || Boolean(l.isLocked),
           questionCount: this.demoQuestions.filter((q) => q.topicId === l.backingTopicId).length,
         }));
       const topicIds = new Set(
@@ -2641,6 +2897,7 @@ export class MockDataService implements IDataService {
       );
       return {
         ...c,
+        lockedTopicIds: Array.from(lockedSet),
         courseLessons,
         questionCount: this.demoQuestions.filter((q) => topicIds.has(q.topicId)).length,
       };
@@ -2667,12 +2924,38 @@ export class MockDataService implements IDataService {
 
   public async getCourseLessons(courseId: string): Promise<CourseLesson[]> {
     await this.requireTeacher();
+    const lockedSet = new Set(this.demoCourseLockedTopicIds[courseId] ?? []);
     return this.demoCourseLessons
       .filter((l) => l.courseId === courseId)
       .map((l) => ({
         ...l,
+        isLocked: lockedSet.has(l.backingTopicId) || Boolean(l.isLocked),
         questionCount: this.demoQuestions.filter((q) => q.topicId === l.backingTopicId).length,
       }));
+  }
+
+  public async updateCourseLessonLock(
+    courseId: string,
+    topicId: string,
+    isLocked: boolean,
+  ): Promise<{ courseId: string; lockedTopicIds: string[] }> {
+    await this.requireTeacher();
+    const course = this.demoCourses.find((c) => c.id === courseId);
+    if (!course) throw new Error('Không tìm thấy Học phần.');
+    const current = new Set(this.demoCourseLockedTopicIds[courseId] ?? []);
+    if (isLocked) {
+      current.add(topicId);
+    } else {
+      current.delete(topicId);
+    }
+    const lockedTopicIds = Array.from(current);
+    this.demoCourseLockedTopicIds[courseId] = lockedTopicIds;
+    this.demoCourseLessons = this.demoCourseLessons.map((l) =>
+      l.courseId === courseId && l.backingTopicId === topicId
+        ? { ...l, isLocked }
+        : l,
+    );
+    return { courseId, lockedTopicIds };
   }
 
   public async syncCourseLessons(
@@ -2785,6 +3068,8 @@ export class MockDataService implements IDataService {
       declaredSize: input.declaredSize,
       accountCount: 0,
       status: input.status ?? 'active',
+      unlockedTopicIds:
+        input.unlockedTopicIds !== undefined ? input.unlockedTopicIds : null,
       createdBy: actor.id,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -2808,6 +3093,10 @@ export class MockDataService implements IDataService {
       courseId: input.courseId ?? cur.courseId,
       declaredSize: input.declaredSize ?? cur.declaredSize,
       status: input.status ?? cur.status,
+      unlockedTopicIds:
+        input.unlockedTopicIds !== undefined
+          ? input.unlockedTopicIds
+          : cur.unlockedTopicIds ?? null,
       updatedAt: new Date().toISOString(),
     };
     this.demoSections[idx] = updated;
@@ -2861,6 +3150,7 @@ export class MockDataService implements IDataService {
         firstName: m.firstName,
         fullName: m.fullName,
         status: m.status === 'blocked' ? 'blocked' : 'active',
+        unlockedTopicIds: null,
         createdAt: nowIso,
         updatedAt: nowIso,
       });
@@ -2872,7 +3162,10 @@ export class MockDataService implements IDataService {
   public async updateSectionEnrollment(
     sectionId: string,
     enrollmentId: string,
-    input: { status: SectionEnrollment['status'] },
+    input: {
+      status?: SectionEnrollment['status'];
+      unlockedTopicIds?: string[] | null;
+    },
   ): Promise<SectionEnrollment> {
     await this.requireTeacher();
     const idx = this.demoSectionEnrollments.findIndex(
@@ -2882,7 +3175,11 @@ export class MockDataService implements IDataService {
     const cur = this.demoSectionEnrollments[idx];
     const updated: SectionEnrollment = {
       ...cur,
-      status: input.status,
+      status: input.status ?? cur.status,
+      unlockedTopicIds:
+        input.unlockedTopicIds !== undefined
+          ? input.unlockedTopicIds
+          : cur.unlockedTopicIds ?? null,
       updatedAt: new Date().toISOString(),
     };
     this.demoSectionEnrollments[idx] = updated;

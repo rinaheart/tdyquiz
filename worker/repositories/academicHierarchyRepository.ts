@@ -38,6 +38,14 @@ import {
   assertTeacherOrOwner,
   buildAuditLogStatement,
 } from './businessRepository';
+import {
+  readCourseLockedTopicIdsMap,
+  readEnrollmentUnlockedTopicIdsMap,
+  readSectionUnlockedTopicIdsMap,
+  writeCourseLessonLock,
+  writeEnrollmentUnlockedTopicIds,
+  writeSectionUnlockedTopicIds,
+} from './businessRepositoryShared';
 
 function validateNonEmptyString(
   raw: unknown,
@@ -1646,7 +1654,7 @@ export async function listTeacherCourses(
 ): Promise<Course[]> {
   assertTeacherOrOwner(principal);
 
-  const [coursesRes, lessonsRes, questionCountsRes] = await Promise.all([
+  const [coursesRes, lessonsRes, questionCountsRes, courseLocksMap] = await Promise.all([
     db
       .prepare(
         `SELECT
@@ -1693,6 +1701,7 @@ export async function listTeacherCourses(
     db
       .prepare(`SELECT course_id, class_id FROM course_classes`)
       .all<{ course_id: string; class_id: string }>(),
+    readCourseLockedTopicIdsMap(db),
   ]);
 
   const classIdsByCourse = new Map<string, string[]>();
@@ -1704,6 +1713,7 @@ export async function listTeacherCourses(
 
   const lessonsByCourse = new Map<string, CourseLesson[]>();
   for (const row of lessonsRes.results ?? []) {
+    const lockedSet = courseLocksMap.get(row.course_id);
     const arr = lessonsByCourse.get(row.course_id) ?? [];
     arr.push({
       id: row.id,
@@ -1713,24 +1723,31 @@ export async function listTeacherCourses(
       sortOrder: Number(row.sort_order),
       backingTopicId: row.backing_topic_id,
       questionCount: Number(row.question_count ?? 0),
+      isLocked: Boolean(lockedSet && lockedSet.has(row.backing_topic_id)),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     });
     lessonsByCourse.set(row.course_id, arr);
   }
 
-  return (coursesRes.results ?? []).map((c) => ({
-    id: c.id,
-    code: c.code,
-    title: c.title,
-    description: c.description,
-    instructorName: c.instructor_name,
-    plannedLessonCount: Number(c.planned_lesson_count ?? 0),
-    questionCount: Number(c.question_count ?? 0),
-    allowedClassIds: classIdsByCourse.get(c.id) ?? [],
-    chapters: [],
-    courseLessons: lessonsByCourse.get(c.id) ?? [],
-  }));
+  return (coursesRes.results ?? []).map((c) => {
+    const lockedSet = courseLocksMap.get(c.id);
+    return {
+      id: c.id,
+      code: c.code,
+      title: c.title,
+      description: c.description,
+      instructorName: c.instructor_name,
+      plannedLessonCount: Number(c.planned_lesson_count ?? 0),
+      questionCount: Number(c.question_count ?? 0),
+      allowedClassIds: classIdsByCourse.get(c.id) ?? [],
+      chapters: [],
+      courseLessons: lessonsByCourse.get(c.id) ?? [],
+      ...(lockedSet && lockedSet.size > 0
+        ? { lockedTopicIds: Array.from(lockedSet) }
+        : {}),
+    };
+  });
 }
 
 export async function updateTeacherCourse(
@@ -1828,30 +1845,35 @@ export async function getCourseLessons(
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Học phần.');
   }
 
-  const res = await db
-    .prepare(
-      `SELECT
-         cl.id, cl.course_id, cl.lesson_code, cl.lesson_name, cl.sort_order,
-         cl.backing_topic_id, cl.created_at, cl.updated_at,
-         COUNT(q.id) AS question_count
-       FROM course_lessons cl
-       LEFT JOIN questions q ON (q.lesson_id = cl.id OR (q.lesson_id IS NULL AND q.topic_id = cl.backing_topic_id))
-       WHERE cl.course_id = ?1
-       GROUP BY cl.id
-       ORDER BY cl.sort_order ASC, cl.lesson_code ASC`,
-    )
-    .bind(courseId)
-    .all<{
-      id: string;
-      course_id: string;
-      lesson_code: string;
-      lesson_name: string;
-      sort_order: number;
-      backing_topic_id: string;
-      question_count: number;
-      created_at: string;
-      updated_at: string;
-    }>();
+  const [res, courseLocksMap] = await Promise.all([
+    db
+      .prepare(
+        `SELECT
+           cl.id, cl.course_id, cl.lesson_code, cl.lesson_name, cl.sort_order,
+           cl.backing_topic_id, cl.created_at, cl.updated_at,
+           COUNT(q.id) AS question_count
+         FROM course_lessons cl
+         LEFT JOIN questions q ON (q.lesson_id = cl.id OR (q.lesson_id IS NULL AND q.topic_id = cl.backing_topic_id))
+         WHERE cl.course_id = ?1
+         GROUP BY cl.id
+         ORDER BY cl.sort_order ASC, cl.lesson_code ASC`,
+      )
+      .bind(courseId)
+      .all<{
+        id: string;
+        course_id: string;
+        lesson_code: string;
+        lesson_name: string;
+        sort_order: number;
+        backing_topic_id: string;
+        question_count: number;
+        created_at: string;
+        updated_at: string;
+      }>(),
+    readCourseLockedTopicIdsMap(db),
+  ]);
+
+  const lockedSet = courseLocksMap.get(courseId);
 
   return (res.results ?? []).map((row) => ({
     id: row.id,
@@ -1861,9 +1883,44 @@ export async function getCourseLessons(
     sortOrder: Number(row.sort_order),
     backingTopicId: row.backing_topic_id,
     questionCount: Number(row.question_count ?? 0),
+    isLocked: Boolean(lockedSet && lockedSet.has(row.backing_topic_id)),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
+}
+
+export async function updateCourseLessonLockRecord(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  courseId: string,
+  topicId: string,
+  isLocked: boolean,
+): Promise<{ courseId: string; lockedTopicIds: string[] }> {
+  assertTeacherOrOwner(principal);
+  const topicRow = await db
+    .prepare(
+      `SELECT id, course_id FROM topics WHERE id = ?1 AND course_id = ?2 AND is_archived = 0 LIMIT 1`,
+    )
+    .bind(topicId, courseId)
+    .first<{ id: string; course_id: string }>();
+
+  if (!topicRow) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy bài học trong học phần này.');
+  }
+
+  const lockedTopicIds = await writeCourseLessonLock(db, courseId, topicId, Boolean(isLocked));
+  const nowIso = new Date().toISOString();
+  await buildAuditLogStatement(db, {
+    actorUserId: principal.userId,
+    actorEmail: principal.email,
+    action: isLocked ? 'COURSE_LESSON_LOCKED' : 'COURSE_LESSON_UNLOCKED',
+    targetType: 'system',
+    targetId: topicId,
+    metadata: { courseId, topicId, isLocked: Boolean(isLocked) },
+    createdAt: nowIso,
+  }).run();
+
+  return { courseId, lockedTopicIds };
 }
 
 async function ensureBackingChapterAndLesson(
@@ -2090,33 +2147,36 @@ export async function listCourseSections(
   principal: VerifiedPrincipal,
 ): Promise<CourseSection[]> {
   assertTeacherOrOwner(principal);
-  const res = await db
-    .prepare(
-      `SELECT
-         cs.id, cs.code, cs.name, cs.course_id, c.code AS course_code, c.title AS course_title,
-         cs.declared_size,
-         COUNT(CASE WHEN se.status = 'active' THEN 1 END) AS account_count,
-         cs.status, cs.created_by, cs.created_at, cs.updated_at
-       FROM course_sections cs
-       INNER JOIN courses c ON c.id = cs.course_id
-       LEFT JOIN section_enrollments se ON se.section_id = cs.id
-       GROUP BY cs.id
-       ORDER BY cs.created_at DESC, cs.code ASC`,
-    )
-    .all<{
-      id: string;
-      code: string;
-      name: string;
-      course_id: string;
-      course_code: string;
-      course_title: string;
-      declared_size: number;
-      account_count: number;
-      status: CourseSectionStatus;
-      created_by: string | null;
-      created_at: string;
-      updated_at: string;
-    }>();
+  const [res, sectionUnlocksMap] = await Promise.all([
+    db
+      .prepare(
+        `SELECT
+           cs.id, cs.code, cs.name, cs.course_id, c.code AS course_code, c.title AS course_title,
+           cs.declared_size,
+           COUNT(CASE WHEN se.status = 'active' THEN 1 END) AS account_count,
+           cs.status, cs.created_by, cs.created_at, cs.updated_at
+         FROM course_sections cs
+         INNER JOIN courses c ON c.id = cs.course_id
+         LEFT JOIN section_enrollments se ON se.section_id = cs.id
+         GROUP BY cs.id
+         ORDER BY cs.created_at DESC, cs.code ASC`,
+      )
+      .all<{
+        id: string;
+        code: string;
+        name: string;
+        course_id: string;
+        course_code: string;
+        course_title: string;
+        declared_size: number;
+        account_count: number;
+        status: CourseSectionStatus;
+        created_by: string | null;
+        created_at: string;
+        updated_at: string;
+      }>(),
+    readSectionUnlockedTopicIdsMap(db),
+  ]);
 
   return (res.results ?? []).map((row) => ({
     id: row.id,
@@ -2127,6 +2187,7 @@ export async function listCourseSections(
     courseTitle: row.course_title,
     declaredSize: Number(row.declared_size ?? 0),
     accountCount: Number(row.account_count ?? 0),
+    unlockedTopicIds: sectionUnlocksMap.get(row.id) ?? null,
     status: row.status,
     createdBy: row.created_by,
     createdAt: row.created_at,
@@ -2187,6 +2248,10 @@ export async function createCourseSection(
     }),
   ]);
 
+  if (Array.isArray(input?.unlockedTopicIds)) {
+    await writeSectionUnlockedTopicIds(db, id, input.unlockedTopicIds);
+  }
+
   return {
     id,
     code,
@@ -2196,6 +2261,7 @@ export async function createCourseSection(
     courseTitle: courseRow.title,
     declaredSize,
     accountCount: 0,
+    unlockedTopicIds: Array.isArray(input?.unlockedTopicIds) ? input.unlockedTopicIds : null,
     status,
     createdBy: principal.userId,
     createdAt: nowIso,
@@ -2209,7 +2275,17 @@ export async function updateCourseSection(
   sectionId: string,
   input: Partial<CourseSectionInput>,
 ): Promise<CourseSection> {
-  assertOwnerOnly(principal);
+  assertTeacherOrOwner(principal);
+  const isMetadataChange =
+    input.code !== undefined ||
+    input.name !== undefined ||
+    input.courseId !== undefined ||
+    input.declaredSize !== undefined ||
+    input.status !== undefined;
+  if (isMetadataChange) {
+    assertOwnerOnly(principal);
+  }
+
   const existing = await db
     .prepare(
       `SELECT id, code, name, course_id, declared_size, status, created_by, created_at
@@ -2286,10 +2362,29 @@ export async function updateCourseSection(
       action: 'COURSE_SECTION_UPDATED',
       targetType: 'class',
       targetId: sectionId,
-      metadata: { entityType: 'course_section', code: nextCode, courseId: nextCourseId, status: nextStatus },
+      metadata: {
+        entityType: 'course_section',
+        code: nextCode,
+        courseId: nextCourseId,
+        status: nextStatus,
+        ...(input.unlockedTopicIds !== undefined ? { unlockedTopicIds: input.unlockedTopicIds } : {}),
+      },
       createdAt: nowIso,
     }),
   ]);
+
+  if (input.unlockedTopicIds !== undefined) {
+    const normalizedTopicIds = Array.isArray(input.unlockedTopicIds)
+      ? Array.from(
+          new Set(
+            input.unlockedTopicIds
+              .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+              .map((id) => id.trim()),
+          ),
+        )
+      : null;
+    await writeSectionUnlockedTopicIds(db, sectionId, normalizedTopicIds);
+  }
 
   if (nextStatus !== existing.status) {
     const enrolledRes = await db
@@ -2301,14 +2396,17 @@ export async function updateCourseSection(
     }
   }
 
-  const countRow = await db
-    .prepare(
-      `SELECT COUNT(CASE WHEN status = 'active' THEN 1 END) AS cnt
-       FROM section_enrollments
-       WHERE section_id = ?1`,
-    )
-    .bind(sectionId)
-    .first<{ cnt: number }>();
+  const [countRow, sectionUnlocksMap] = await Promise.all([
+    db
+      .prepare(
+        `SELECT COUNT(CASE WHEN status = 'active' THEN 1 END) AS cnt
+         FROM section_enrollments
+         WHERE section_id = ?1`,
+      )
+      .bind(sectionId)
+      .first<{ cnt: number }>(),
+    readSectionUnlockedTopicIdsMap(db),
+  ]);
 
   return {
     id: sectionId,
@@ -2319,6 +2417,7 @@ export async function updateCourseSection(
     courseTitle: courseRow.title,
     declaredSize: nextDeclaredSize,
     accountCount: Number(countRow?.cnt ?? 0),
+    unlockedTopicIds: sectionUnlocksMap.get(sectionId) ?? null,
     status: nextStatus,
     createdBy: existing.created_by,
     createdAt: existing.created_at,
@@ -2378,27 +2477,30 @@ export async function listSectionEnrollments(
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
   }
 
-  const res = await db
-    .prepare(
-      `SELECT id, section_id, student_member_id, email, student_code, last_name, first_name, full_name, status, created_at, updated_at
-       FROM section_enrollments
-       WHERE section_id = ?1
-       ORDER BY student_code ASC, email ASC`,
-    )
-    .bind(sectionId)
-    .all<{
-      id: string;
-      section_id: string;
-      student_member_id: string | null;
-      email: string;
-      student_code: string;
-      last_name: string | null;
-      first_name: string | null;
-      full_name: string;
-      status: AccessStatus;
-      created_at: string;
-      updated_at: string;
-    }>();
+  const [res, enrollmentUnlocksMap] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, section_id, student_member_id, email, student_code, last_name, first_name, full_name, status, created_at, updated_at
+         FROM section_enrollments
+         WHERE section_id = ?1
+         ORDER BY student_code ASC, email ASC`,
+      )
+      .bind(sectionId)
+      .all<{
+        id: string;
+        section_id: string;
+        student_member_id: string | null;
+        email: string;
+        student_code: string;
+        last_name: string | null;
+        first_name: string | null;
+        full_name: string;
+        status: AccessStatus;
+        created_at: string;
+        updated_at: string;
+      }>(),
+    readEnrollmentUnlockedTopicIdsMap(db),
+  ]);
 
   return (res.results ?? []).map((row) => {
     const parts = resolveVietnameseNameParts({
@@ -2416,6 +2518,7 @@ export async function listSectionEnrollments(
       firstName: parts.firstName,
       fullName: parts.fullName || row.full_name,
       status: row.status,
+      unlockedTopicIds: enrollmentUnlocksMap.get(row.id) ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -2559,6 +2662,7 @@ export async function enrollSectionFromClass(
       firstName: parts.firstName,
       fullName,
       status: enrollStatus,
+      unlockedTopicIds: null,
       createdAt: nowIso,
       updatedAt: nowIso,
     });
@@ -2598,10 +2702,16 @@ export async function updateSectionEnrollmentStatus(
   principal: VerifiedPrincipal,
   sectionId: string,
   enrollmentId: string,
-  status: AccessStatus,
+  status?: AccessStatus,
+  unlockedTopicIds?: string[] | null,
 ): Promise<SectionEnrollment> {
   assertTeacherOrOwner(principal);
-  if (status !== 'active' && status !== 'pending' && status !== 'blocked') {
+  if (
+    status !== undefined &&
+    status !== 'active' &&
+    status !== 'pending' &&
+    status !== 'blocked'
+  ) {
     throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Trạng thái ghi danh không hợp lệ.');
   }
 
@@ -2630,28 +2740,49 @@ export async function updateSectionEnrollmentStatus(
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy sinh viên trong Lớp học phần.');
   }
 
+  const nextStatus: AccessStatus = status ?? existing.status;
   const nowIso = new Date().toISOString();
   await db.batch([
     db
       .prepare(`UPDATE section_enrollments SET status = ?2, updated_at = ?3 WHERE id = ?1`)
-      .bind(enrollmentId, status, nowIso),
+      .bind(enrollmentId, nextStatus, nowIso),
     buildAuditLogStatement(db, {
       actorUserId: principal.userId,
       actorEmail: principal.email,
       action:
-        status === 'blocked'
+        nextStatus === 'blocked'
           ? 'SECTION_ENROLLMENT_BLOCKED'
-          : status === 'active'
+          : nextStatus === 'active'
             ? 'SECTION_ENROLLMENT_ACCEPTED'
             : 'SECTION_ENROLLMENT_SUSPENDED',
       targetType: 'allowlist',
       targetId: enrollmentId,
-      metadata: { entityType: 'section_enrollment', sectionId, email: existing.email, status },
+      metadata: {
+        entityType: 'section_enrollment',
+        sectionId,
+        email: existing.email,
+        status: nextStatus,
+        ...(unlockedTopicIds !== undefined ? { unlockedTopicIds } : {}),
+      },
       createdAt: nowIso,
     }),
   ]);
 
+  if (unlockedTopicIds !== undefined) {
+    const normalizedTopicIds = Array.isArray(unlockedTopicIds)
+      ? Array.from(
+          new Set(
+            unlockedTopicIds
+              .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+              .map((id) => id.trim()),
+          ),
+        )
+      : null;
+    await writeEnrollmentUnlockedTopicIds(db, enrollmentId, normalizedTopicIds);
+  }
+
   await syncStudentAccountStatusFromAllSources(db, existing.email, nowIso);
+  const enrollmentUnlocksMap = await readEnrollmentUnlockedTopicIdsMap(db);
 
   const parts = resolveVietnameseNameParts({
     lastName: existing.last_name,
@@ -2668,7 +2799,8 @@ export async function updateSectionEnrollmentStatus(
     lastName: parts.lastName,
     firstName: parts.firstName,
     fullName: parts.fullName || existing.full_name,
-    status,
+    status: nextStatus,
+    unlockedTopicIds: enrollmentUnlocksMap.get(existing.id) ?? null,
     createdAt: existing.created_at,
     updatedAt: nowIso,
   };

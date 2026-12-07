@@ -3,9 +3,11 @@ import {
   AlertCircle,
   Ban,
   CheckCircle2,
+  Lock,
   Plus,
   ShieldCheck,
   Trash2,
+  Unlock,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -215,6 +217,112 @@ export function CourseSectionsTab() {
   };
 
   const selectedSection = sections.find((s) => s.id === selectedSectionId) ?? null;
+  const selectedCourse = selectedSection
+    ? courses.find((c) => c.id === selectedSection.courseId) ?? null
+    : null;
+  const courseLessons = selectedCourse?.courseLessons ?? [];
+  const allCourseTopicIds = courseLessons.map((l) => l.backingTopicId);
+
+  const handleToggleSectionTopicAccess = async (topicId: string) => {
+    if (!selectedSection) return;
+    setError(null);
+    setNotice(null);
+    const currentList = Array.isArray(selectedSection.unlockedTopicIds)
+      ? selectedSection.unlockedTopicIds
+      : allCourseTopicIds;
+    const exists = currentList.includes(topicId);
+    const nextList = exists
+      ? currentList.filter((id) => id !== topicId)
+      : [...currentList, topicId];
+    const normalizedUnlocked =
+      nextList.length === allCourseTopicIds.length ? null : nextList;
+    try {
+      const updated = await dataService.updateCourseSection(selectedSection.id, {
+        unlockedTopicIds: normalizedUnlocked,
+      });
+      setSections((prev) =>
+        prev.map((s) => (s.id === updated.id ? updated : s)),
+      );
+      setNotice(
+        normalizedUnlocked === null
+          ? `Đã mở quyền toàn bộ bài học cho LHP ${selectedSection.code}.`
+          : `Đã cập nhật phân quyền từng bài (${nextList.length}/${allCourseTopicIds.length} bài) cho LHP ${selectedSection.code}.`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể cập nhật quyền bài học cho LHP.',
+      );
+    }
+  };
+
+  const handleToggleEnrollmentTopicAccess = async (
+    enr: SectionEnrollment,
+    topicId: string,
+  ) => {
+    if (!selectedSection) return;
+    setError(null);
+    setNotice(null);
+    const baseSectionList = Array.isArray(selectedSection.unlockedTopicIds)
+      ? selectedSection.unlockedTopicIds
+      : allCourseTopicIds;
+    const currentList = Array.isArray(enr.unlockedTopicIds)
+      ? enr.unlockedTopicIds
+      : baseSectionList;
+    const exists = currentList.includes(topicId);
+    const nextList = exists
+      ? currentList.filter((id) => id !== topicId)
+      : [...currentList, topicId];
+    try {
+      const updated = await dataService.updateSectionEnrollment(
+        selectedSection.id,
+        enr.id,
+        {
+          status: enr.status,
+          unlockedTopicIds: nextList,
+        },
+      );
+      setEnrollments((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setNotice(
+        `Đã cập nhật quyền truy cập bài học cho SV ${enr.fullName} (${nextList.length}/${allCourseTopicIds.length} bài).`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể cập nhật phân quyền bài học cho sinh viên.',
+      );
+    }
+  };
+
+  const handleResetEnrollmentTopicAccess = async (enr: SectionEnrollment) => {
+    if (!selectedSection) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await dataService.updateSectionEnrollment(
+        selectedSection.id,
+        enr.id,
+        {
+          status: enr.status,
+          unlockedTopicIds: null,
+        },
+      );
+      setEnrollments((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setNotice(`Đã đặt lại quyền bài học của ${enr.fullName} theo mặc định LHP.`);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể đặt lại quyền bài học cho sinh viên.',
+      );
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -429,6 +537,87 @@ export function CourseSectionsTab() {
                 </div>
               </div>
 
+              {/* Phân quyền bài học B01..Bxx cấp Lớp học phần (LHP) */}
+              {courseLessons.length > 0 ? (
+                <div className="rounded-xl border border-[#C6E4DC] bg-[#F6FBF9] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-[#0B5D56]">
+                        Phân quyền truy cập theo từng Bài học cho cả LHP ({courseLessons.length} bài)
+                      </p>
+                      <p className="text-[11px] text-[#5A6B68]">
+                        Bấm vào từng mã bài (<code className="font-mono">B01..Bxx</code>) để cấp hoặc thu hồi quyền làm bài cho toàn bộ sinh viên trong LHP này.
+                      </p>
+                    </div>
+                    {Array.isArray(selectedSection.unlockedTopicIds) ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void dataService
+                            .updateCourseSection(selectedSection.id, {
+                              unlockedTopicIds: null,
+                            })
+                            .then((updated) => {
+                              setSections((prev) =>
+                                prev.map((s) =>
+                                  s.id === updated.id ? updated : s,
+                                ),
+                              );
+                              setNotice(
+                                `Đã mở tất cả bài học cho LHP ${selectedSection.code}.`,
+                              );
+                            })
+                        }
+                        className="rounded-lg border border-[#0B5D56] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B5D56] hover:bg-[#EBF5F3]"
+                      >
+                        Mở tất cả bài
+                      </button>
+                    ) : (
+                      <span className="rounded-full bg-[#EBF5F3] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B5D56]">
+                        Đang mở tất cả bài học
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {courseLessons.map((lesson) => {
+                      const unlocked = Array.isArray(
+                        selectedSection.unlockedTopicIds,
+                      )
+                        ? selectedSection.unlockedTopicIds.includes(
+                            lesson.backingTopicId,
+                          )
+                        : !lesson.isLocked;
+                      return (
+                        <button
+                          key={lesson.id}
+                          type="button"
+                          data-testid={`section-lesson-chip-${lesson.lessonCode}`}
+                          onClick={() =>
+                            void handleToggleSectionTopicAccess(
+                              lesson.backingTopicId,
+                            )
+                          }
+                          title={`${lesson.lessonCode} - ${lesson.lessonName}`}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            unlocked
+                              ? 'border-[#0B5D56] bg-[#0B5D56] text-white'
+                              : 'border-[#DFE6E3] bg-white text-[#5A6B68] hover:border-[#B91C1C] hover:text-[#B91C1C]'
+                          }`}
+                        >
+                          {unlocked ? (
+                            <Unlock className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <Lock className="h-3 w-3" aria-hidden="true" />
+                          )}
+                          <span className="font-mono">{lesson.lessonCode}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
               {enrollLoading ? (
                 <p className="text-xs text-[#5A6B68]">Đang tải danh sách sinh viên...</p>
               ) : enrollments.length === 0 ? (
@@ -443,68 +632,132 @@ export function CourseSectionsTab() {
                         <th className="py-2 pr-3 font-medium">Mã SV</th>
                         <th className="py-2 pr-3 font-medium">Họ tên</th>
                         <th className="py-2 pr-3 font-medium">Email Gmail</th>
+                        <th className="py-2 pr-3 font-medium">Quyền theo từng bài</th>
                         <th className="py-2 pr-3 font-medium">Trạng thái</th>
                         <th className="py-2 text-right font-medium">Thao tác</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#EBF0EE]">
-                      {enrollments.map((enr) => (
-                        <tr key={enr.id}>
-                          <td className="py-2 pr-3 font-mono font-medium text-[#172422]">
-                            {enr.studentCode || '—'}
-                          </td>
-                          <td className="py-2 pr-3 text-[#172422]">{enr.fullName}</td>
-                          <td className="py-2 pr-3 font-mono text-[#5A6B68]">{enr.email}</td>
-                          <td className="py-2 pr-3">
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                                enr.status === 'active'
-                                  ? 'bg-[#EBF5F3] text-[#0B5D56]'
-                                  : enr.status === 'blocked'
-                                    ? 'bg-[#FEF2F2] text-[#B91C1C]'
-                                    : 'bg-[#FEF3C7] text-[#B45309]'
-                              }`}
-                            >
-                              {enr.status === 'active'
-                                ? 'Được phép'
-                                : enr.status === 'blocked'
-                                  ? 'Đã cấm'
-                                  : 'Chờ duyệt'}
-                            </span>
-                          </td>
-                          <td className="py-2 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              {enr.status !== 'active' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleUpdateEnrollmentStatus(enr, 'active')}
-                                  className="inline-flex items-center gap-1 rounded border border-[#C6E4DC] px-2 py-1 text-[11px] font-medium text-[#0B5D56] hover:bg-[#EBF5F3]"
-                                >
-                                  <ShieldCheck className="h-3 w-3" /> Accept
-                                </button>
+                      {enrollments.map((enr) => {
+                        const baseSectionList = Array.isArray(
+                          selectedSection.unlockedTopicIds,
+                        )
+                          ? selectedSection.unlockedTopicIds
+                          : allCourseTopicIds;
+                        const effectiveList = Array.isArray(enr.unlockedTopicIds)
+                          ? enr.unlockedTopicIds
+                          : baseSectionList;
+                        const hasCustomOverride = Array.isArray(
+                          enr.unlockedTopicIds,
+                        );
+
+                        return (
+                          <tr key={enr.id}>
+                            <td className="py-2.5 pr-3 font-mono font-medium text-[#172422]">
+                              {enr.studentCode || '—'}
+                            </td>
+                            <td className="py-2.5 pr-3 text-[#172422]">{enr.fullName}</td>
+                            <td className="py-2.5 pr-3 font-mono text-[#5A6B68]">{enr.email}</td>
+                            <td className="py-2.5 pr-3">
+                              {courseLessons.length === 0 ? (
+                                <span className="text-[11px] text-[#5A6B68]">Mặc định</span>
                               ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleUpdateEnrollmentStatus(enr, 'blocked')}
-                                  className="inline-flex items-center gap-1 rounded border border-[#F5C6C6] px-2 py-1 text-[11px] font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
-                                >
-                                  <Ban className="h-3 w-3" /> Cấm
-                                </button>
+                                <div className="flex flex-wrap items-center gap-1">
+                                  {courseLessons.map((lesson) => {
+                                    const isTopicUnlocked =
+                                      effectiveList.includes(
+                                        lesson.backingTopicId,
+                                      ) && !lesson.isLocked;
+                                    return (
+                                      <button
+                                        key={lesson.id}
+                                        type="button"
+                                        data-testid={`enrollment-lesson-chip-${enr.id}-${lesson.lessonCode}`}
+                                        onClick={() =>
+                                          void handleToggleEnrollmentTopicAccess(
+                                            enr,
+                                            lesson.backingTopicId,
+                                          )
+                                        }
+                                        title={`${
+                                          isTopicUnlocked ? 'Đang mở' : 'Đang khóa'
+                                        }: ${lesson.lessonCode} - ${lesson.lessonName} (Nhấn để bật/tắt riêng cho ${enr.fullName})`}
+                                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold transition-colors ${
+                                          isTopicUnlocked
+                                            ? 'bg-[#EBF5F3] text-[#0B5D56] hover:bg-[#D5ECE6]'
+                                            : 'bg-[#FEF2F2] text-[#B91C1C] line-through hover:bg-[#FEE2E2]'
+                                        }`}
+                                      >
+                                        {lesson.lessonCode}
+                                      </button>
+                                    );
+                                  })}
+                                  {hasCustomOverride ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleResetEnrollmentTopicAccess(enr)
+                                      }
+                                      className="ml-1 text-[10px] font-medium text-[#5A6B68] underline hover:text-[#172422]"
+                                      title="Đặt lại theo quyền chung của LHP"
+                                    >
+                                      Mặc định
+                                    </button>
+                                  ) : null}
+                                </div>
                               )}
-                              {isOwner ? (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteEnrollment(enr)}
-                                  aria-label={`Xóa ${enr.email}`}
-                                  className="rounded p-1 text-[#B91C1C] hover:bg-[#FEF2F2]"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              ) : null}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                  enr.status === 'active'
+                                    ? 'bg-[#EBF5F3] text-[#0B5D56]'
+                                    : enr.status === 'blocked'
+                                      ? 'bg-[#FEF2F2] text-[#B91C1C]'
+                                      : 'bg-[#FEF3C7] text-[#B45309]'
+                                }`}
+                              >
+                                {enr.status === 'active'
+                                  ? 'Được phép'
+                                  : enr.status === 'blocked'
+                                    ? 'Đã cấm'
+                                    : 'Chờ duyệt'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                {enr.status !== 'active' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleUpdateEnrollmentStatus(enr, 'active')}
+                                    className="inline-flex items-center gap-1 rounded border border-[#C6E4DC] px-2 py-1 text-[11px] font-medium text-[#0B5D56] hover:bg-[#EBF5F3]"
+                                  >
+                                    <ShieldCheck className="h-3 w-3" /> Accept
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleUpdateEnrollmentStatus(enr, 'blocked')}
+                                    className="inline-flex items-center gap-1 rounded border border-[#F5C6C6] px-2 py-1 text-[11px] font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
+                                  >
+                                    <Ban className="h-3 w-3" /> Cấm
+                                  </button>
+                                )}
+                                {isOwner ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteEnrollment(enr)}
+                                    aria-label={`Xóa ${enr.email}`}
+                                    className="rounded p-1 text-[#B91C1C] hover:bg-[#FEF2F2]"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

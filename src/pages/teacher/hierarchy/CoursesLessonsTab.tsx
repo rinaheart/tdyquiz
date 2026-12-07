@@ -4,8 +4,10 @@ import {
   BookOpen,
   CheckCircle2,
   ListChecks,
+  Lock,
   Plus,
   Save,
+  Unlock,
 } from 'lucide-react';
 import { useAppServices } from '../../../app/providers';
 import type { Course, CourseLesson } from '../../../types/domain';
@@ -21,6 +23,7 @@ export function CoursesLessonsTab() {
   const [lessonText, setLessonText] = useState('');
   const [loading, setLoading] = useState(true);
   const [savingLessons, setSavingLessons] = useState(false);
+  const [togglingTopicId, setTogglingTopicId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -136,6 +139,40 @@ export function CoursesLessonsTab() {
       setError(err instanceof Error ? err.message : 'Không thể đồng bộ danh sách bài học.');
     } finally {
       setSavingLessons(false);
+    }
+  };
+
+  const handleToggleLessonLock = async (lesson: CourseLesson) => {
+    if (!selectedCourseId) return;
+    setError(null);
+    setNotice(null);
+    const nextLocked = !lesson.isLocked;
+    try {
+      setTogglingTopicId(lesson.backingTopicId);
+      await dataService.updateCourseLessonLock(
+        selectedCourseId,
+        lesson.backingTopicId,
+        nextLocked,
+      );
+      setLessons((prev) =>
+        prev.map((item) =>
+          item.id === lesson.id ? { ...item, isLocked: nextLocked } : item,
+        ),
+      );
+      setNotice(
+        nextLocked
+          ? `Đã tạm khóa quyền truy cập bài ${lesson.lessonCode} — ${lesson.lessonName} trên toàn học phần.`
+          : `Đã mở quyền truy cập bài ${lesson.lessonCode} — ${lesson.lessonName}.`,
+      );
+      await loadCourses();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể cập nhật trạng thái khóa bài học.',
+      );
+    } finally {
+      setTogglingTopicId(null);
     }
   };
 
@@ -360,28 +397,76 @@ export function CoursesLessonsTab() {
 
               {/* Table of synced lessons */}
               <div className="border-t border-[#EBF0EE] pt-4">
-                <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#172422]">
-                  <ListChecks className="h-4 w-4 text-[#0B5D56]" aria-hidden="true" />
-                  Danh sách Bài học đã đồng bộ ({lessons.length})
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#172422]">
+                    <ListChecks className="h-4 w-4 text-[#0B5D56]" aria-hidden="true" />
+                    Danh sách Bài học đã đồng bộ &amp; Phân quyền truy cập từng bài ({lessons.length})
+                  </h3>
+                  <span className="text-[11px] text-[#5A6B68]">
+                    Bấm vào trạng thái mỗi bài để <strong>Mở quyền</strong> hoặc <strong>Khóa</strong> đối với sinh viên
+                  </span>
+                </div>
                 {lessons.length === 0 ? (
                   <p className="mt-2 text-xs text-[#5A6B68]">Học phần này chưa khai báo bài học.</p>
                 ) : (
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                    {lessons.map((l) => (
-                      <div
-                        key={l.id}
-                        className="flex items-center justify-between rounded-lg border border-[#EBF0EE] bg-[#F6F8F7] px-3 py-2 text-xs"
-                      >
-                        <div className="min-w-0 pr-2">
-                          <span className="font-mono font-bold text-[#0B5D56]">{l.lessonCode}</span>{' '}
-                          <span className="text-[#172422]">{l.lessonName}</span>
+                  <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                    {lessons.map((l) => {
+                      const isLocked = Boolean(l.isLocked);
+                      const isToggling = togglingTopicId === l.backingTopicId;
+                      return (
+                        <div
+                          key={l.id}
+                          data-testid={`course-lesson-row-${l.lessonCode}`}
+                          className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs transition-colors ${
+                            isLocked
+                              ? 'border-[#F5C6C6] bg-[#FEF2F2]/70'
+                              : 'border-[#EBF0EE] bg-[#F6F8F7]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1 pr-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono font-bold text-[#0B5D56]">
+                                {l.lessonCode}
+                              </span>
+                              <span className="truncate font-medium text-[#172422]">
+                                {l.lessonName}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-[#5A6B68]">
+                              Ngân hàng: <strong className="font-mono">{l.questionCount}</strong> câu
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid={`toggle-lesson-lock-${l.lessonCode}`}
+                            disabled={isToggling}
+                            onClick={() => void handleToggleLessonLock(l)}
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                              isLocked
+                                ? 'border-[#F5C6C6] bg-white text-[#B91C1C] hover:bg-[#FEE2E2]'
+                                : 'border-[#C6E4DC] bg-white text-[#0B5D56] hover:bg-[#EBF5F3]'
+                            }`}
+                            title={
+                              isLocked
+                                ? 'Bài học đang khóa. Nhấn để mở quyền truy cập cho sinh viên.'
+                                : 'Bài học đang mở quyền. Nhấn để tạm khóa bài học này.'
+                            }
+                          >
+                            {isLocked ? (
+                              <>
+                                <Lock className="h-3 w-3" aria-hidden="true" />
+                                <span>Đang khóa</span>
+                              </>
+                            ) : (
+                              <>
+                                <Unlock className="h-3 w-3" aria-hidden="true" />
+                                <span>Đã mở quyền</span>
+                              </>
+                            )}
+                          </button>
                         </div>
-                        <span className="shrink-0 rounded bg-white px-2 py-0.5 font-mono text-[11px] text-[#5A6B68]">
-                          {l.questionCount} câu
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

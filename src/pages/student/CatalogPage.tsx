@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   BookOpenText,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
+  Lock,
   PlayCircle,
   Search,
+  Sparkles,
   X,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
 import {
   EmptyState,
@@ -23,6 +27,7 @@ type StudyStatusFilter = 'all' | 'unstudied' | 'studied';
 
 export function CatalogPage() {
   const { dataService } = useAppServices();
+  const navigate = useNavigate();
   const [courses, setCourses] = useState<Course[]>([]);
   const [topics, setTopics] = useState<TopicWithStats[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('all');
@@ -31,6 +36,15 @@ export function CatalogPage() {
   const [collapsedCourseIds, setCollapsedCourseIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const [examCountByCourse, setExamCountByCourse] = useState<
+    Record<string, 20 | 30>
+  >({});
+  const [startingExamCourseId, setStartingExamCourseId] = useState<
+    string | null
+  >(null);
+  const [examErrorByCourse, setExamErrorByCourse] = useState<
+    Record<string, string>
+  >({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,6 +134,34 @@ export function CatalogPage() {
     });
   };
 
+  const handleStartCourseExam = async (courseId: string) => {
+    const questionCount = examCountByCourse[courseId] ?? 20;
+    setExamErrorByCourse((prev) => {
+      const next = { ...prev };
+      delete next[courseId];
+      return next;
+    });
+    try {
+      setStartingExamCourseId(courseId);
+      const payload = await dataService.startCourseExam({
+        courseId,
+        questionCount,
+        forceNew: true,
+      });
+      navigate(`/attempt/${payload.attempt.id}`);
+    } catch (err) {
+      setExamErrorByCourse((prev) => ({
+        ...prev,
+        [courseId]:
+          err instanceof Error
+            ? err.message
+            : 'Không thể khởi tạo đề kiểm tra tổng hợp.',
+      }));
+    } finally {
+      setStartingExamCourseId(null);
+    }
+  };
+
   return (
     <AppShell pageTitle="Khóa học & Chủ đề">
       <div className="min-w-0 space-y-5 sm:space-y-6">
@@ -128,7 +170,7 @@ export function CatalogPage() {
             Danh mục khóa học
           </h1>
           <p className="mt-1.5 text-sm text-[#3F4947]">
-            Đọc tóm tắt bài học và chọn chủ đề luyện tập theo từng học phần.
+            Ôn tập theo từng bài học đã được cấp quyền hoặc tự tạo đề kiểm tra tổng hợp (20 / 30 câu) cho toàn học phần.
           </p>
         </div>
 
@@ -262,17 +304,31 @@ export function CatalogPage() {
             {filteredCourses.map((course) => {
               const isCollapsed =
                 collapsedCourseIds.has(course.id) && !searchQuery.trim();
-              const courseTopics = course.chapters.flatMap((ch) =>
+              const rawCourse =
+                courses.find((c) => c.id === course.id) ?? course;
+              const allCourseTopics = rawCourse.chapters.flatMap((ch) =>
                 ch.lessons.flatMap((l) => l.topics),
               );
-              const topicCount = courseTopics.length;
-              const studiedCount = courseTopics.filter(
+              const topicCount = allCourseTopics.length;
+              const unlockedCourseTopics = allCourseTopics.filter(
+                (t) => !(t.isLocked ?? topicStatsMap.get(t.id)?.isLocked),
+              );
+              const unlockedTopicCount = unlockedCourseTopics.length;
+              const pooledQuestionCount = unlockedCourseTopics.reduce(
+                (sum, t) =>
+                  sum + (topicStatsMap.get(t.id)?.questionCounts.total ?? 0),
+                0,
+              );
+              const studiedCount = allCourseTopics.filter(
                 (t) => topicStatsMap.get(t.id)?.isStudied,
               ).length;
               const courseProgressPercent =
                 topicCount > 0
                   ? Math.round((studiedCount / topicCount) * 100)
                   : 0;
+              const selectedExamCount = examCountByCourse[course.id] ?? 20;
+              const isStartingExam = startingExamCourseId === course.id;
+              const examError = examErrorByCourse[course.id];
 
               return (
                 <section
@@ -296,7 +352,11 @@ export function CatalogPage() {
                         <span>GV: {course.instructorName}</span>
                         <span aria-hidden="true">·</span>
                         <span className="tabular-nums">
-                          Đã học {studiedCount}/{topicCount} chủ đề
+                          Đã mở quyền {unlockedTopicCount}/{topicCount} bài
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">
+                          Đã học {studiedCount}/{topicCount} bài
                         </span>
                       </p>
                       <h2 className="mt-1.5 text-lg font-bold leading-snug tracking-tight text-[#191C1C] sm:text-xl">
@@ -331,6 +391,97 @@ export function CatalogPage() {
 
                   {!isCollapsed ? (
                     <div className="mt-5 space-y-6">
+                      {/* Bento Card: Tự tạo đề kiểm tra tổng hợp theo học phần (20 hoặc 30 câu) */}
+                      <div
+                        data-testid={`course-exam-panel-${course.id}`}
+                        className="rounded-[22px] border border-[#00443E]/25 bg-gradient-to-br from-[#EBF5F3]/85 via-white to-[#F2F4F2]/75 p-4 sm:p-5"
+                      >
+                        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                          <div className="min-w-0 flex-1">
+                            <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#00443E] px-2.5 py-1 text-[11px] font-semibold text-white">
+                              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Đề kiểm tra tổng hợp theo học phần</span>
+                            </div>
+                            <h3 className="mt-2 text-base font-bold text-[#191C1C]">
+                              Tự tạo đề kiểm tra tổng hợp — {course.title}
+                            </h3>
+                            <p className="mt-1 text-xs leading-relaxed text-[#3F4947]">
+                              Hệ thống tự động rút ngẫu nhiên câu hỏi từ{' '}
+                              <strong className="text-[#00443E]">
+                                {unlockedTopicCount}/{topicCount} bài học đã được duyệt mở khóa
+                              </strong>{' '}
+                              (tổng ngân hàng khả dụng:{' '}
+                              <strong className="font-mono text-[#191C1C]">
+                                {pooledQuestionCount} câu
+                              </strong>
+                              ). Các bài đang bị khóa sẽ không được đưa vào đề.
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <div
+                              className="inline-flex items-center rounded-xl border border-[#BEC9C6]/80 bg-white p-1"
+                              role="group"
+                              aria-label={`Chọn số câu đề tổng hợp cho ${course.code}`}
+                            >
+                              {([20, 30] as const).map((countOption) => {
+                                const activeOption =
+                                  selectedExamCount === countOption;
+                                return (
+                                  <button
+                                    key={countOption}
+                                    type="button"
+                                    data-testid={`course-exam-option-${course.id}-${countOption}`}
+                                    onClick={() =>
+                                      setExamCountByCourse((prev) => ({
+                                        ...prev,
+                                        [course.id]: countOption,
+                                      }))
+                                    }
+                                    className={`min-h-[38px] rounded-lg px-3.5 py-1.5 font-mono text-xs font-bold transition-colors ${
+                                      activeOption
+                                        ? 'bg-[#00443E] text-white'
+                                        : 'text-[#3F4947] hover:text-[#191C1C]'
+                                    }`}
+                                  >
+                                    {countOption} câu
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <button
+                              type="button"
+                              data-testid={`start-course-exam-${course.id}`}
+                              disabled={
+                                isStartingExam ||
+                                unlockedTopicCount === 0 ||
+                                pooledQuestionCount === 0
+                              }
+                              onClick={() => void handleStartCourseExam(course.id)}
+                              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#00443E] px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+                            >
+                              <PlayCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              <span>
+                                {isStartingExam
+                                  ? 'Đang tạo đề tổng hợp...'
+                                  : `Tạo đề tổng hợp (${selectedExamCount} câu)`}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {examError ? (
+                          <div
+                            className="mt-3 flex items-center gap-2 rounded-xl border border-[#BA1A1A]/30 bg-[#FFDAD6]/50 px-3.5 py-2.5 text-xs text-[#93000A]"
+                            role="alert"
+                          >
+                            <AlertCircle className="h-4 w-4 shrink-0" />
+                            <span>{examError}</span>
+                          </div>
+                        ) : null}
+                      </div>
+
                       {course.chapters.map((chapter) => (
                         <div key={chapter.id}>
                           <h3 className="text-sm font-bold tracking-tight text-[#191C1C]">
@@ -362,21 +513,68 @@ export function CatalogPage() {
                                 <div className="mt-3 space-y-2.5">
                                   {lesson.topics.map((topic) => {
                                     const stats = topicStatsMap.get(topic.id);
+                                    const isLocked = Boolean(
+                                      topic.isLocked ?? stats?.isLocked,
+                                    );
+                                    const lockReason =
+                                      topic.lockReason ?? stats?.lockReason;
+                                    const lessonCode =
+                                      topic.lessonCode ?? stats?.lessonCode;
+
                                     return (
                                       <div
                                         key={topic.id}
-                                        className="group flex flex-col gap-3 rounded-[20px] border border-[#BEC9C6]/55 bg-[#F8FAF8]/65 p-4 transition-colors duration-100 hover:border-[#00443E]/40 hover:bg-white sm:flex-row sm:items-center sm:justify-between"
+                                        data-testid={`catalog-topic-${topic.id}`}
+                                        className={`group flex flex-col gap-3 rounded-[20px] border p-4 transition-colors duration-100 sm:flex-row sm:items-center sm:justify-between ${
+                                          isLocked
+                                            ? 'border-[#BEC9C6]/60 bg-[#F2F4F2]/75 opacity-80'
+                                            : 'border-[#BEC9C6]/55 bg-[#F8FAF8]/65 hover:border-[#00443E]/40 hover:bg-white'
+                                        }`}
                                       >
-                                        <Link
-                                          to={`/topic/${topic.id}`}
-                                          className="min-w-0 flex-1"
-                                        >
-                                          <span className="block break-words text-[15px] font-bold leading-snug text-[#191C1C] group-hover:text-[#00443E] sm:text-base">
-                                            {topic.title}
-                                          </span>
-                                          <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-[#3F4947] sm:text-sm">
-                                            {topic.description}
-                                          </span>
+                                        <div className="min-w-0 flex-1">
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            {lessonCode ? (
+                                              <span className="rounded-md bg-[#EBF5F3] px-2 py-0.5 font-mono text-[11px] font-bold text-[#00443E]">
+                                                {lessonCode}
+                                              </span>
+                                            ) : null}
+                                            {isLocked ? (
+                                              <span className="inline-flex items-center gap-1 rounded-md bg-[#FEF2F2] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
+                                                <Lock className="h-3 w-3" aria-hidden="true" />
+                                                <span>Chưa mở quyền truy cập</span>
+                                              </span>
+                                            ) : (
+                                              <span className="inline-flex items-center gap-1 rounded-md bg-[#EBF5F3] px-2 py-0.5 text-[11px] font-semibold text-[#00443E]">
+                                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                                <span>Đã duyệt bài học</span>
+                                              </span>
+                                            )}
+                                          </div>
+
+                                          {isLocked ? (
+                                            <div className="mt-1.5">
+                                              <span className="block break-words text-[15px] font-bold leading-snug text-[#3F4947] sm:text-base">
+                                                {topic.title}
+                                              </span>
+                                              <span className="mt-1 block text-xs leading-relaxed text-[#991B1B]">
+                                                {lockReason ??
+                                                  'Bài học này hiện chưa được giảng viên mở khóa cho bạn.'}
+                                              </span>
+                                            </div>
+                                          ) : (
+                                            <Link
+                                              to={`/topic/${topic.id}`}
+                                              className="mt-1.5 block"
+                                            >
+                                              <span className="block break-words text-[15px] font-bold leading-snug text-[#191C1C] group-hover:text-[#00443E] sm:text-base">
+                                                {topic.title}
+                                              </span>
+                                              <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-[#3F4947] sm:text-sm">
+                                                {topic.description}
+                                              </span>
+                                            </Link>
+                                          )}
+
                                           {stats ? (
                                             <>
                                               <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#3F4947] tabular-nums">
@@ -435,10 +633,23 @@ export function CatalogPage() {
                                               ) : null}
                                             </>
                                           ) : null}
-                                        </Link>
+                                        </div>
 
                                         <div className="flex shrink-0 items-center justify-end gap-2">
-                                          {stats?.inProgressAttemptId ? (
+                                          {isLocked ? (
+                                            <span
+                                              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#BEC9C6]/80 bg-[#ECEEED] text-[#5A6B68]"
+                                              title={
+                                                lockReason ??
+                                                'Bài học đang tạm khóa'
+                                              }
+                                            >
+                                              <Lock
+                                                className="h-4 w-4"
+                                                aria-hidden="true"
+                                              />
+                                            </span>
+                                          ) : stats?.inProgressAttemptId ? (
                                             <>
                                               <Link
                                                 to={`/attempt/${stats.inProgressAttemptId}`}

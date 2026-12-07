@@ -1128,5 +1128,158 @@ export const SEED_QUESTIONS: Question[] = [
     explanation:
       'Đăng ký trước đề cương giúp cố định mục tiêu, tiêu chí đánh giá chính và kế hoạch phân tích trước khi nhìn thấy dữ liệu, tăng tính minh bạch và khả năng tái lập.',
   },
+  // =========================================================================
+  // TOPIC 5: topic-research-sampling (10 câu: 3 Easy, 5 Medium, 2 Hard)
+  // =========================================================================
+  {
+    id: 'q-smp-01',
+    topicId: 'topic-research-sampling',
+    difficulty: 'easy',
+    stem: 'Phương pháp chọn mẫu nào đảm bảo mọi cá thể trong khung mẫu đều có xác suất được chọn vào mẫu như nhau và độc lập nhau?',
+    options: [
+      { id: 'a', text: 'Chọn mẫu ngẫu nhiên đơn (Simple random sampling)' },
+      { id: 'b', text: 'Chọn mẫu thuận tiện (Convenience sampling)' },
+      { id: 'c', text: 'Chọn mẫu quả cầu tuyết (Snowball sampling)' },
+      { id: 'd', text: 'Chọn mẫu chỉ tiêu (Quota sampling)' },
+    ],
+    correctOptionId: 'a',
+    explanation:
+      'Chọn mẫu ngẫu nhiên đơn sử dụng bảng số ngẫu nhiên hoặc phần mềm rút thăm từ khung mẫu đầy đủ để mọi cá thể có xác suất được chọn bằng nhau.',
+  },
+  {
+    id: 'q-smp-02',
+    topicId: 'topic-research-sampling',
+    difficulty: 'easy',
+    stem: 'Khung chọn mẫu (Sampling frame) là gì?',
+    options: [
+      { id: 'a', text: 'Danh sách đầy đủ tất cả các đơn vị mẫu trong quần thể nghiên cứu dùng để rút mẫu xác suất' },
+      { id: 'b', text: 'Bảng câu hỏi thu thập số liệu' },
+      { id: 'c', text: 'Phần mềm nhập liệu thống kê' },
+      { id: 'd', text: 'Giấy chấp thuận của hội đồng đạo đức' },
+    ],
+    correctOptionId: 'a',
+    explanation:
+      'Khung chọn mẫu là danh sách thực tế liệt kê các đơn vị của quần thể đích mà từ đó nhà nghiên cứu tiến hành bốc mẫu xác suất.',
+  },
+  {
+    id: 'q-smp-03',
+    topicId: 'topic-research-sampling',
+    difficulty: 'easy',
+    stem: 'Khi điều tra nhanh trên những bệnh nhân đang có mặt tại phòng khám vì dễ tiếp cận, nhà nghiên cứu đã dùng phương pháp chọn mẫu nào?',
+    options: [
+      { id: 'a', text: 'Chọn mẫu thuận tiện (Convenience sampling)' },
+      { id: 'b', text: 'Chọn mẫu phân tầng tỷ lệ' },
+      { id: 'c', text: 'Chọn mẫu ngẫu nhiên hệ thống' },
+      { id: 'd', text: 'Chọn mẫu cụm nhiều giai đoạn' },
+    ],
+    correctOptionId: 'a',
+    explanation:
+      'Chọn mẫu thuận tiện thuộc nhóm phi xác suất, dựa trên sự sẵn có của đối tượng nhưng tính đại diện cho quần thể chung thường hạn chế.',
+  },
+  {
+    id: 'q-smp-04',
+    topicId: 'topic-research-sampling',
+    difficulty: 'medium',
+    stem: 'Trong chọn mẫu ngẫu nhiên hệ thống từ danh sách N = 1.200 sinh viên để lấy cỡ mẫu n = 60, khoảng cách mẫu k được tính bằng bao nhiêu?',
+    options: [
+      { id: 'a', text: 'k = 20' },
+      { id: 'b', text: 'k = 60' },
+      { id: 'c', text: 'k = 12' },
+      { id: 'd', text: 'k = 200' },
+    ],
+    correctOptionId: 'a',
+    explanation:
+      'Khoảng cách mẫu k = N / n = 1.200 / 60 = 20; chọn ngẫu nhiên điểm xuất phát từ 1 đến 20 rồi cộng liên tiếp 20.',
+  },
+  {
+    id: 'q-smp-05',
+    topicId: 'topic-research-sampling',
+    difficulty: 'medium',
+    stem: 'Khi quần thể gồm nhiều nhóm có đặc điểm rất khác nhau giữa các nhóm nhưng đồng nhất trong từng nhóm (ví dụ các khối năm học Y1–Y6), phương pháp chọn mẫu nào giúp tăng độ chính xác ước lượng?',
+    options: [
+      { id: 'a', text: 'Chọn mẫu ngẫu nhiên phân tầng (Stratified random sampling)' },
+      { id: 'b', text: 'Chọn mẫu thuận tiện' },
+      { id: 'c', text: 'Chọn mẫu phán đoán' },
+      { id: 'd', text: 'Chọn mẫu quả cầu tuyết' },
+    ],
+    correctOptionId: 'a',
+    explanation:
+      'Chọn mẫu phân tầng chia quần thể thành các tầng đồng nhất bên trong rồi rút mẫu ngẫu nhiên ở từng tầng, giúp đảm bảo đại diện cho các phân nhóm và giảm sai số chuẩn.',
+  },
+  {
+    id: 'q-smp-06',
+    topicId: 'topic-research-sampling',
+    difficulty: 'medium',
+    stem: 'Trong công thức tính cỡ mẫu ước lượng một tỷ lệ p với sai số tuyệt đối d và độ tin cậy 95%, nếu giảm sai số cho phép d đi một nửa (từ 0,05 xuống 0,025) thì cỡ mẫu tối thiểu thay đổi như thế nào?',
+    options: [
+      { id: 'a', text: 'Tăng lên gấp 4 lần' },
+      { id: 'b', text: 'Tăng lên gấp 2 lần' },
+      { id: 'c', text: 'Giảm đi một nửa' },
+      { id: 'd', text: 'Không thay đổi' },
+    ],
+    correctOptionId: 'a',
+    explanation:
+      'Trong công thức n = Z²·p(1-p)/d², cỡ mẫu n tỷ lệ nghịch với bình phương sai số d², nên khi d giảm 2 lần thì n tăng 2² = 4 lần.',
+  },
+  {
+    id: 'q-smp-07',
+    topicId: 'topic-research-sampling',
+    difficulty: 'medium',
+    stem: 'Vì sao khi thiết kế nghiên cứu chọn mẫu cụm (Cluster sampling), người ta thường phải nhân cỡ mẫu lý thuyết với hệ số thiết kế DE (Design Effect > 1)?',
+    options: [
+      { id: 'a', text: 'Do các cá thể trong cùng một cụm có xu hướng tương đồng nhau (hệ số tương quan nội cụm ICC > 0) làm tăng phương sai mẫu' },
+      { id: 'b', text: 'Do chọn mẫu cụm luôn có chi phí đi lại cao hơn chọn mẫu ngẫu nhiên đơn' },
+      { id: 'c', text: 'Do chọn mẫu cụm không thể nhập vào phần mềm thống kê' },
+      { id: 'd', text: 'Do hệ số Z của độ tin cậy 95% bị giảm một nửa' },
+    ],
+    correctOptionId: 'a',
+    explanation:
+      'Các cá thể trong cùng một cụm (lớp học, thôn bản) thường có sự tương đồng nội cụm (ICC > 0), làm lượng thông tin độc lập thấp hơn mẫu ngẫu nhiên đơn nên cần bù bằng hệ số DE.',
+  },
+  {
+    id: 'q-smp-08',
+    topicId: 'topic-research-sampling',
+    difficulty: 'medium',
+    stem: 'Khi dự kiến tỷ lệ không phản hồi hoặc bỏ cuộc trong quá trình điều tra là r = 10%, cỡ mẫu cần mời ban đầu n_mời nên được tính từ cỡ mẫu tối thiểu n như thế nào?',
+    options: [
+      { id: 'a', text: 'n_mời = n / (1 - r)' },
+      { id: 'b', text: 'n_mời = n × (1 - r)' },
+      { id: 'c', text: 'n_mời = n - 10' },
+      { id: 'd', text: 'n_mời = n / r' },
+    ],
+    correctOptionId: 'a',
+    explanation:
+      'Chia cỡ mẫu tối thiểu n cho (1 - r) đảm bảo sau khi trừ đi tỷ lệ r không phản hồi thì số đối tượng thu được thực tế vẫn đạt đúng n.',
+  },
+  {
+    id: 'q-smp-09',
+    topicId: 'topic-research-sampling',
+    difficulty: 'hard',
+    stem: 'Trong kiểm định giả thuyết so sánh hai tỷ lệ, nếu nhà nghiên cứu muốn tăng lực mẫu (Statistical Power, 1 - β) từ 80% lên 90% trong khi giữ nguyên mức ý nghĩa α = 0,05 và độ lớn hiệu ứng, cỡ mẫu yêu cầu sẽ thay đổi ra sao?',
+    options: [
+      { id: 'a', text: 'Cỡ mẫu yêu cầu phải tăng lên để giảm nguy cơ mắc sai lầm loại II (β)' },
+      { id: 'b', text: 'Cỡ mẫu yêu cầu giảm xuống vì β nhỏ hơn' },
+      { id: 'c', text: 'Cỡ mẫu giữ nguyên, chỉ cần đổi kiểm định thống kê' },
+      { id: 'd', text: 'Không thể tính được cỡ mẫu khi Power > 80%' },
+    ],
+    correctOptionId: 'a',
+    explanation:
+      'Tăng Power (1 - β) đồng nghĩa giảm xác suất âm tính giả (sai lầm loại II), đòi hỏi giá trị Z_(1-β) lớn hơn và do đó cỡ mẫu ở mỗi nhóm phải lớn hơn.',
+  },
+  {
+    id: 'q-smp-10',
+    topicId: 'topic-research-sampling',
+    difficulty: 'hard',
+    stem: 'Khi chọn mẫu cụm hai giai đoạn (ví dụ chọn trường học ở giai đoạn 1, chọn học sinh trong trường ở giai đoạn 2) mà các trường có quy mô học sinh chênh lệch lớn, kỹ thuật PPS (Probability Proportional to Size) giúp đạt điều gì?',
+    options: [
+      { id: 'a', text: 'Chọn cụm với xác suất tỷ lệ thuận quy mô cụm ở giai đoạn 1 và lấy số lượng cá thể bằng nhau ở mỗi cụm để mọi cá thể có xác suất chọn cuối cùng bằng nhau' },
+      { id: 'b', text: 'Loại bỏ hoàn toàn các trường có quy mô lớn khỏi khung mẫu' },
+      { id: 'c', text: 'Đảm bảo hệ số tương quan nội cụm ICC luôn bằng 0' },
+      { id: 'd', text: 'Biến chọn mẫu cụm thành chọn mẫu thuận tiện' },
+    ],
+    correctOptionId: 'a',
+    explanation:
+      'Chọn cụm theo xác suất tỷ lệ với cỡ quần thể (PPS) kết hợp rút số cá thể cố định ở mỗi cụm giúp mẫu tự trọng số (self-weighting), mỗi cá thể có xác suất tổng hợp bằng nhau.',
+  },
   ...EPIDEMIOLOGY_TEST_QUESTIONS,
 ];

@@ -3,7 +3,9 @@ import {
   ArrowRight,
   ChevronRight,
   ClipboardList,
+  Lock,
   PlayCircle,
+  Sparkles,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
@@ -13,6 +15,7 @@ import {
   ErrorState,
   LoadingState,
 } from '../../components/common/StateViews';
+import { StudentWorkflowAuditPanel } from '../../components/common/StudentWorkflowAuditPanel';
 import { AppShell } from '../../components/layout/AppShell';
 import type { StudentDashboardSummary } from '../../types/domain';
 import { formatDateTimeVi } from '../../utils/format';
@@ -48,9 +51,11 @@ export function StudentDashboardPage() {
 
   const recommendedTopic = useMemo(() => {
     if (!summary || summary.activeTopics.length === 0) return null;
+    const unlocked = summary.activeTopics.filter((t) => !t.isLocked);
+    if (unlocked.length === 0) return null;
     return (
-      summary.activeTopics.find((t) => !t.isStudied) ??
-      [...summary.activeTopics].sort(
+      unlocked.find((t) => !t.isStudied) ??
+      [...unlocked].sort(
         (a, b) => (a.bestScorePercent ?? 0) - (b.bestScorePercent ?? 0),
       )[0] ??
       null
@@ -245,6 +250,31 @@ export function StudentDashboardPage() {
               </div>
             </section>
 
+            {/* Quick CTA: Tự tạo đề kiểm tra tổng hợp theo học phần (20 / 30 câu) */}
+            <section className="flex flex-col gap-3 rounded-[24px] border border-[#00443E]/25 bg-gradient-to-r from-[#EBF5F3] via-white to-[#F2F4F2] p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 flex-1">
+                <div className="inline-flex items-center gap-1.5 rounded-md bg-[#00443E] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Tính năng mới: Đề kiểm tra tổng hợp 20 / 30 câu</span>
+                </div>
+                <h2 className="mt-1.5 text-base font-bold text-[#191C1C] sm:text-lg">
+                  Tự tạo đề kiểm tra tổng hợp theo Học phần
+                </h2>
+                <p className="mt-0.5 text-xs leading-relaxed text-[#3F4947]">
+                  Tổng hợp ngẫu nhiên 20 hoặc 30 câu hỏi từ tất cả các bài học đã được giảng viên duyệt mở khóa trong học phần.
+                </p>
+              </div>
+              <Link
+                to="/catalog"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#00443E] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#0B5D56] sm:text-sm"
+              >
+                <span>Mở Học phần &amp; Tạo đề tổng hợp</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </section>
+
+            <StudentWorkflowAuditPanel defaultExpanded={false} compact />
+
             {/* Two-column content: Learning Topics + Recent Attempts */}
             <div className="grid min-w-0 gap-6 lg:grid-cols-12">
               <section
@@ -292,18 +322,27 @@ export function StudentDashboardPage() {
                           <span aria-hidden="true">·</span>
                           <span
                             className={
-                              topic.inProgressAttemptId
-                                ? 'font-semibold text-[#B45309]'
-                                : topic.isStudied
-                                  ? 'font-semibold text-[#00443E]'
-                                  : ''
+                              topic.isLocked
+                                ? 'inline-flex items-center gap-1 font-semibold text-[#B91C1C]'
+                                : topic.inProgressAttemptId
+                                  ? 'font-semibold text-[#B45309]'
+                                  : topic.isStudied
+                                    ? 'font-semibold text-[#00443E]'
+                                    : ''
                             }
                           >
-                            {topic.inProgressAttemptId
-                              ? 'Đang làm dở'
-                              : topic.isStudied
-                                ? 'Đã luyện tập'
-                                : 'Chưa học'}
+                            {topic.isLocked ? (
+                              <>
+                                <Lock className="h-3 w-3" aria-hidden="true" />
+                                <span>Chưa mở khóa</span>
+                              </>
+                            ) : topic.inProgressAttemptId ? (
+                              'Đang làm dở'
+                            ) : topic.isStudied ? (
+                              'Đã luyện tập'
+                            ) : (
+                              'Chưa học'
+                            )}
                           </span>
                           {topic.bestScorePercent !== null ? (
                             <>

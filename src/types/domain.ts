@@ -104,6 +104,9 @@ export interface Topic {
   defaultQuestionCount?: number;
   defaultRatios?: Record<Difficulty, number>;
   defaultPassThresholdPercent?: number;
+  isLocked?: boolean;
+  lockReason?: string;
+  lessonCode?: string;
 }
 
 export interface TopicWithStats extends Topic {
@@ -127,6 +130,8 @@ export interface Lesson {
   title: string;
   summary: string;
   topics: Topic[];
+  isLocked?: boolean;
+  lessonCode?: string;
 }
 
 export interface Chapter {
@@ -147,6 +152,7 @@ export interface Course {
   allowedClassIds: string[];
   chapters: Chapter[];
   courseLessons?: CourseLesson[];
+  lockedTopicIds?: string[];
 }
 
 export interface QuestionOption {
@@ -229,6 +235,13 @@ export interface StartAttemptConfigInput {
 export interface StartAttemptInput {
   topicId: string;
   config?: StartAttemptConfigInput;
+  forceNew?: boolean;
+}
+
+export interface StartCourseExamInput {
+  courseId: string;
+  questionCount: 20 | 30;
+  ratios?: Record<Difficulty, number>;
   forceNew?: boolean;
 }
 
@@ -583,6 +596,7 @@ export interface CourseLesson {
   sortOrder: number;
   backingTopicId: string;
   questionCount: number;
+  isLocked?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -604,6 +618,7 @@ export interface CourseSection {
   courseTitle?: string;
   declaredSize: number;
   accountCount: number;
+  unlockedTopicIds?: string[] | null;
   status: CourseSectionStatus;
   createdBy: string | null;
   createdAt: string;
@@ -616,6 +631,7 @@ export interface CourseSectionInput {
   courseId: string;
   declaredSize: number;
   status?: CourseSectionStatus;
+  unlockedTopicIds?: string[] | null;
 }
 
 export interface SectionEnrollment {
@@ -628,6 +644,7 @@ export interface SectionEnrollment {
   firstName?: string;
   fullName: string;
   status: AccessStatus;
+  unlockedTopicIds?: string[] | null;
   createdAt: string;
   updatedAt: string;
 }

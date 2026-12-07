@@ -34,6 +34,7 @@ import type {
   SaveResponseResult,
   SectionEnrollment,
   StartAttemptInput,
+  StartCourseExamInput,
   StudentClass,
   StudentClassInput,
   StudentClassMember,
@@ -152,6 +153,15 @@ export class ApiDataService implements IDataService {
 
   public startAttempt(input: StartAttemptInput): Promise<ActiveAttemptPayload> {
     return this.client.post<ActiveAttemptPayload>('/api/attempts/start', input);
+  }
+
+  public startCourseExam(
+    input: StartCourseExamInput,
+  ): Promise<ActiveAttemptPayload> {
+    return this.client.post<ActiveAttemptPayload>(
+      '/api/attempts/start-course-exam',
+      input,
+    );
   }
 
   public getAttempt(attemptId: string): Promise<ActiveAttemptPayload> {
@@ -751,6 +761,17 @@ export class ApiDataService implements IDataService {
     );
   }
 
+  public async updateCourseLessonLock(
+    courseId: string,
+    topicId: string,
+    isLocked: boolean,
+  ): Promise<{ courseId: string; lockedTopicIds: string[] }> {
+    return this.client.patch<{ courseId: string; lockedTopicIds: string[] }>(
+      `/api/teacher/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(topicId)}/lock`,
+      { isLocked },
+    );
+  }
+
   public async listCourseSections(): Promise<CourseSection[]> {
     const res = await this.client.get<{ sections: CourseSection[] }>('/api/teacher/sections');
     return res.sections;
@@ -798,7 +819,10 @@ export class ApiDataService implements IDataService {
   public async updateSectionEnrollment(
     sectionId: string,
     enrollmentId: string,
-    input: { status: SectionEnrollment['status'] },
+    input: {
+      status?: SectionEnrollment['status'];
+      unlockedTopicIds?: string[] | null;
+    },
   ): Promise<SectionEnrollment> {
     const res = await this.client.patch<{ enrollment: SectionEnrollment }>(
       `/api/teacher/sections/${encodeURIComponent(sectionId)}/enrollments/${encodeURIComponent(enrollmentId)}`,

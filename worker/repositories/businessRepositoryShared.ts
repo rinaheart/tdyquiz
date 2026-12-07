@@ -515,3 +515,274 @@ export async function resolveAccessibleCourseIds(
 
   return accessibleCourses;
 }
+
+// ============================================================================
+// PER-LESSON ACCESS CONTROL HELPERS (Course / LHP Section / Student Enrollment)
+// Stored in system_settings keys:
+//   - lesson_access:course:<courseId>      -> { lockedTopicIds: string[] }
+//   - lesson_access:section:<sectionId>    -> { unlockedTopicIds: string[] | null }
+//   - lesson_access:enrollment:<enrollId>  -> { unlockedTopicIds: string[] | null }
+// ============================================================================
+
+export async function readCourseLockedTopicIdsMap(
+  db: D1DatabaseLike,
+): Promise<Map<string, Set<string>>> {
+  const res = await db
+    .prepare(
+      `SELECT key, value_json
+       FROM system_settings
+       WHERE key LIKE 'lesson_access:course:%'`,
+    )
+    .all<{ key: string; value_json: string }>();
+
+  const map = new Map<string, Set<string>>();
+  for (const row of res.results ?? []) {
+    const courseId = row.key.slice('lesson_access:course:'.length);
+    try {
+      const parsed = JSON.parse(row.value_json) as { lockedTopicIds?: unknown };
+      if (Array.isArray(parsed.lockedTopicIds)) {
+        map.set(
+          courseId,
+          new Set(
+            parsed.lockedTopicIds.filter((id): id is string => typeof id === 'string' && id.length > 0),
+          ),
+        );
+      }
+    } catch {
+      // ignore malformed
+    }
+  }
+  return map;
+}
+
+export async function writeCourseLessonLock(
+  db: D1DatabaseLike,
+  courseId: string,
+  topicId: string,
+  isLocked: boolean,
+): Promise<string[]> {
+  const key = `lesson_access:course:${courseId}`;
+  const existing = await db
+    .prepare(`SELECT value_json FROM system_settings WHERE key = ?1 LIMIT 1`)
+    .bind(key)
+    .first<{ value_json: string }>();
+
+  const lockedSet = new Set<string>();
+  if (existing?.value_json) {
+    try {
+      const parsed = JSON.parse(existing.value_json) as { lockedTopicIds?: unknown };
+      if (Array.isArray(parsed.lockedTopicIds)) {
+        for (const id of parsed.lockedTopicIds) {
+          if (typeof id === 'string' && id.trim()) lockedSet.add(id.trim());
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (isLocked) {
+    lockedSet.add(topicId);
+  } else {
+    lockedSet.delete(topicId);
+  }
+
+  const lockedTopicIds = Array.from(lockedSet);
+  const nowIso = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO system_settings (key, value_json, updated_at)
+       VALUES (?1, ?2, ?3)
+       ON CONFLICT(key) DO UPDATE SET
+         value_json = excluded.value_json,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(key, JSON.stringify({ lockedTopicIds }), nowIso)
+    .run();
+
+  return lockedTopicIds;
+}
+
+export async function readSectionUnlockedTopicIdsMap(
+  db: D1DatabaseLike,
+): Promise<Map<string, string[] | null>> {
+  const res = await db
+    .prepare(
+      `SELECT key, value_json
+       FROM system_settings
+       WHERE key LIKE 'lesson_access:section:%'`,
+    )
+    .all<{ key: string; value_json: string }>();
+
+  const map = new Map<string, string[] | null>();
+  for (const row of res.results ?? []) {
+    const sectionId = row.key.slice('lesson_access:section:'.length);
+    try {
+      const parsed = JSON.parse(row.value_json) as { unlockedTopicIds?: unknown };
+      if (Array.isArray(parsed.unlockedTopicIds)) {
+        map.set(
+          sectionId,
+          parsed.unlockedTopicIds.filter((id): id is string => typeof id === 'string' && id.length > 0),
+        );
+      } else {
+        map.set(sectionId, null);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return map;
+}
+
+export async function writeSectionUnlockedTopicIds(
+  db: D1DatabaseLike,
+  sectionId: string,
+  unlockedTopicIds: string[] | null,
+): Promise<void> {
+  const key = `lesson_access:section:${sectionId}`;
+  const nowIso = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO system_settings (key, value_json, updated_at)
+       VALUES (?1, ?2, ?3)
+       ON CONFLICT(key) DO UPDATE SET
+         value_json = excluded.value_json,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(key, JSON.stringify({ unlockedTopicIds }), nowIso)
+    .run();
+}
+
+export async function readEnrollmentUnlockedTopicIdsMap(
+  db: D1DatabaseLike,
+): Promise<Map<string, string[] | null>> {
+  const res = await db
+    .prepare(
+      `SELECT key, value_json
+       FROM system_settings
+       WHERE key LIKE 'lesson_access:enrollment:%'`,
+    )
+    .all<{ key: string; value_json: string }>();
+
+  const map = new Map<string, string[] | null>();
+  for (const row of res.results ?? []) {
+    const enrollmentId = row.key.slice('lesson_access:enrollment:'.length);
+    try {
+      const parsed = JSON.parse(row.value_json) as { unlockedTopicIds?: unknown };
+      if (Array.isArray(parsed.unlockedTopicIds)) {
+        map.set(
+          enrollmentId,
+          parsed.unlockedTopicIds.filter((id): id is string => typeof id === 'string' && id.length > 0),
+        );
+      } else {
+        map.set(enrollmentId, null);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return map;
+}
+
+export async function writeEnrollmentUnlockedTopicIds(
+  db: D1DatabaseLike,
+  enrollmentId: string,
+  unlockedTopicIds: string[] | null,
+): Promise<void> {
+  const key = `lesson_access:enrollment:${enrollmentId}`;
+  const nowIso = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO system_settings (key, value_json, updated_at)
+       VALUES (?1, ?2, ?3)
+       ON CONFLICT(key) DO UPDATE SET
+         value_json = excluded.value_json,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(key, JSON.stringify({ unlockedTopicIds }), nowIso)
+    .run();
+}
+
+/**
+ * Resolves whether each topic in a course is locked or unlocked for the current principal.
+ * Returns a function `(courseId: string, topicId: string) => { isLocked: boolean; lockReason?: string }`.
+ */
+export async function buildTopicAccessResolverForPrincipal(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+): Promise<(courseId: string, topicId: string) => { isLocked: boolean; lockReason?: string }> {
+  const [courseLocksMap, sectionUnlocksMap, enrollmentUnlocksMap, activeEnrollmentsRes] =
+    await Promise.all([
+      readCourseLockedTopicIdsMap(db),
+      readSectionUnlockedTopicIdsMap(db),
+      readEnrollmentUnlockedTopicIdsMap(db),
+      db
+        .prepare(
+          `SELECT se.id AS enrollment_id, se.section_id, cs.course_id
+           FROM section_enrollments se
+           INNER JOIN course_sections cs ON cs.id = se.section_id
+           WHERE se.email = ?1
+             AND se.status = 'active'
+             AND cs.status = 'active'`,
+        )
+        .bind(principal.email)
+        .all<{ enrollment_id: string; section_id: string; course_id: string }>(),
+    ]);
+
+  const enrollmentsByCourse = new Map<
+    string,
+    Array<{ enrollmentId: string; sectionId: string }>
+  >();
+  for (const row of activeEnrollmentsRes.results ?? []) {
+    const arr = enrollmentsByCourse.get(row.course_id) ?? [];
+    arr.push({ enrollmentId: row.enrollment_id, sectionId: row.section_id });
+    enrollmentsByCourse.set(row.course_id, arr);
+  }
+
+  return (courseId: string, topicId: string) => {
+    const courseLocked = courseLocksMap.get(courseId);
+    if (courseLocked && courseLocked.has(topicId)) {
+      return {
+        isLocked: true,
+        lockReason: 'Bài học đang được giảng viên khóa ở cấp Học phần.',
+      };
+    }
+
+    if (principal.role === 'owner' || principal.role === 'teacher') {
+      return { isLocked: false };
+    }
+
+    const enrollments = enrollmentsByCourse.get(courseId) ?? [];
+    if (enrollments.length === 0) {
+      // Student accessed course via legacy course_classes -> unlocked unless course-locked
+      return { isLocked: false };
+    }
+
+    // Check if at least one active LHP enrollment permits this topicId
+    let anyUnrestricted = false;
+    const allowedSet = new Set<string>();
+
+    for (const enr of enrollments) {
+      const enrList = enrollmentUnlocksMap.get(enr.enrollmentId);
+      if (Array.isArray(enrList)) {
+        for (const id of enrList) allowedSet.add(id);
+        continue;
+      }
+      const secList = sectionUnlocksMap.get(enr.sectionId);
+      if (Array.isArray(secList)) {
+        for (const id of secList) allowedSet.add(id);
+        continue;
+      }
+      anyUnrestricted = true;
+    }
+
+    if (anyUnrestricted || allowedSet.has(topicId)) {
+      return { isLocked: false };
+    }
+
+    return {
+      isLocked: true,
+      lockReason: 'Chưa được mở quyền truy cập bài học này trong Lớp học phần (LHP).',
+    };
+  };
+}

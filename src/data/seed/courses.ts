@@ -51,6 +51,24 @@ export const SEED_COURSES: Course[] = [
               },
             ],
           },
+          {
+            id: 'les-res-1-3',
+            title: 'Bài 3: Chọn mẫu và cỡ mẫu nghiên cứu',
+            summary:
+              'Kỹ thuật chọn mẫu xác suất, chọn mẫu phi xác suất, ước lượng cỡ mẫu và kiểm soát sai số chọn mẫu.',
+            topics: [
+              {
+                id: 'topic-research-sampling',
+                courseId: 'course-research',
+                chapterId: 'chap-res-1',
+                lessonId: 'les-res-1-3',
+                title: 'Kỹ thuật chọn mẫu và tính cỡ mẫu',
+                description:
+                  'Ôn tập chọn mẫu ngẫu nhiên đơn, hệ thống, phân tầng, chọn mẫu cụm và các tham số tính cỡ mẫu nghiên cứu.',
+                estimatedMinutes: 12,
+              },
+            ],
+          },
         ],
       },
     ],

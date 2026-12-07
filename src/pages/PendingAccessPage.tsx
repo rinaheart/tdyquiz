@@ -10,6 +10,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAppServices } from '../app/providers';
 import { DemoModeBanner, LoadingState } from '../components/common/StateViews';
+import { StudentWorkflowAuditPanel } from '../components/common/StudentWorkflowAuditPanel';
 import { TdyQuizLogo } from '../components/common/TdyQuizLogo';
 import type { AccessRequest, DemoClass } from '../types/domain';
 import { formatDateTimeVi } from '../utils/format';
@@ -367,7 +368,7 @@ export function PendingAccessPage() {
           /* Unregistered Email -> Access Request Form */
           <section className="mt-6 rounded-[28px] border border-[#BEC9C6]/65 bg-white p-6 shadow-xs sm:p-8">
             <h1 className="text-xl font-bold tracking-tight text-[#191C1C]">
-              Email chưa có trong danh sách truy cập
+              Email chưa có trong danh sách truy cập — Tự đăng ký Lớp SV hành chính
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-[#3F4947]">
               {isDemoMode
@@ -376,8 +377,12 @@ export function PendingAccessPage() {
               <span className="font-mono font-medium text-[#191C1C]">
                 {session.email}
               </span>
-              . Email này chưa nằm trong Accept List của lớp. Hãy điền thông tin
-              bên dưới để gửi yêu cầu truy cập tới giảng viên.
+              . Khi đăng nhập lần đầu mà chưa có trong Accept List, bạn hãy chọn{' '}
+              <strong className="text-[#00443E]">
+                Lớp sinh viên hành chính / niên khóa (Lớp SV)
+              </strong>{' '}
+              bên dưới để gửi yêu cầu. Sau khi Giảng viên phê duyệt vào Lớp SV, bạn sẽ được gán vào{' '}
+              <strong>Lớp học phần (LHP)</strong> và cấp quyền truy cập theo từng bài học (<code className="font-mono">B01..Bxx</code>).
             </p>
 
             {existingRequest?.status === 'rejected' ? (
@@ -423,7 +428,7 @@ export function PendingAccessPage() {
                     htmlFor="req-class"
                     className="block text-sm font-semibold text-[#191C1C]"
                   >
-                    Lớp học <span className="text-[#BA1A1A]">*</span>
+                    Lớp SV hành chính (Niên khóa) <span className="text-[#BA1A1A]">*</span>
                   </label>
                   <select
                     id="req-class"
@@ -505,6 +510,10 @@ export function PendingAccessPage() {
             </form>
           </section>
         )}
+
+        <div className="mt-6">
+          <StudentWorkflowAuditPanel defaultExpanded={false} compact />
+        </div>
       </main>
     </div>
   );

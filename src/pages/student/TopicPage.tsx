@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock,
   FileCheck2,
+  Lock,
   Play,
   PlayCircle,
   SlidersHorizontal,
@@ -285,6 +286,7 @@ export function TopicPage() {
 
   const canStartNew =
     !starting &&
+    !topic?.isLocked &&
     !configError &&
     shortages.length === 0 &&
     allocation !== null;
@@ -338,6 +340,25 @@ export function TopicPage() {
               <p className="mt-2 text-sm leading-relaxed text-[#3F4947] sm:text-[15px]">
                 {topic.description}
               </p>
+
+              {topic.isLocked ? (
+                <div
+                  className="mt-4 flex items-start gap-3 rounded-[18px] border border-[#BA1A1A]/30 bg-[#FFDAD6]/45 p-4 text-sm text-[#93000A]"
+                  role="alert"
+                  data-testid="topic-locked-alert"
+                >
+                  <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#BA1A1A]" />
+                  <div>
+                    <p className="font-bold">
+                      Bài học này hiện chưa được mở quyền truy cập
+                    </p>
+                    <p className="mt-1 text-xs">
+                      {topic.lockReason ??
+                        'Vui lòng liên hệ giảng viên phụ trách học phần hoặc Lớp học phần để được mở khóa bài học này.'}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
 
               <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#3F4947] tabular-nums">
                 <span className="inline-flex items-center gap-1">

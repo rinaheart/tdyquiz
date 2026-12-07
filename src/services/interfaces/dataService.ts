@@ -35,6 +35,7 @@ import type {
   SaveResponseResult,
   SectionEnrollment,
   StartAttemptInput,
+  StartCourseExamInput,
   StudentClass,
   StudentClassInput,
   StudentClassMember,
@@ -72,6 +73,7 @@ export interface IDataService {
   getStudentDashboard(): Promise<StudentDashboardSummary>;
 
   startAttempt(input: StartAttemptInput): Promise<ActiveAttemptPayload>;
+  startCourseExam(input: StartCourseExamInput): Promise<ActiveAttemptPayload>;
   getAttempt(attemptId: string): Promise<ActiveAttemptPayload>;
   saveResponse(input: SaveResponseInput): Promise<SaveResponseResult>;
   toggleFlagQuestion(attemptId: string, questionId: string): Promise<string[]>;
@@ -176,6 +178,11 @@ export interface IDataService {
   updateCourse(id: string, input: Partial<CourseSetupInput>): Promise<Course>;
   getCourseLessons(courseId: string): Promise<CourseLesson[]>;
   syncCourseLessons(courseId: string, rawLines: string): Promise<CourseLessonsSyncResult>;
+  updateCourseLessonLock(
+    courseId: string,
+    topicId: string,
+    isLocked: boolean,
+  ): Promise<{ courseId: string; lockedTopicIds: string[] }>;
 
   listCourseSections(): Promise<CourseSection[]>;
   createCourseSection(input: CourseSectionInput): Promise<CourseSection>;
@@ -189,7 +196,7 @@ export interface IDataService {
   updateSectionEnrollment(
     sectionId: string,
     enrollmentId: string,
-    input: { status: SectionEnrollment['status'] },
+    input: { status?: SectionEnrollment['status']; unlockedTopicIds?: string[] | null },
   ): Promise<SectionEnrollment>;
   deleteSectionEnrollment(sectionId: string, enrollmentId: string): Promise<void>;
 

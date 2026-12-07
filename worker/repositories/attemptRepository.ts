@@ -12,6 +12,7 @@ import type {
   SaveResponseInput,
   SaveResponseResult,
   StartAttemptInput,
+  StartCourseExamInput,
   StudentDashboardSummary,
   StudentQuestionPayload,
   TeacherDashboardSummary,
@@ -29,6 +30,7 @@ import type { VerifiedPrincipal } from '../middleware/authMiddleware';
 import {
   type FrozenQuestionSnapshot,
   assertTeacherOrOwner,
+  buildTopicAccessResolverForPrincipal,
   resolveAccessibleCourseIds,
   resolveTeacherManagedCourseIds,
 } from './businessRepositoryShared';
@@ -238,12 +240,24 @@ export async function startPracticeAttempt(
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy chủ đề luyện tập.');
   }
 
-  const accessibleCourses = await resolveAccessibleCourseIds(db, principal);
+  const [accessibleCourses, resolveTopicAccess] = await Promise.all([
+    resolveAccessibleCourseIds(db, principal),
+    buildTopicAccessResolverForPrincipal(db, principal),
+  ]);
   if (!accessibleCourses.has(topicRow.course_id)) {
     throw new ApiHttpError(
       403,
       'FORBIDDEN',
       'Bạn chưa được cấp quyền truy cập khóa học/chủ đề này.',
+    );
+  }
+
+  const lessonAccess = resolveTopicAccess(topicRow.course_id, topicRow.id);
+  if (lessonAccess.isLocked) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      lessonAccess.lockReason ?? 'Bài học này đang tạm khóa, chưa được cấp quyền làm bài.',
     );
   }
 
@@ -534,6 +548,311 @@ export async function startPracticeAttempt(
     id: attemptId,
     user_id: principal.userId,
     topic_id: input.topicId,
+    status: 'in_progress',
+    config_json: configJson,
+    started_at: nowIso,
+    submitted_at: null,
+  });
+}
+
+export async function startCourseExamAttempt(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  input: StartCourseExamInput,
+): Promise<ActiveAttemptPayload> {
+  const courseId = typeof input?.courseId === 'string' ? input.courseId.trim() : '';
+  if (!courseId) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Thiếu mã học phần (courseId).');
+  }
+  const requestedCount = input?.questionCount;
+  if (requestedCount !== 20 && requestedCount !== 30) {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      'Đề kiểm tra tổng hợp học phần chỉ hỗ trợ tùy chọn 20 câu hoặc 30 câu.',
+    );
+  }
+
+  const courseRow = await db
+    .prepare(
+      `SELECT id, code, title, is_archived
+       FROM courses
+       WHERE id = ?1
+       LIMIT 1`,
+    )
+    .bind(courseId)
+    .first<{ id: string; code: string; title: string; is_archived: number }>();
+
+  if (!courseRow || courseRow.is_archived === 1) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy học phần.');
+  }
+
+  const [accessibleCourses, resolveTopicAccess, topicsRes] = await Promise.all([
+    resolveAccessibleCourseIds(db, principal),
+    buildTopicAccessResolverForPrincipal(db, principal),
+    db
+      .prepare(
+        `SELECT id, chapter_id, lesson_id, default_pass_threshold_percent
+         FROM topics
+         WHERE course_id = ?1
+           AND is_archived = 0
+           AND is_published = 1
+         ORDER BY sort_order ASC, created_at ASC`,
+      )
+      .bind(courseId)
+      .all<{
+        id: string;
+        chapter_id: string;
+        lesson_id: string;
+        default_pass_threshold_percent: number;
+      }>(),
+  ]);
+
+  if (!accessibleCourses.has(courseId)) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Bạn chưa được cấp quyền truy cập học phần này.',
+    );
+  }
+
+  const approvedTopics = (topicsRes.results ?? []).filter(
+    (t) => !resolveTopicAccess(courseId, t.id).isLocked,
+  );
+
+  if (approvedTopics.length === 0) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Chưa có bài học nào trong học phần này được mở quyền truy cập để tạo đề tổng hợp.',
+    );
+  }
+
+  // Ensure backing synthetic topic for course-level comprehensive exam (is_published = 0 so it never pollutes regular lesson lists)
+  const syntheticTopicId = `topic-course-exam-${courseId}`;
+  const syntheticTitle = `Đề kiểm tra tổng hợp (${requestedCount} câu) — ${courseRow.title}`;
+  const firstApproved = approvedTopics[0];
+  const nowIso = new Date().toISOString();
+
+  await db
+    .prepare(
+      `INSERT INTO topics (
+         id, course_id, chapter_id, lesson_id, title, description, estimated_minutes,
+         default_question_count, default_easy_ratio, default_medium_ratio, default_hard_ratio,
+         default_pass_threshold_percent, sort_order, is_published, is_archived, created_at, updated_at
+       )
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 30, 50, 20, ?9, 999, 0, 0, ?10, ?10)
+       ON CONFLICT(id) DO UPDATE SET
+         title = excluded.title,
+         description = excluded.description,
+         estimated_minutes = excluded.estimated_minutes,
+         default_question_count = excluded.default_question_count,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(
+      syntheticTopicId,
+      courseId,
+      firstApproved.chapter_id,
+      firstApproved.lesson_id,
+      syntheticTitle,
+      `Tổng hợp ngẫu nhiên từ ${approvedTopics.length} bài học đã được duyệt của học phần ${courseRow.title}.`,
+      requestedCount === 30 ? 35 : 25,
+      requestedCount,
+      firstApproved.default_pass_threshold_percent || 80,
+      nowIso,
+    )
+    .run();
+
+  const existingInProgress = await db
+    .prepare(
+      `SELECT id, user_id, topic_id, status, config_json, started_at, submitted_at
+       FROM attempts
+       WHERE user_id = ?1
+         AND topic_id = ?2
+         AND status = 'in_progress'
+         AND mode = 'practice'
+       LIMIT 1`,
+    )
+    .bind(principal.userId, syntheticTopicId)
+    .first<{
+      id: string;
+      user_id: string;
+      topic_id: string;
+      status: 'in_progress' | 'submitted';
+      config_json: string;
+      started_at: string;
+      submitted_at: string | null;
+    }>();
+
+  if (existingInProgress && !input.forceNew) {
+    const existingCfg = JSON.parse(existingInProgress.config_json) as QuizConfig;
+    if (existingCfg.questionCount === requestedCount) {
+      return buildSanitizedActiveAttemptPayload(db, existingInProgress);
+    }
+  }
+
+  const approvedTopicIds = approvedTopics.map((t) => t.id);
+  const placeholders = approvedTopicIds.map((_, idx) => `?${idx + 1}`).join(', ');
+
+  const [questionsRes, optionsRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, topic_id, difficulty, stem, correct_option_id, explanation, version
+         FROM questions
+         WHERE topic_id IN (${placeholders})
+           AND status = 'published'`,
+      )
+      .bind(...approvedTopicIds)
+      .all<{
+        id: string;
+        topic_id: string;
+        difficulty: Difficulty;
+        stem: string;
+        correct_option_id: string;
+        explanation: string;
+        version: number;
+      }>(),
+    db
+      .prepare(
+        `SELECT qo.question_id, qo.option_id, qo.option_text
+         FROM question_options qo
+         INNER JOIN questions q ON q.id = qo.question_id
+         WHERE q.topic_id IN (${placeholders})
+           AND q.status = 'published'
+         ORDER BY qo.sort_order ASC`,
+      )
+      .bind(...approvedTopicIds)
+      .all<{ question_id: string; option_id: string; option_text: string }>(),
+  ]);
+
+  const optionsByQuestion = new Map<string, QuestionOption[]>();
+  for (const opt of optionsRes.results ?? []) {
+    const arr = optionsByQuestion.get(opt.question_id) ?? [];
+    arr.push({ id: opt.option_id, text: opt.option_text });
+    optionsByQuestion.set(opt.question_id, arr);
+  }
+
+  const questionPool: Array<Question & { version: number }> = (questionsRes.results ?? []).map(
+    (q) => ({
+      id: q.id,
+      topicId: q.topic_id,
+      difficulty: q.difficulty,
+      stem: q.stem,
+      options: optionsByQuestion.get(q.id) ?? [],
+      correctOptionId: q.correct_option_id,
+      explanation: q.explanation,
+      version: q.version,
+    }),
+  );
+
+  if (questionPool.length < requestedCount) {
+    throw new ApiHttpError(
+      409,
+      'INSUFFICIENT_QUESTIONS',
+      `Tổng số câu hỏi trong ${approvedTopics.length} bài đã được duyệt hiện có ${questionPool.length} câu, chưa đủ để tạo đề kiểm tra tổng hợp ${requestedCount} câu.`,
+    );
+  }
+
+  const availableCounts: Record<Difficulty, number> = {
+    easy: 0,
+    medium: 0,
+    hard: 0,
+  };
+  for (const q of questionPool) {
+    availableCounts[q.difficulty] += 1;
+  }
+
+  const preferredRatios =
+    input.ratios &&
+    typeof input.ratios.easy === 'number' &&
+    typeof input.ratios.medium === 'number' &&
+    typeof input.ratios.hard === 'number' &&
+    input.ratios.easy + input.ratios.medium + input.ratios.hard === 100
+      ? input.ratios
+      : DEFAULT_QUIZ_CONFIG.ratios;
+
+  const autoFeasible = resolveFeasibleQuizConfig({
+    availableCounts,
+    preferredQuestionCount: requestedCount,
+    preferredRatios,
+  });
+
+  const config: QuizConfig = {
+    questionCount: requestedCount,
+    ratios: autoFeasible.ratios,
+    passThresholdPercent: firstApproved.default_pass_threshold_percent || 80,
+  };
+
+  let blueprint;
+  try {
+    blueprint = generateAttemptBlueprint(questionPool, config);
+  } catch (err) {
+    if (err instanceof InsufficientQuestionsError) {
+      throw new ApiHttpError(409, 'INSUFFICIENT_QUESTIONS', err.message, {
+        details: { shortages: err.shortages },
+      });
+    }
+    throw err;
+  }
+
+  if (existingInProgress) {
+    await submitPracticeAttempt(db, principal, existingInProgress.id);
+  }
+
+  const poolById = new Map(questionPool.map((q) => [q.id, q]));
+  const attemptId = `att-${crypto.randomUUID()}`;
+  const configJson = JSON.stringify(config);
+
+  const batchStmts: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `INSERT INTO attempts (
+           id, user_id, topic_id, exam_session_id, mode, status, config_json, started_at, expires_at, submitted_at
+         )
+         VALUES (?1, ?2, ?3, NULL, 'practice', 'in_progress', ?4, ?5, NULL, NULL)`,
+      )
+      .bind(attemptId, principal.userId, syntheticTopicId, configJson, nowIso),
+  ];
+
+  blueprint.questionIds.forEach((qid, index) => {
+    const q = poolById.get(qid)!;
+    const frozenSnapshot: FrozenQuestionSnapshot = {
+      id: q.id,
+      topicId: q.topicId,
+      version: q.version,
+      difficulty: q.difficulty,
+      stem: q.stem,
+      options: q.options,
+      correctOptionId: q.correctOptionId,
+      explanation: q.explanation,
+    };
+    const optionOrder = blueprint.optionOrders[qid] ?? q.options.map((o) => o.id);
+
+    batchStmts.push(
+      db
+        .prepare(
+          `INSERT INTO attempt_items (
+             attempt_id, question_id, display_order, question_version, option_order_json, is_flagged, question_snapshot_json
+           )
+           VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)`,
+        )
+        .bind(
+          attemptId,
+          qid,
+          index + 1,
+          q.version,
+          JSON.stringify(optionOrder),
+          JSON.stringify(frozenSnapshot),
+        ),
+    );
+  });
+
+  await db.batch(batchStmts);
+
+  return buildSanitizedActiveAttemptPayload(db, {
+    id: attemptId,
+    user_id: principal.userId,
+    topic_id: syntheticTopicId,
     status: 'in_progress',
     config_json: configJson,
     started_at: nowIso,

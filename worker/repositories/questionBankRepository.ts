@@ -38,6 +38,8 @@ import {
   assertTeacherOrOwner,
   assertTeacherTopicManagePermission,
   buildAuditLogStatement,
+  buildTopicAccessResolverForPrincipal,
+  readCourseLockedTopicIdsMap,
   resolveAccessibleCourseIds,
   resolveTeacherManagedCourseIds,
 } from './businessRepositoryShared';
@@ -51,7 +53,16 @@ export async function getCatalogForPrincipal(
     return [];
   }
 
-  const [coursesRes, courseClassesRes, chaptersRes, lessonsRes, topicsRes] = await Promise.all([
+  const [
+    coursesRes,
+    courseClassesRes,
+    chaptersRes,
+    lessonsRes,
+    topicsRes,
+    courseLessonsRes,
+    resolveTopicAccess,
+    courseLocksMap,
+  ] = await Promise.all([
     db
       .prepare(
         `SELECT id, code, title, description, instructor_name
@@ -108,7 +119,20 @@ export async function getCatalogForPrincipal(
         default_pass_threshold_percent: number;
         sort_order: number;
       }>(),
+    db
+      .prepare(
+        `SELECT backing_topic_id, lesson_code
+         FROM course_lessons`,
+      )
+      .all<{ backing_topic_id: string; lesson_code: string }>(),
+    buildTopicAccessResolverForPrincipal(db, principal),
+    readCourseLockedTopicIdsMap(db),
   ]);
+
+  const lessonCodeByTopicId = new Map<string, string>();
+  for (const cl of courseLessonsRes.results ?? []) {
+    lessonCodeByTopicId.set(cl.backing_topic_id, cl.lesson_code);
+  }
 
   const classIdsByCourse = new Map<string, string[]>();
   for (const cc of courseClassesRes.results ?? []) {
@@ -140,6 +164,8 @@ export async function getCatalogForPrincipal(
     ) {
       continue;
     }
+    const accessInfo = resolveTopicAccess(t.course_id, t.id);
+    const lessonCode = lessonCodeByTopicId.get(t.id);
     const arr = topicsByLesson.get(t.lesson_id) ?? [];
     arr.push({
       id: t.id,
@@ -156,18 +182,27 @@ export async function getCatalogForPrincipal(
         hard: t.default_hard_ratio,
       },
       defaultPassThresholdPercent: t.default_pass_threshold_percent,
+      isLocked: accessInfo.isLocked,
+      ...(accessInfo.lockReason ? { lockReason: accessInfo.lockReason } : {}),
+      ...(lessonCode ? { lessonCode } : {}),
     });
     topicsByLesson.set(t.lesson_id, arr);
   }
 
   const lessonsByChapter = new Map<string, Lesson[]>();
   for (const l of lessonsRes.results ?? []) {
+    const lessonTopics = topicsByLesson.get(l.id) ?? [];
+    const allTopicsLocked =
+      lessonTopics.length > 0 && lessonTopics.every((tp) => tp.isLocked === true);
+    const firstCode = lessonTopics.find((tp) => tp.lessonCode)?.lessonCode;
     const arr = lessonsByChapter.get(l.chapter_id) ?? [];
     arr.push({
       id: l.id,
       title: l.title,
       summary: l.summary,
-      topics: topicsByLesson.get(l.id) ?? [],
+      topics: lessonTopics,
+      isLocked: allTopicsLocked,
+      ...(firstCode ? { lessonCode: firstCode } : {}),
     });
     lessonsByChapter.set(l.chapter_id, arr);
   }
@@ -186,15 +221,21 @@ export async function getCatalogForPrincipal(
 
   return (coursesRes.results ?? [])
     .filter((c) => accessibleIds.has(c.id))
-    .map((c) => ({
-      id: c.id,
-      code: c.code,
-      title: c.title,
-      description: c.description,
-      instructorName: c.instructor_name,
-      allowedClassIds: classIdsByCourse.get(c.id) ?? [],
-      chapters: chaptersByCourse.get(c.id) ?? [],
-    }));
+    .map((c) => {
+      const lockedSet = courseLocksMap.get(c.id);
+      return {
+        id: c.id,
+        code: c.code,
+        title: c.title,
+        description: c.description,
+        instructorName: c.instructor_name,
+        allowedClassIds: classIdsByCourse.get(c.id) ?? [],
+        chapters: chaptersByCourse.get(c.id) ?? [],
+        ...(lockedSet && lockedSet.size > 0
+          ? { lockedTopicIds: Array.from(lockedSet) }
+          : {}),
+      };
+    });
 }
 
 export async function listTopicsWithStatsForPrincipal(
@@ -207,7 +248,14 @@ export async function listTopicsWithStatsForPrincipal(
     return [];
   }
 
-  const [topicsRes, questionCountsRes, attemptsRes, resultsRes] = await Promise.all([
+  const [
+    topicsRes,
+    questionCountsRes,
+    attemptsRes,
+    resultsRes,
+    courseLessonsRes,
+    resolveTopicAccess,
+  ] = await Promise.all([
     db
       .prepare(
         `SELECT
@@ -279,7 +327,19 @@ export async function listTopicsWithStatsForPrincipal(
       )
       .bind(principal.userId)
       .all<{ topic_id: string; completed_cnt: number; best_score: number | null }>(),
+    db
+      .prepare(
+        `SELECT backing_topic_id, lesson_code
+         FROM course_lessons`,
+      )
+      .all<{ backing_topic_id: string; lesson_code: string }>(),
+    buildTopicAccessResolverForPrincipal(db, principal),
   ]);
+
+  const lessonCodeByTopicId = new Map<string, string>();
+  for (const cl of courseLessonsRes.results ?? []) {
+    lessonCodeByTopicId.set(cl.backing_topic_id, cl.lesson_code);
+  }
 
   const countsMap = new Map<
     string,
@@ -315,6 +375,8 @@ export async function listTopicsWithStatsForPrincipal(
       const qCounts = countsMap.get(t.id) ?? { total: 0, easy: 0, medium: 0, hard: 0 };
       const inProgressId = inProgressByTopic.get(t.id) ?? null;
       const st = statsByTopic.get(t.id) ?? { completedCount: 0, bestScore: null };
+      const accessInfo = resolveTopicAccess(t.course_id, t.id);
+      const lessonCode = lessonCodeByTopicId.get(t.id);
 
       return {
         id: t.id,
@@ -331,6 +393,9 @@ export async function listTopicsWithStatsForPrincipal(
           hard: t.default_hard_ratio,
         },
         defaultPassThresholdPercent: t.default_pass_threshold_percent,
+        isLocked: accessInfo.isLocked,
+        ...(accessInfo.lockReason ? { lockReason: accessInfo.lockReason } : {}),
+        ...(lessonCode ? { lessonCode } : {}),
         courseTitle: t.course_title,
         chapterTitle: t.chapter_title,
         lessonTitle: t.lesson_title,

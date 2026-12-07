@@ -18,6 +18,7 @@ import {
   ErrorState,
   LoadingState,
 } from '../../components/common/StateViews';
+import { StudentWorkflowAuditPanel } from '../../components/common/StudentWorkflowAuditPanel';
 import { AppShell } from '../../components/layout/AppShell';
 import { CourseSectionsTab } from './hierarchy/CourseSectionsTab';
 import { CoursesLessonsTab } from './hierarchy/CoursesLessonsTab';
@@ -430,11 +431,12 @@ export function OwnerSetupPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#172422]">
-              Thiết lập lớp học & học phần
+              Thiết lập Lớp SV, Học phần, LHP &amp; Phân quyền từng Bài học
             </h1>
             <p className="mt-1 text-sm text-[#5A6B68]">
-              Quản lý danh sách lớp học phần, phân công giảng viên và cấu trúc
-              Khóa học — Chương — Bài học — Chủ đề.
+              Luồng chuẩn đã tối ưu hóa: <strong>(1) Lớp SV hành chính</strong> →{' '}
+              <strong>(2) Học phần &amp; Bài (B01..Bxx)</strong> →{' '}
+              <strong>(3) Lớp học phần (LHP) &amp; Mở khóa từng bài</strong>.
             </p>
           </div>
           {activeTab === 'classes' ? (
@@ -448,6 +450,11 @@ export function OwnerSetupPage() {
             </button>
           ) : null}
         </div>
+
+        <StudentWorkflowAuditPanel
+          defaultExpanded={true}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+        />
 
         {/* Navigation Tabs — horizontal snap rail on mobile, wrapping on md+ */}
         <div className="relative">
@@ -596,7 +603,15 @@ export function OwnerSetupPage() {
           loading ? (
             <LoadingState label="Đang tải cấu hình lớp học và học phần..." />
           ) : activeTab === 'classes' ? (
-          <section className="rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6">
+          <section className="rounded-xl border border-[#DFE6E3] bg-white p-5 sm:p-6 space-y-4">
+            <div className="rounded-xl border border-[#C6E4DC] bg-[#EBF5F3]/70 p-4 text-xs text-[#0B5D56]">
+              <p className="font-bold">
+                Chế độ Tương thích Legacy (Đồng bộ 1-1 tự động với tab &quot;Lớp SV&quot;)
+              </p>
+              <p className="mt-1 text-[#172422]">
+                Khi bạn tạo <strong>Lớp SV hành chính</strong> ở tab <strong>Lớp SV</strong>, hệ thống đã tự động tạo và liên kết 1-1 một bản ghi tại bảng <code className="font-mono">classes</code> qua <code className="font-mono">linked_class_id</code> để sinh viên đăng nhập lần đầu có thể chọn lớp xin duyệt. Bạn nên ưu tiên tạo lớp mới tại tab <strong>Lớp SV</strong> (cho lớp niên khóa) hoặc <strong>Lớp học phần (LHP)</strong> (cho lớp môn học).
+              </p>
+            </div>
             <h2 className="text-base font-semibold text-[#172422]">
               Danh sách lớp học phần
             </h2>
