@@ -1,17 +1,31 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-canvas: #F6F8F7;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Stitch TdyQuiz Design System Tokens */
+  --color-canvas: #F8FAF8;
   --color-surface: #FFFFFF;
-  --color-border-subtle: #DFE6E3;
-  --color-primary: #0B5D56;
-  --color-primary-hover: #084741;
-  --color-primary-soft: #EBF5F3;
+  --color-surface-low: #F2F4F2;
+  --color-surface-mid: #ECEEED;
+  --color-border-subtle: #BEC9C6;
+  --color-outline-strong: #6F7977;
+
+  --color-primary: #00443E;
+  --color-primary-hover: #0B5D56;
+  --color-primary-soft: #CAE5E0;
+  --color-secondary-container: #CAE5E0;
+  --color-on-secondary: #4E6764;
   --color-accent: #2DD4BF;
-  --color-ink: #172422;
-  --color-ink-muted: #5A6B68;
+
+  --color-ink: #191C1C;
+  --color-ink-muted: #3F4947;
+
+  --color-error: #BA1A1A;
+  --color-error-container: #FFDAD6;
+  --color-on-error-container: #93000A;
 }
 
 @layer base {
@@ -22,7 +36,10 @@
     -webkit-text-size-adjust: 100%;
   }
 
-  h1, h2, h3 {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
     text-wrap: balance;
   }
 
@@ -44,15 +61,15 @@
   button:focus-visible,
   [role="tab"]:focus-visible,
   [role="radio"]:focus-visible {
-    outline: 2px solid #0B5D56;
+    outline: 2px solid #00443E;
     outline-offset: 2px;
   }
 
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    border-color: #0B5D56;
-    box-shadow: 0 0 0 3px rgb(11 93 86 / 0.18);
+    border-color: #00443E;
+    box-shadow: 0 0 0 3px rgb(0 68 62 / 0.16);
   }
 }
 
@@ -87,7 +104,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

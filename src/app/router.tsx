@@ -7,6 +7,7 @@ import {
   Routes,
 } from 'react-router-dom';
 import { LoadingState } from '../components/common/StateViews';
+import { AccountPage } from '../pages/student/AccountPage';
 import { AttemptPage } from '../pages/student/AttemptPage';
 import { CatalogPage } from '../pages/student/CatalogPage';
 import { HistoryPage } from '../pages/student/HistoryPage';
@@ -30,20 +31,20 @@ function isTeacherOrOwner(role: UserRole): boolean {
 
 function UnauthorizedView({ role }: { role: UserRole }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F6F8F7] px-4 text-[#172422]">
-      <div className="w-full max-w-md rounded-xl border border-[#DFE6E3] bg-white p-8 text-center">
-        <p className="font-mono text-xs font-semibold text-[#B91C1C]">403</p>
-        <h1 className="mt-2 text-xl font-bold text-[#172422]">
+    <div className="flex min-h-screen items-center justify-center bg-[#F8FAF8] px-4 text-[#191C1C]">
+      <div className="w-full max-w-md rounded-[28px] border border-[#BEC9C6]/70 bg-white p-8 text-center shadow-xs">
+        <p className="font-mono text-xs font-semibold text-[#BA1A1A]">403</p>
+        <h1 className="mt-2 text-xl font-bold tracking-tight text-[#191C1C]">
           Không có quyền truy cập khu vực này
         </h1>
-        <p className="mt-2 text-sm text-[#5A6B68]">
+        <p className="mt-2 text-sm text-[#3F4947]">
           Tài khoản hiện tại không được phân quyền mở trang quản trị này trong
           TdyQuiz.
         </p>
         <div className="mt-6">
           <Link
             to={isTeacherOrOwner(role) ? '/teacher' : '/student'}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#0B5D56] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#084741]"
+            className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
           >
             Quay về bảng điều khiển của bạn
           </Link>
@@ -64,7 +65,7 @@ function ProtectedRoute({
 
   if (isLoadingAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F6F8F7] p-6">
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAF8] p-6">
         <div className="w-full max-w-md">
           <LoadingState label="Đang kiểm tra phiên đăng nhập..." />
         </div>
@@ -95,7 +96,7 @@ function RootRedirect() {
   const { session, isLoadingAuth } = useAppServices();
   if (isLoadingAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F6F8F7] p-6">
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAF8] p-6">
         <div className="w-full max-w-md">
           <LoadingState />
         </div>
@@ -170,6 +171,14 @@ export function AppRouter() {
           element={
             <ProtectedRoute allowedRoles={['student', 'teacher', 'owner']}>
               <HistoryPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/account"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'teacher', 'owner']}>
+              <AccountPage />
             </ProtectedRoute>
           }
         />

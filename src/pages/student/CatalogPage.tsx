@@ -122,32 +122,33 @@ export function CatalogPage() {
 
   return (
     <AppShell pageTitle="Khóa học & Chủ đề">
-      <div className="min-w-0 space-y-4 sm:space-y-6">
+      <div className="min-w-0 space-y-5 sm:space-y-6">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#172422] sm:text-2xl">
+          <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-[#191C1C] sm:text-[32px]">
             Danh mục khóa học
           </h1>
-          <p className="mt-1 text-sm text-[#5A6B68]">
+          <p className="mt-1.5 text-sm text-[#3F4947]">
             Đọc tóm tắt bài học và chọn chủ đề luyện tập theo từng học phần.
           </p>
         </div>
 
         {/* Search & Filters */}
-        <div className="space-y-2.5">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {/* Segmented course selector */}
             <div className="relative min-w-0 sm:max-w-full">
               <div
-                className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-lg bg-[#EBF0EE] p-1 pr-6 sm:w-auto sm:pr-1"
+                className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-[16px] bg-[#F2F4F2] p-1 pr-6 sm:w-auto sm:pr-1"
                 role="group"
                 aria-label="Lọc theo khóa học"
               >
                 <button
                   type="button"
                   onClick={() => setSelectedCourseId('all')}
-                  className={`min-h-[44px] shrink-0 snap-start rounded-md px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`min-h-[42px] shrink-0 snap-start rounded-[12px] px-4 py-2 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
                     selectedCourseId === 'all'
-                      ? 'bg-white text-[#172422] shadow-xs'
-                      : 'text-[#5A6B68] hover:text-[#172422]'
+                      ? 'bg-white text-[#00443E] shadow-xs'
+                      : 'text-[#3F4947] hover:text-[#191C1C]'
                   }`}
                 >
                   Tất cả
@@ -157,10 +158,10 @@ export function CatalogPage() {
                     key={course.id}
                     type="button"
                     onClick={() => setSelectedCourseId(course.id)}
-                    className={`min-h-[44px] shrink-0 snap-start rounded-md px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`min-h-[42px] shrink-0 snap-start rounded-[12px] px-4 py-2 font-mono text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
                       selectedCourseId === course.id
-                        ? 'bg-white text-[#172422] shadow-xs'
-                        : 'text-[#5A6B68] hover:text-[#172422]'
+                        ? 'bg-white text-[#00443E] shadow-xs'
+                        : 'text-[#3F4947] hover:text-[#191C1C]'
                     }`}
                   >
                     {course.code}
@@ -168,14 +169,15 @@ export function CatalogPage() {
                 ))}
               </div>
               <div
-                className="pointer-events-none absolute inset-y-0 right-0 w-7 rounded-r-lg bg-gradient-to-l from-[#EBF0EE] to-transparent sm:hidden"
+                className="pointer-events-none absolute inset-y-0 right-0 w-7 rounded-r-[16px] bg-gradient-to-l from-[#F2F4F2] to-transparent sm:hidden"
                 aria-hidden="true"
               />
             </div>
 
-            <div className="relative w-full sm:w-72">
+            {/* Rounded-full Search Input */}
+            <div className="relative w-full sm:w-80">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6B68]"
+                className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F4947]"
                 aria-hidden="true"
               />
               <label htmlFor="catalog-search" className="sr-only">
@@ -187,8 +189,8 @@ export function CatalogPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm tên chủ đề, bài học..."
-                className={`min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white pl-9 text-base text-[#172422] placeholder:text-[#5A6B68] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm ${
-                  searchQuery ? 'pr-11' : 'pr-3'
+                className={`min-h-[48px] w-full rounded-full border border-[#BEC9C6]/80 bg-white pl-10 text-base text-[#191C1C] placeholder:text-[#3F4947]/70 focus:border-[#00443E] focus:outline-none sm:text-sm ${
+                  searchQuery ? 'pr-11' : 'pr-4'
                 }`}
               />
               {searchQuery ? (
@@ -196,7 +198,7 @@ export function CatalogPage() {
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Xóa từ khóa tìm kiếm"
-                  className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-md text-[#5A6B68] hover:bg-[#F6F8F7] hover:text-[#172422]"
+                  className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -204,9 +206,9 @@ export function CatalogPage() {
             </div>
           </div>
 
-          {/* Study status quick filter */}
+          {/* Study status quick filter pills */}
           <div
-            className="grid grid-cols-3 gap-1 rounded-lg bg-[#EBF0EE] p-1 sm:inline-flex sm:w-auto"
+            className="flex flex-wrap items-center gap-2"
             role="group"
             aria-label="Lọc theo trạng thái học"
           >
@@ -221,10 +223,10 @@ export function CatalogPage() {
                 key={value}
                 type="button"
                 onClick={() => setStatusFilter(value)}
-                className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`min-h-[42px] rounded-full px-4 py-2 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
                   statusFilter === value
-                    ? 'bg-white text-[#172422] shadow-xs'
-                    : 'text-[#5A6B68] hover:text-[#172422]'
+                    ? 'bg-[#00443E] text-white shadow-xs'
+                    : 'border border-[#BEC9C6]/80 bg-white text-[#3F4947] hover:border-[#00443E]/40 hover:text-[#191C1C]'
                 }`}
               >
                 {label}
@@ -249,14 +251,14 @@ export function CatalogPage() {
                   setStatusFilter('all');
                   setSearchQuery('');
                 }}
-                className="min-h-[44px] rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7]"
+                className="min-h-[46px] rounded-full border border-[#BEC9C6]/80 bg-white px-5 py-2 text-sm font-semibold text-[#00443E] hover:bg-[#F2F4F2]"
               >
                 Xóa bộ lọc
               </button>
             }
           />
         ) : (
-          <div className="space-y-4 sm:space-y-6">
+          <div className="space-y-5 sm:space-y-6">
             {filteredCourses.map((course) => {
               const isCollapsed =
                 collapsedCourseIds.has(course.id) && !searchQuery.trim();
@@ -275,19 +277,19 @@ export function CatalogPage() {
               return (
                 <section
                   key={course.id}
-                  className="rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-6"
+                  className="rounded-[28px] border border-[#BEC9C6]/65 bg-white p-5 shadow-xs sm:p-6"
                 >
                   <button
                     type="button"
                     onClick={() => toggleCourseCollapsed(course.id)}
                     aria-expanded={!isCollapsed}
                     className={`flex min-h-[48px] w-full items-start justify-between gap-3 text-left ${
-                      isCollapsed ? '' : 'border-b border-[#EBF0EE] pb-4'
+                      isCollapsed ? '' : 'border-b border-[#ECEEED] pb-5'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#5A6B68]">
-                        <span className="font-mono font-medium text-[#0B5D56]">
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#3F4947]">
+                        <span className="font-mono font-semibold text-[#00443E]">
                           {course.code}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -297,26 +299,26 @@ export function CatalogPage() {
                           Đã học {studiedCount}/{topicCount} chủ đề
                         </span>
                       </p>
-                      <h2 className="mt-1 text-base font-semibold leading-snug text-[#172422] sm:text-lg">
+                      <h2 className="mt-1.5 text-lg font-bold leading-snug tracking-tight text-[#191C1C] sm:text-xl">
                         {course.title}
                       </h2>
-                      <p className="mt-1 text-sm leading-relaxed text-[#5A6B68]">
+                      <p className="mt-1 text-sm leading-relaxed text-[#3F4947]">
                         {course.description}
                       </p>
-                      <div className="mt-2.5 flex max-w-xs items-center gap-2">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#EBF0EE]">
+                      <div className="mt-3.5 flex max-w-sm items-center gap-3">
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#ECEEED]">
                           <div
-                            className="h-full rounded-full bg-[#0B5D56] transition-all duration-300"
+                            className="h-full rounded-full bg-[#00443E] transition-all duration-300"
                             style={{ width: `${courseProgressPercent}%` }}
                           />
                         </div>
-                        <span className="font-mono text-[11px] font-medium tabular-nums text-[#5A6B68]">
+                        <span className="font-mono text-xs font-semibold tabular-nums text-[#00443E]">
                           {courseProgressPercent}%
                         </span>
                       </div>
                     </div>
                     <span
-                      className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#EBF0EE] text-[#5A6B68]"
+                      className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F2F4F2] text-[#3F4947]"
                       aria-hidden="true"
                     >
                       {isCollapsed ? (
@@ -328,28 +330,28 @@ export function CatalogPage() {
                   </button>
 
                   {!isCollapsed ? (
-                    <div className="mt-4 space-y-5 sm:mt-5 sm:space-y-6">
+                    <div className="mt-5 space-y-6">
                       {course.chapters.map((chapter) => (
                         <div key={chapter.id}>
-                          <h3 className="text-sm font-semibold text-[#172422]">
+                          <h3 className="text-sm font-bold tracking-tight text-[#191C1C]">
                             {chapter.title}
                           </h3>
 
-                          <div className="mt-2.5 space-y-3.5 sm:mt-3 sm:space-y-4">
+                          <div className="mt-3 space-y-4">
                             {chapter.lessons.map((lesson) => (
                               <div
                                 key={lesson.id}
-                                className="border-t border-[#EBF0EE] pt-3"
+                                className="border-t border-[#ECEEED] pt-3.5"
                               >
-                                <p className="text-xs font-semibold text-[#3A5A56]">
+                                <p className="text-xs font-semibold uppercase tracking-[0.04em] text-[#00443E]">
                                   {lesson.title}
                                 </p>
 
                                 {lesson.summary ? (
-                                  <div className="mt-2 rounded-lg border border-[#E6EEEC] bg-[#F8FAF9] px-3 py-2.5 text-xs leading-relaxed text-[#3A5A56]">
-                                    <p className="flex items-start gap-2">
+                                  <div className="mt-2.5 rounded-[16px] bg-[#F2F4F2] px-4 py-3 text-xs leading-relaxed text-[#3F4947]">
+                                    <p className="flex items-start gap-2.5">
                                       <BookOpenText
-                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0B5D56]"
+                                        className="mt-0.5 h-4 w-4 shrink-0 text-[#00443E]"
                                         aria-hidden="true"
                                       />
                                       <span>{lesson.summary}</span>
@@ -357,33 +359,33 @@ export function CatalogPage() {
                                   </div>
                                 ) : null}
 
-                                <div className="mt-2 divide-y divide-[#EBF0EE]">
+                                <div className="mt-3 space-y-2.5">
                                   {lesson.topics.map((topic) => {
                                     const stats = topicStatsMap.get(topic.id);
                                     return (
                                       <div
                                         key={topic.id}
-                                        className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                                        className="group flex flex-col gap-3 rounded-[20px] border border-[#BEC9C6]/55 bg-[#F8FAF8]/65 p-4 transition-colors duration-100 hover:border-[#00443E]/40 hover:bg-white sm:flex-row sm:items-center sm:justify-between"
                                       >
-                                        <div className="min-w-0 flex-1">
-                                          <Link
-                                            to={`/topic/${topic.id}`}
-                                            className="group block min-h-[44px] py-0.5"
-                                          >
-                                            <span className="block break-words text-[15px] font-semibold leading-snug text-[#172422] group-hover:text-[#0B5D56] sm:text-base">
-                                              {topic.title}
-                                            </span>
-                                            <span className="mt-1 block text-sm leading-relaxed text-[#5A6B68]">
-                                              {topic.description}
-                                            </span>
-                                          </Link>
+                                        <Link
+                                          to={`/topic/${topic.id}`}
+                                          className="min-w-0 flex-1"
+                                        >
+                                          <span className="block break-words text-[15px] font-bold leading-snug text-[#191C1C] group-hover:text-[#00443E] sm:text-base">
+                                            {topic.title}
+                                          </span>
+                                          <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-[#3F4947] sm:text-sm">
+                                            {topic.description}
+                                          </span>
                                           {stats ? (
                                             <>
-                                              <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#5A6B68] tabular-nums">
+                                              <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#3F4947] tabular-nums">
+                                                <span className="font-semibold text-[#191C1C]">
+                                                  {stats.questionCounts.total} câu
+                                                </span>
                                                 <span>
-                                                  {stats.questionCounts.total} câu (
-                                                  {stats.questionCounts.easy} Dễ /{' '}
-                                                  {stats.questionCounts.medium} TB /{' '}
+                                                  ({stats.questionCounts.easy} Dễ ·{' '}
+                                                  {stats.questionCounts.medium} TB ·{' '}
                                                   {stats.questionCounts.hard} Khó)
                                                 </span>
                                                 <span aria-hidden="true">·</span>
@@ -398,7 +400,7 @@ export function CatalogPage() {
                                                 <span
                                                   className={
                                                     stats.isStudied
-                                                      ? 'font-medium text-[#0B5D56]'
+                                                      ? 'font-semibold text-[#00443E]'
                                                       : ''
                                                   }
                                                 >
@@ -409,7 +411,7 @@ export function CatalogPage() {
                                                 {stats.bestScorePercent !== null ? (
                                                   <>
                                                     <span aria-hidden="true">·</span>
-                                                    <span className="font-medium text-[#172422]">
+                                                    <span className="font-semibold text-[#00443E]">
                                                       Cao nhất {stats.bestScorePercent}%
                                                     </span>
                                                   </>
@@ -417,11 +419,11 @@ export function CatalogPage() {
                                               </p>
                                               {stats.bestScorePercent !== null ? (
                                                 <div className="mt-2 max-w-[180px]">
-                                                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EBF0EE]">
+                                                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECEEED]">
                                                     <div
                                                       className={`h-full rounded-full ${
                                                         stats.bestScorePercent >= 70
-                                                          ? 'bg-[#0B5D56]'
+                                                          ? 'bg-[#00443E]'
                                                           : 'bg-[#B45309]'
                                                       }`}
                                                       style={{
@@ -433,36 +435,40 @@ export function CatalogPage() {
                                               ) : null}
                                             </>
                                           ) : null}
-                                        </div>
+                                        </Link>
 
-                                        <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
+                                        <div className="flex shrink-0 items-center justify-end gap-2">
                                           {stats?.inProgressAttemptId ? (
                                             <>
                                               <Link
                                                 to={`/attempt/${stats.inProgressAttemptId}`}
-                                                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#084741] active:bg-[#073B36] whitespace-nowrap sm:flex-initial"
+                                                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#00443E] px-4 py-2 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:flex-initial"
                                               >
                                                 <PlayCircle
                                                   className="h-4 w-4 shrink-0"
                                                   aria-hidden="true"
                                                 />
-                                                <span>Tiếp tục làm bài</span>
+                                                <span>Tiếp tục</span>
                                               </Link>
                                               <Link
                                                 to={`/topic/${topic.id}`}
-                                                className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-sm font-medium text-[#172422] transition-colors hover:bg-[#F6F8F7] whitespace-nowrap"
+                                                aria-label={`Vào cấu hình chủ đề ${topic.title}`}
+                                                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#BEC9C6]/80 bg-white text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2]"
                                               >
-                                                Ôn tập
+                                                <ArrowRight
+                                                  className="h-4 w-4"
+                                                  aria-hidden="true"
+                                                />
                                               </Link>
                                             </>
                                           ) : (
                                             <Link
                                               to={`/topic/${topic.id}`}
-                                              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#084741] active:bg-[#073B36] whitespace-nowrap sm:w-auto"
+                                              aria-label={`Vào ôn tập chủ đề ${topic.title}`}
+                                              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00443E] text-white transition-colors duration-100 hover:bg-[#0B5D56]"
                                             >
-                                              <span>Vào ôn tập</span>
                                               <ArrowRight
-                                                className="h-4 w-4 shrink-0"
+                                                className="h-4 w-4"
                                                 aria-hidden="true"
                                               />
                                             </Link>

@@ -16,6 +16,10 @@ import { useAppServices } from '../../app/providers';
 import { MarkdownContent } from '../../components/common/MarkdownContent';
 import { ModalDialog } from '../../components/common/ModalDialog';
 import {
+  PaginationControls,
+  PaginationToolbar,
+} from '../../components/common/PaginationBar';
+import {
   DemoModeBanner,
   EmptyState,
   ErrorState,
@@ -33,6 +37,22 @@ import type {
   TopicWithStats,
 } from '../../types/domain';
 import { formatDifficultyLabel } from '../../utils/format';
+import {
+  DEFAULT_PAGE_SIZE,
+  normalizePageSize,
+  paginateItems,
+} from '../../utils/pagination';
+
+const QB_PAGE_SIZE_STORAGE_KEY = 'tdyquiz.qb.pageSize';
+
+function readStoredPageSize(): number {
+  try {
+    const stored = window.localStorage.getItem(QB_PAGE_SIZE_STORAGE_KEY);
+    return normalizePageSize(stored, DEFAULT_PAGE_SIZE);
+  } catch {
+    return DEFAULT_PAGE_SIZE;
+  }
+}
 
 function getQuestionStatusBadge(status: QuestionStatus): {
   label: string;
@@ -76,6 +96,11 @@ export function QuestionBankPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | QuestionStatus>('all');
   const [tagFilter, setTagFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Pagination (default 10 questions/page, user-configurable)
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(readStoredPageSize);
+  const questionListTopRef = useRef<HTMLDivElement | null>(null);
 
   // Create / Edit modal state
   const [formOpen, setFormOpen] = useState(false);
@@ -160,6 +185,50 @@ export function QuestionBankPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  // Reset to page 1 whenever filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    courseFilter,
+    lessonFilter,
+    topicFilter,
+    difficultyFilter,
+    statusFilter,
+    tagFilter,
+    debouncedSearch,
+  ]);
+
+  const paginatedQuestions = useMemo(
+    () => paginateItems(questions, currentPage, pageSize),
+    [questions, currentPage, pageSize],
+  );
+
+  // Keep currentPage in bounds if items are deleted on the last page
+  useEffect(() => {
+    if (paginatedQuestions.page !== currentPage) {
+      setCurrentPage(paginatedQuestions.page);
+    }
+  }, [paginatedQuestions.page, currentPage]);
+
+  const handlePageSizeChange = useCallback((nextSize: number) => {
+    const normalized = normalizePageSize(nextSize, DEFAULT_PAGE_SIZE);
+    setPageSize(normalized);
+    setCurrentPage(1);
+    try {
+      window.localStorage.setItem(QB_PAGE_SIZE_STORAGE_KEY, String(normalized));
+    } catch {
+      // Ignore storage quota / private-mode restrictions
+    }
+  }, []);
+
+  const handlePageChange = useCallback((nextPage: number) => {
+    setCurrentPage(nextPage);
+    questionListTopRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  }, []);
 
   const topicMap = useMemo(
     () => new Map(topics.map((t) => [t.id, t])),
@@ -679,37 +748,51 @@ export function QuestionBankPage() {
             description="Thử điều chỉnh bộ lọc hoặc nhấn 'Tạo câu hỏi mới' / 'Nhập CSV / JSON' để bổ sung vào ngân hàng."
           />
         ) : (
-          <div className="space-y-4">
-            {questions.map((q) => {
+          <div ref={questionListTopRef} className="scroll-mt-20 space-y-4">
+            <PaginationToolbar
+              totalItems={paginatedQuestions.totalItems}
+              startIndex={paginatedQuestions.startIndex}
+              endIndex={paginatedQuestions.endIndex}
+              page={paginatedQuestions.page}
+              totalPages={paginatedQuestions.totalPages}
+              pageSize={paginatedQuestions.pageSize}
+              onPageSizeChange={handlePageSizeChange}
+            />
+
+            {paginatedQuestions.items.map((q, indexOnPage) => {
               const badge = getQuestionStatusBadge(q.status);
               const topic = topicMap.get(q.topicId);
+              const globalNumber = paginatedQuestions.startIndex + indexOnPage;
               return (
                 <article
                   key={q.id}
                   data-testid="bank-question-card"
                   data-external-code={q.externalCode ?? ''}
-                  className="min-w-0 rounded-xl border border-[#DFE6E3] bg-white p-5"
+                  className="min-w-0 rounded-[20px] border border-[#BEC9C6]/65 bg-white p-4 sm:p-5"
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-mono font-bold tabular-nums text-[#00443E]">
+                        #{globalNumber}
+                      </span>
                       <span
                         className={`rounded-full px-2.5 py-0.5 font-medium ${badge.className}`}
                       >
                         {badge.label}
                       </span>
-                      <span className="rounded-full bg-[#F6F8F7] px-2.5 py-0.5 font-medium text-[#172422]">
+                      <span className="rounded-full bg-[#F2F4F2] px-2.5 py-0.5 font-medium text-[#191C1C]">
                         {formatDifficultyLabel(q.difficulty)}
                       </span>
-                      <span className="font-mono text-[#5A6B68]">
+                      <span className="font-mono text-[#3F4947]">
                         v{q.version}
                       </span>
                       {q.externalCode ? (
-                        <span className="rounded bg-[#F6F8F7] px-2 py-0.5 font-mono text-[#5A6B68]">
+                        <span className="rounded bg-[#F2F4F2] px-2 py-0.5 font-mono text-[#3F4947]">
                           {q.externalCode}
                         </span>
                       ) : null}
                       {topic ? (
-                        <span className="text-[#5A6B68]">· {topic.title}</span>
+                        <span className="text-[#3F4947]">· {topic.title}</span>
                       ) : null}
                     </div>
 
@@ -812,6 +895,15 @@ export function QuestionBankPage() {
                 </article>
               );
             })}
+
+            <PaginationControls
+              page={paginatedQuestions.page}
+              totalPages={paginatedQuestions.totalPages}
+              totalItems={paginatedQuestions.totalItems}
+              startIndex={paginatedQuestions.startIndex}
+              endIndex={paginatedQuestions.endIndex}
+              onPageChange={handlePageChange}
+            />
           </div>
         )}
       </div>

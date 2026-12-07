@@ -188,9 +188,9 @@ export function PendingAccessPage() {
   const classMap = new Map(classes.map((c) => [c.id, c]));
 
   return (
-    <div className="min-h-screen bg-[#F6F8F7] text-[#172422]">
-      <header className="pt-safe border-b border-[#DFE6E3] bg-white">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4 sm:h-16 sm:px-6">
+    <div className="min-h-screen bg-[#F8FAF8] text-[#191C1C]">
+      <header className="pt-safe border-b border-[#BEC9C6]/60 bg-white">
+        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <TdyQuizLogo className="h-8 w-8 shrink-0" />
             <span className="text-lg font-bold tracking-tight">TdyQuiz</span>
@@ -198,7 +198,7 @@ export function PendingAccessPage() {
           <button
             type="button"
             onClick={() => void handleSignOut()}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#BEC9C6]/80 bg-white px-4 py-2 text-xs font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2]"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             Đổi tài khoản
@@ -211,7 +211,7 @@ export function PendingAccessPage() {
 
         {session.emailMismatch && session.tokenEmail ? (
           <div
-            className="mt-4 flex flex-col gap-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm text-[#92400E] sm:flex-row sm:items-center sm:justify-between"
+            className="mt-4 flex flex-col gap-3 rounded-[20px] border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm text-[#92400E] sm:flex-row sm:items-center sm:justify-between"
             role="status"
           >
             <p>
@@ -224,7 +224,7 @@ export function PendingAccessPage() {
               type="button"
               disabled={syncingEmail}
               onClick={() => void handleSyncEmail()}
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg bg-[#B45309] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#92400E] disabled:opacity-60"
+              className="inline-flex min-h-[42px] shrink-0 items-center justify-center rounded-full bg-[#B45309] px-4 py-2 text-xs font-semibold text-white hover:bg-[#92400E] disabled:opacity-60"
             >
               {syncingEmail ? 'Đang đồng bộ...' : 'Đồng bộ email Google mới'}
             </button>
@@ -236,22 +236,22 @@ export function PendingAccessPage() {
             <LoadingState label="Đang kiểm tra trạng thái truy cập..." />
           </div>
         ) : session.status === 'blocked' ? (
-          <section className="mt-6 rounded-xl border border-[#F5C6C6] bg-white p-6 sm:p-8">
+          <section className="mt-6 rounded-[28px] border border-[#BA1A1A]/30 bg-white p-6 shadow-xs sm:p-8">
             <div className="flex items-start gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#FEF2F2] text-[#B91C1C]">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFDAD6] text-[#BA1A1A]">
                 <Ban className="h-6 w-6" aria-hidden="true" />
               </div>
               <div className="min-w-0 flex-1">
-                <h1 className="text-xl font-semibold text-[#7F1D1D]">
+                <h1 className="text-xl font-bold text-[#93000A]">
                   Tài khoản đang bị khóa quyền truy cập
                 </h1>
-                <p className="mt-2 text-sm leading-relaxed text-[#5A6B68]">
+                <p className="mt-2 text-sm leading-relaxed text-[#3F4947]">
                   Email{' '}
-                  <span className="font-mono font-medium text-[#172422]">
+                  <span className="font-mono font-medium text-[#191C1C]">
                     {session.email}
                   </span>{' '}
                   hiện có trạng thái{' '}
-                  <strong className="text-[#B91C1C]">Bị khóa (blocked)</strong>{' '}
+                  <strong className="text-[#BA1A1A]">Bị khóa (blocked)</strong>{' '}
                   trong Accept List. Bạn không thể truy cập khóa học, ngân hàng
                   câu hỏi hoặc lịch sử làm bài cho đến khi giảng viên kích hoạt
                   lại.
@@ -261,7 +261,7 @@ export function PendingAccessPage() {
                   <button
                     type="button"
                     onClick={() => void handleRefresh()}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7] sm:w-auto"
+                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-[#BEC9C6]/80 bg-white px-5 py-2.5 text-sm font-semibold text-[#191C1C] hover:bg-[#F2F4F2] sm:w-auto"
                   >
                     <RefreshCw className="h-4 w-4" aria-hidden="true" />
                     Kiểm tra lại trạng thái
@@ -269,7 +269,7 @@ export function PendingAccessPage() {
                   <button
                     type="button"
                     onClick={() => void handleSignOut()}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] sm:w-auto"
+                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#0B5D56] sm:w-auto"
                   >
                     Quay lại trang đăng nhập
                   </button>
@@ -278,18 +278,18 @@ export function PendingAccessPage() {
             </div>
           </section>
         ) : session.status === 'pending' ? (
-          <section className="mt-6 rounded-xl border border-[#DFE6E3] bg-white p-6 sm:p-8">
+          <section className="mt-6 rounded-[28px] border border-[#BEC9C6]/65 bg-white p-6 shadow-xs sm:p-8">
             <div className="flex items-start gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#FEF3C7] text-[#B45309]">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FEF3C7] text-[#B45309]">
                 <Clock className="h-6 w-6" aria-hidden="true" />
               </div>
               <div className="min-w-0 flex-1">
-                <h1 className="text-xl font-semibold text-[#172422]">
+                <h1 className="text-xl font-bold text-[#191C1C]">
                   Tài khoản đang chờ giảng viên phê duyệt
                 </h1>
-                <p className="mt-2 text-sm leading-relaxed text-[#5A6B68]">
+                <p className="mt-2 text-sm leading-relaxed text-[#3F4947]">
                   Email{' '}
-                  <span className="font-mono font-medium text-[#172422]">
+                  <span className="font-mono font-medium text-[#191C1C]">
                     {session.email}
                   </span>{' '}
                   đã được ghi nhận với trạng thái{' '}
@@ -300,7 +300,7 @@ export function PendingAccessPage() {
 
                 {successMessage ? (
                   <div
-                    className="mt-4 flex items-center gap-2 rounded-lg border border-[#C6E4DC] bg-[#EBF5F3] px-3.5 py-2.5 text-sm text-[#0B5D56]"
+                    className="mt-4 flex items-center gap-2 rounded-[16px] border border-[#00443E]/20 bg-[#CAE5E0]/50 px-4 py-3 text-sm text-[#00443E]"
                     role="status"
                   >
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -309,16 +309,16 @@ export function PendingAccessPage() {
                 ) : null}
 
                 {existingRequest ? (
-                  <dl className="mt-5 grid gap-3 rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-4 text-sm sm:grid-cols-2">
+                  <dl className="mt-5 grid gap-3 rounded-[20px] bg-[#F2F4F2] p-4 text-sm sm:grid-cols-2">
                     <div>
-                      <dt className="text-xs text-[#5A6B68]">Họ và tên</dt>
-                      <dd className="mt-0.5 font-medium text-[#172422]">
+                      <dt className="text-xs text-[#3F4947]">Họ và tên</dt>
+                      <dd className="mt-0.5 font-semibold text-[#191C1C]">
                         {existingRequest.displayName}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-[#5A6B68]">Lớp đăng ký</dt>
-                      <dd className="mt-0.5 font-medium text-[#172422]">
+                      <dt className="text-xs text-[#3F4947]">Lớp đăng ký</dt>
+                      <dd className="mt-0.5 font-semibold text-[#191C1C]">
                         {classMap.get(existingRequest.requestedClassId)?.code ??
                           existingRequest.requestedClassId}{' '}
                         —{' '}
@@ -327,14 +327,14 @@ export function PendingAccessPage() {
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-[#5A6B68]">Mã sinh viên</dt>
-                      <dd className="mt-0.5 font-mono text-[#172422]">
+                      <dt className="text-xs text-[#3F4947]">Mã sinh viên</dt>
+                      <dd className="mt-0.5 font-mono text-[#191C1C]">
                         {existingRequest.studentCode ?? 'Không cung cấp'}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-[#5A6B68]">Thời điểm gửi</dt>
-                      <dd className="mt-0.5 tabular-nums text-[#172422]">
+                      <dt className="text-xs text-[#3F4947]">Thời điểm gửi</dt>
+                      <dd className="mt-0.5 tabular-nums text-[#191C1C]">
                         {formatDateTimeVi(existingRequest.createdAt)}
                       </dd>
                     </div>
@@ -345,7 +345,7 @@ export function PendingAccessPage() {
                   <button
                     type="button"
                     onClick={() => void handleRefresh()}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] sm:w-auto"
+                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#0B5D56] sm:w-auto"
                   >
                     <RefreshCw className="h-4 w-4" aria-hidden="true" />
                     Kiểm tra trạng thái duyệt
@@ -353,7 +353,7 @@ export function PendingAccessPage() {
                   <button
                     type="button"
                     onClick={() => void handleSignOut()}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7] sm:w-auto"
+                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-[#BEC9C6]/80 bg-white px-5 py-2.5 text-sm font-semibold text-[#191C1C] hover:bg-[#F2F4F2] sm:w-auto"
                   >
                     {isDemoMode
                       ? 'Đăng xuất để thử tài khoản Giảng viên'
@@ -365,15 +365,15 @@ export function PendingAccessPage() {
           </section>
         ) : (
           /* Unregistered Email -> Access Request Form */
-          <section className="mt-6 rounded-xl border border-[#DFE6E3] bg-white p-6 sm:p-8">
-            <h1 className="text-xl font-semibold text-[#172422]">
+          <section className="mt-6 rounded-[28px] border border-[#BEC9C6]/65 bg-white p-6 shadow-xs sm:p-8">
+            <h1 className="text-xl font-bold tracking-tight text-[#191C1C]">
               Email chưa có trong danh sách truy cập
             </h1>
-            <p className="mt-2 text-sm leading-relaxed text-[#5A6B68]">
+            <p className="mt-2 text-sm leading-relaxed text-[#3F4947]">
               {isDemoMode
                 ? 'Bạn đang đăng nhập mô phỏng bằng '
                 : 'Bạn đang đăng nhập bằng tài khoản Google '}
-              <span className="font-mono font-medium text-[#172422]">
+              <span className="font-mono font-medium text-[#191C1C]">
                 {session.email}
               </span>
               . Email này chưa nằm trong Accept List của lớp. Hãy điền thông tin
@@ -382,7 +382,7 @@ export function PendingAccessPage() {
 
             {existingRequest?.status === 'rejected' ? (
               <div
-                className="mt-4 flex items-start gap-2.5 rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] p-3.5 text-sm text-[#991B1B]"
+                className="mt-4 flex items-start gap-2.5 rounded-[16px] border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-3.5 text-sm text-[#93000A]"
                 role="alert"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -402,9 +402,9 @@ export function PendingAccessPage() {
               <div>
                 <label
                   htmlFor="req-fullname"
-                  className="block text-sm font-medium text-[#172422]"
+                  className="block text-sm font-semibold text-[#191C1C]"
                 >
-                  Họ và tên <span className="text-[#B91C1C]">*</span>
+                  Họ và tên <span className="text-[#BA1A1A]">*</span>
                 </label>
                 <input
                   id="req-fullname"
@@ -413,7 +413,7 @@ export function PendingAccessPage() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Nguyễn Minh Khôi"
-                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+                  className="mt-1.5 min-h-[48px] w-full rounded-[16px] border border-[#BEC9C6]/80 bg-white px-4 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
                 />
               </div>
 
@@ -421,15 +421,15 @@ export function PendingAccessPage() {
                 <div>
                   <label
                     htmlFor="req-class"
-                    className="block text-sm font-medium text-[#172422]"
+                    className="block text-sm font-semibold text-[#191C1C]"
                   >
-                    Lớp học <span className="text-[#B91C1C]">*</span>
+                    Lớp học <span className="text-[#BA1A1A]">*</span>
                   </label>
                   <select
                     id="req-class"
                     value={selectedClassId}
                     onChange={(e) => setSelectedClassId(e.target.value)}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+                    className="mt-1.5 min-h-[48px] w-full rounded-[16px] border border-[#BEC9C6]/80 bg-white px-4 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
                   >
                     {classes.map((cls) => (
                       <option key={cls.id} value={cls.id}>
@@ -442,7 +442,7 @@ export function PendingAccessPage() {
                 <div>
                   <label
                     htmlFor="req-student-code"
-                    className="block text-sm font-medium text-[#172422]"
+                    className="block text-sm font-semibold text-[#191C1C]"
                   >
                     Mã sinh viên (không bắt buộc)
                   </label>
@@ -452,7 +452,7 @@ export function PendingAccessPage() {
                     value={studentCode}
                     onChange={(e) => setStudentCode(e.target.value)}
                     placeholder="Ví dụ: YK24099"
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 font-mono text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+                    className="mt-1.5 min-h-[48px] w-full rounded-[16px] border border-[#BEC9C6]/80 bg-white px-4 py-2 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
                   />
                 </div>
               </div>
@@ -460,7 +460,7 @@ export function PendingAccessPage() {
               <div>
                 <label
                   htmlFor="req-note"
-                  className="block text-sm font-medium text-[#172422]"
+                  className="block text-sm font-semibold text-[#191C1C]"
                 >
                   Ghi chú cho giảng viên (không bắt buộc)
                 </label>
@@ -470,13 +470,13 @@ export function PendingAccessPage() {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Ví dụ: Em học nhóm thực hành chiều thứ Tư..."
-                  className="mt-1.5 w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+                  className="mt-1.5 w-full rounded-[16px] border border-[#BEC9C6]/80 bg-white px-4 py-2.5 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
                 />
               </div>
 
               {error ? (
                 <div
-                  className="flex items-start gap-2 rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]"
+                  className="flex items-start gap-2 rounded-[16px] border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 px-4 py-3 text-xs text-[#93000A]"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -488,7 +488,7 @@ export function PendingAccessPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex min-h-[46px] w-full items-center justify-center rounded-lg bg-[#0B5D56] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#084741] disabled:opacity-60 sm:w-auto"
+                  className="inline-flex min-h-[50px] w-full items-center justify-center rounded-full bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] disabled:opacity-60 sm:w-auto"
                 >
                   {submitting
                     ? 'Đang gửi yêu cầu...'
@@ -497,9 +497,9 @@ export function PendingAccessPage() {
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[#DFE6E3] bg-white px-4 py-2.5 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7] sm:w-auto"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full border border-[#BEC9C6]/80 bg-white px-5 py-2.5 text-sm font-semibold text-[#191C1C] hover:bg-[#F2F4F2] sm:w-auto"
                 >
-                  Hủy & Quay lại
+                  Hủy &amp; Quay lại
                 </button>
               </div>
             </form>

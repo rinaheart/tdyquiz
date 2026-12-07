@@ -4,6 +4,32 @@ Mọi thay đổi quan trọng của dự án **TdyQuiz** (`https://quiz.tdy.io.
 
 ---
 
+## [v20261207-0828] - 2026-12-07 — PWA, Roster CSV/TSV Import (`0007`), Tái cấu trúc Repository & Công cụ D1 Migration
+
+### Added
+- **Migration `0007` & Nhập danh sách sinh viên chuẩn UMS (`migrations/0007_student_roster_import_sync.sql`):**
+  - Thêm cột `last_name` (Họ + chữ lót) và `first_name` (Tên) xuyên suốt `app_users`, `email_allowlist`, `access_requests`, `student_class_members`, `section_enrollments`; thêm `student_classes.linked_class_id` ánh xạ về `classes(id)` và cho phép trạng thái `pending` trong `student_class_members`.
+  - Hỗ trợ nhập TSV/CSV 4–5 cột từ UMS trong `StudentClassesTab.tsx`, `academicHierarchyRepository.ts` và `mockDataService.ts`, tự động tách Họ/Tên và đồng bộ Accept List + quyền truy cập.
+- **PWA, Logo & Bộ Icon (`vite-plugin-pwa@2.0.0`):**
+  - Tích hợp `vite-plugin-pwa` (Workbox `generateSW`, `vite.config.ts`), thêm `PWAInstallButton.tsx`, `OfflineIndicator.tsx`, `usePWAInstall.ts` và `tests/unit/pwaIntegration.test.ts`.
+  - Bổ sung `src/components/common/TdyQuizLogo.tsx`, `public/favicon.svg`, `public/favicon-{16x16,32x32}.png`, `public/favicon.ico`, `public/apple-touch-icon.png`, và `public/icons/icon-{192,512,maskable-512}.png`.
+- **Tài liệu & Công cụ vận hành:**
+  - Thêm `docs/architecture/D1_MIGRATION_STANDARDIZATION_PLAN.md` (chiến lược D1 migration forward-only `0001`–`0007` ⟶ `0008+`).
+  - Tạo script `migrate-d1.ps1` ở thư mục cha (`rinaheart-tdyquiz/`) tự động kiểm tra pending migrations, export backup đầy đủ schema + data vào `backups/` trước khi migrate remote, apply và xác minh `PRAGMA foreign_key_check` / số bảng & trigger.
+
+### Changed & Cleanup
+- **Tái cấu trúc Repository & Cô lập Production Bundle:**
+  - Tách `worker/repositories/businessRepository.ts` thành các module miền (`academicHierarchyRepository.ts`, `attemptRepository.ts`, `classAccessRepository.ts`, `questionBankRepository.ts`, `businessRepositoryShared.ts`); chuyển `worker/auth/authSession.ts`, phân nhóm `docs/{architecture,archive,go-live,runbooks,templates}/` và `src/pages/student/`, kèm test kiểm định cấu trúc `tests/unit/repoStructureAndBarrel.test.ts`.
+  - Bổ sung `'__TDYQUIZ_PROD_BUILD__': JSON.stringify(isProductionMode)` trong `vite.config.ts` và tách `createProductionServices()` trong `src/services/serviceFactory.ts` để loại bỏ hoàn toàn stub mock khỏi production bundle (`verify:bundle:production`).
+- **Đóng gói sạch & Quy ước `tdyquiz_update.zip`:**
+  - Thêm `dev-dist/` vào `.gitignore` và `$excludedDirNames` của `export-clean-zip.ps1`; `export-clean-zip.ps1` tự động đóng gói kèm `HANDOFF.md` từ thư mục cha.
+  - Bổ sung Mục 8 trong `README.md` về quy ước chỉ giải nén `tdyquiz_update.zip` khi người dùng yêu cầu.
+
+### Verified
+- `bun run lint` (`tsc --noEmit`), `bun run verify:config`, `bun run verify:audit` (`0` Firestore/gRPC) và `bun run test` (**149/149 PASS**, `0` fail, `0` skip).
+
+---
+
 ## [v20261206-2233] - 2026-12-06 — Kiến trúc Học vụ 4 Tầng, Kiểm toán UI/UX (`axe-core`) & Đóng gói Clean Release
 
 ### Added

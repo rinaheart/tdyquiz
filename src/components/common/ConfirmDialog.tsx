@@ -43,7 +43,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#172422]/45 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#191C1C]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -53,15 +53,15 @@ export function ConfirmDialog({
         }
       }}
     >
-      <div className="w-full max-w-md rounded-t-2xl border-t border-[#DFE6E3] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-xl sm:border sm:p-6">
+      <div className="w-full max-w-md rounded-t-[28px] border-t border-[#BEC9C6]/70 bg-white px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-[28px] sm:border sm:p-6">
         <div
-          className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#DFE6E3] sm:hidden"
+          className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#BEC9C6] sm:hidden"
           aria-hidden="true"
         />
         <div className="flex items-start justify-between gap-3">
           <h2
             id="confirm-dialog-title"
-            className="text-lg font-semibold text-[#172422]"
+            className="text-lg font-bold tracking-tight text-[#191C1C]"
           >
             {title}
           </h2>
@@ -70,24 +70,24 @@ export function ConfirmDialog({
             onClick={onCancel}
             disabled={busy}
             aria-label="Đóng hộp thoại"
-            className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#5A6B68] hover:bg-[#F6F8F7] hover:text-[#172422] focus-visible:outline-2 focus-visible:outline-[#0B5D56]"
+            className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#3F4947] transition-colors duration-100 hover:bg-[#F2F4F2] hover:text-[#191C1C] focus-visible:outline-2 focus-visible:outline-[#00443E]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="mt-2 text-sm leading-relaxed text-[#5A6B68]">
+        <p className="mt-2 text-sm leading-relaxed text-[#3F4947]">
           {description}
         </p>
 
         {children ? <div className="mt-4">{children}</div> : null}
 
-        <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end sm:gap-2">
+        <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end sm:gap-2.5">
           <button
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="min-h-[46px] rounded-xl border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] transition-colors hover:bg-[#F6F8F7] focus-visible:outline-2 focus-visible:outline-[#0B5D56] disabled:opacity-50 whitespace-nowrap sm:min-h-[44px] sm:rounded-lg"
+            className="min-h-[48px] rounded-full border border-[#BEC9C6]/80 bg-white px-5 py-2.5 text-sm font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] focus-visible:outline-2 focus-visible:outline-[#00443E] disabled:opacity-50 whitespace-nowrap sm:min-h-[44px]"
           >
             {cancelLabel}
           </button>
@@ -95,10 +95,10 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className={`min-h-[46px] rounded-xl px-4 py-2 text-sm font-semibold text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 whitespace-nowrap sm:min-h-[44px] sm:rounded-lg sm:font-medium ${
+            className={`min-h-[48px] rounded-full px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 whitespace-nowrap sm:min-h-[44px] ${
               tone === 'danger'
-                ? 'bg-[#B91C1C] hover:bg-[#991B1B] focus-visible:outline-[#B91C1C]'
-                : 'bg-[#0B5D56] hover:bg-[#084741] focus-visible:outline-[#0B5D56]'
+                ? 'bg-[#BA1A1A] hover:bg-[#93000A] focus-visible:outline-[#BA1A1A]'
+                : 'bg-[#00443E] hover:bg-[#0B5D56] focus-visible:outline-[#00443E]'
             }`}
           >
             {busy ? 'Đang xử lý...' : confirmLabel}

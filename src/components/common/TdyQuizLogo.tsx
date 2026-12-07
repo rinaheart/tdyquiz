@@ -7,8 +7,8 @@ export function TdyQuizLogo({
   className = 'h-8 w-8',
   variant = 'teal',
 }: TdyQuizLogoProps) {
-  const bgFill = variant === 'teal' ? '#0B5D56' : '#FFFFFF';
-  const fgStroke = variant === 'teal' ? '#FFFFFF' : '#0B5D56';
+  const bgFill = variant === 'teal' ? '#00443E' : '#FFFFFF';
+  const fgStroke = variant === 'teal' ? '#FFFFFF' : '#00443E';
 
   return (
     <svg

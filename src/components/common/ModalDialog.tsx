@@ -91,7 +91,7 @@ export function ModalDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-[#172422]/45 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-[#191C1C]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -104,20 +104,20 @@ export function ModalDialog({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`mt-auto max-h-[90dvh] w-full ${maxWidthClass} overflow-y-auto rounded-t-2xl border-t border-[#DFE6E3] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl outline-none sm:my-auto sm:max-h-[92vh] sm:rounded-xl sm:border sm:p-6`}
+        className={`mt-auto max-h-[90dvh] w-full ${maxWidthClass} overflow-y-auto rounded-t-[28px] border-t border-[#BEC9C6]/70 bg-white px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xl outline-none sm:my-auto sm:max-h-[92vh] sm:rounded-[28px] sm:border sm:p-6`}
       >
         <div
-          className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#DFE6E3] sm:hidden"
+          className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#BEC9C6] sm:hidden"
           aria-hidden="true"
         />
-        <div className="flex items-start justify-between gap-3 border-b border-[#EBF0EE] pb-3.5">
+        <div className="flex items-start justify-between gap-3 border-b border-[#ECEEED] pb-4">
           <div className="min-w-0">
             {headerBadge ? <div className="mb-1.5">{headerBadge}</div> : null}
-            <h2 id={titleId} className="text-lg font-semibold text-[#172422]">
+            <h2 id={titleId} className="text-lg font-bold tracking-tight text-[#191C1C]">
               {title}
             </h2>
             {description ? (
-              <p className="mt-1 text-xs leading-relaxed text-[#5A6B68]">
+              <p className="mt-1 text-xs leading-relaxed text-[#3F4947]">
                 {description}
               </p>
             ) : null}
@@ -127,7 +127,7 @@ export function ModalDialog({
             onClick={onClose}
             disabled={busy}
             aria-label={closeLabel}
-            className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#5A6B68] transition-colors hover:bg-[#F6F8F7] hover:text-[#172422] focus-visible:outline-2 focus-visible:outline-[#0B5D56] disabled:opacity-50"
+            className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#3F4947] transition-colors duration-100 hover:bg-[#F2F4F2] hover:text-[#191C1C] focus-visible:outline-2 focus-visible:outline-[#00443E] disabled:opacity-50"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

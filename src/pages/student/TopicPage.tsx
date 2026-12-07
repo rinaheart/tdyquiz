@@ -236,10 +236,10 @@ export function TopicPage() {
       mobileBackTo="/catalog"
       mobileBackLabel="Quay lại danh mục khóa học"
     >
-      <div className="space-y-4 sm:space-y-6">
+      <div className="space-y-5 sm:space-y-6">
         <Link
           to="/catalog"
-          className="hidden min-h-[40px] items-center gap-1.5 text-sm font-medium text-[#5A6B68] hover:text-[#172422] lg:inline-flex"
+          className="hidden min-h-[42px] items-center gap-2 text-sm font-semibold text-[#3F4947] transition-colors duration-100 hover:text-[#00443E] lg:inline-flex"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Quay lại danh mục khóa học
@@ -251,25 +251,25 @@ export function TopicPage() {
           <ErrorState message={error} />
         ) : topic ? (
           <>
-            {/* Topic Header & Learning Overview */}
-            <section className="rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-6">
-              <p className="text-xs leading-relaxed text-[#5A6B68]">
+            {/* Topic Summary Card */}
+            <section className="rounded-[28px] border border-[#BEC9C6]/65 bg-white p-5 shadow-xs sm:p-7">
+              <p className="text-xs font-semibold leading-relaxed text-[#00443E]">
                 <span>{topic.courseTitle}</span>
                 <span aria-hidden="true"> / </span>
                 <span>{topic.chapterTitle}</span>
                 <span aria-hidden="true"> / </span>
                 <span>{topic.lessonTitle}</span>
               </p>
-              <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#172422] sm:mt-2 sm:text-2xl">
+              <h1 className="mt-2 text-2xl font-bold leading-snug tracking-[-0.02em] text-[#191C1C] sm:text-[28px]">
                 {topic.title}
               </h1>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#5A6B68] sm:mt-2">
+              <p className="mt-2 text-sm leading-relaxed text-[#3F4947] sm:text-[15px]">
                 {topic.description}
               </p>
 
-              <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5A6B68] tabular-nums">
+              <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#3F4947] tabular-nums">
                 <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-[#00443E]" aria-hidden="true" />
                   Ước lượng ~{topic.estimatedMinutes} phút
                 </span>
                 <span aria-hidden="true">·</span>
@@ -281,7 +281,7 @@ export function TopicPage() {
                 {topic.bestScorePercent !== null ? (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-[#0B5D56]">
+                    <span className="font-semibold text-[#00443E]">
                       Điểm cao nhất {topic.bestScorePercent}%
                     </span>
                   </>
@@ -290,63 +290,63 @@ export function TopicPage() {
 
               {/* Lesson Study Summary (Learning Material) */}
               {lessonSummary ? (
-                <div className="mt-4 rounded-xl border border-[#D4E4E0] bg-[#F4F9F8] p-3.5 sm:p-4">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#0B5D56]">
+                <div className="mt-5 rounded-[20px] border border-[#00443E]/15 bg-[#CAE5E0]/35 p-4">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.04em] text-[#00443E]">
                     <BookOpenText className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Tóm tắt bài học &amp; Trọng tâm ôn tập</span>
                   </div>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#172422]">
+                  <p className="mt-2 text-sm leading-relaxed text-[#191C1C]">
                     {lessonSummary}
                   </p>
                 </div>
               ) : null}
 
-              {/* Question bank overview — compact 4-column strip on mobile & desktop */}
-              <div className="mt-4 grid grid-cols-4 gap-2 border-t border-[#EBF0EE] pt-3.5 sm:mt-5 sm:gap-3 sm:pt-5">
+              {/* Question bank overview — compact 4-column strip */}
+              <div className="mt-5 grid grid-cols-4 gap-2 border-t border-[#ECEEED] pt-4 sm:gap-4 sm:pt-5">
                 <div>
-                  <p className="text-[11px] text-[#5A6B68] sm:text-xs">
+                  <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">
                     <span className="sm:hidden">Tổng</span>
                     <span className="hidden sm:inline">Tổng ngân hàng</span>
                   </p>
-                  <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[#172422] sm:mt-1 sm:text-lg">
+                  <p className="mt-1 font-mono text-lg font-bold tabular-nums text-[#191C1C] sm:text-xl">
                     {topic.questionCounts.total}
-                    <span className="ml-0.5 hidden text-xs font-normal text-[#5A6B68] sm:inline">
+                    <span className="ml-1 hidden font-sans text-xs font-normal text-[#3F4947] sm:inline">
                       câu
                     </span>
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-[#5A6B68] sm:text-xs">
+                  <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">
                     <span className="sm:hidden">Dễ</span>
                     <span className="hidden sm:inline">Mức độ Dễ</span>
                   </p>
-                  <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[#172422] sm:mt-1 sm:text-lg">
+                  <p className="mt-1 font-mono text-lg font-bold tabular-nums text-[#191C1C] sm:text-xl">
                     {topic.questionCounts.easy}
-                    <span className="ml-0.5 hidden text-xs font-normal text-[#5A6B68] sm:inline">
+                    <span className="ml-1 hidden font-sans text-xs font-normal text-[#3F4947] sm:inline">
                       câu
                     </span>
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-[#5A6B68] sm:text-xs">
+                  <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">
                     <span className="sm:hidden">TB</span>
                     <span className="hidden sm:inline">Mức độ Trung bình</span>
                   </p>
-                  <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[#172422] sm:mt-1 sm:text-lg">
+                  <p className="mt-1 font-mono text-lg font-bold tabular-nums text-[#191C1C] sm:text-xl">
                     {topic.questionCounts.medium}
-                    <span className="ml-0.5 hidden text-xs font-normal text-[#5A6B68] sm:inline">
+                    <span className="ml-1 hidden font-sans text-xs font-normal text-[#3F4947] sm:inline">
                       câu
                     </span>
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-[#5A6B68] sm:text-xs">
+                  <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">
                     <span className="sm:hidden">Khó</span>
                     <span className="hidden sm:inline">Mức độ Khó</span>
                   </p>
-                  <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[#172422] sm:mt-1 sm:text-lg">
+                  <p className="mt-1 font-mono text-lg font-bold tabular-nums text-[#191C1C] sm:text-xl">
                     {topic.questionCounts.hard}
-                    <span className="ml-0.5 hidden text-xs font-normal text-[#5A6B68] sm:inline">
+                    <span className="ml-1 hidden font-sans text-xs font-normal text-[#3F4947] sm:inline">
                       câu
                     </span>
                   </p>
@@ -356,34 +356,34 @@ export function TopicPage() {
 
             {/* Resume in-progress attempt banner if one exists */}
             {topic.inProgressAttemptId ? (
-              <section className="flex flex-col gap-3 rounded-xl border border-[#C6E4DC] bg-[#EBF5F3] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+              <section className="flex flex-col gap-4 rounded-[24px] border border-[#00443E]/20 bg-[#CAE5E0]/45 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h2 className="text-sm font-semibold text-[#0B5D56] sm:text-base">
+                  <h2 className="text-base font-bold text-[#00443E]">
                     Bạn có bài luyện tập đang làm dở ở chủ đề này
                   </h2>
-                  <p className="mt-1 text-xs leading-relaxed text-[#3A5A56] sm:text-sm">
+                  <p className="mt-1 text-xs leading-relaxed text-[#3F4947] sm:text-sm">
                     Tiếp tục sẽ khôi phục nguyên vẹn danh sách câu hỏi, thứ tự
                     đáp án và các lựa chọn đã lưu.
                   </p>
                 </div>
                 <Link
                   to={`/attempt/${topic.inProgressAttemptId}`}
-                  className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-[#0B5D56] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#084741] active:bg-[#073B36] whitespace-nowrap sm:w-auto"
+                  className="inline-flex min-h-[48px] w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:w-auto"
                 >
                   <PlayCircle className="h-4 w-4" aria-hidden="true" />
-                  Tiếp tục bài đang làm
+                  <span>Tiếp tục bài đang làm</span>
                 </Link>
               </section>
             ) : null}
 
-            {/* Practice Quiz Configuration */}
-            <section className="rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EBF0EE] pb-3.5 sm:pb-4">
+            {/* Practice Quiz Configuration Card */}
+            <section className="rounded-[28px] border border-[#BEC9C6]/65 bg-white p-5 shadow-xs sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEEED] pb-4">
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-base font-semibold text-[#172422]">
+                  <h2 className="text-lg font-bold tracking-tight text-[#191C1C]">
                     Cấu hình bài luyện tập
                   </h2>
-                  <p className="mt-0.5 text-xs text-[#5A6B68]">
+                  <p className="mt-0.5 text-xs text-[#3F4947] tabular-nums">
                     Mặc định{' '}
                     {topic.defaultQuestionCount ??
                       DEFAULT_QUIZ_CONFIG.questionCount}{' '}
@@ -396,21 +396,21 @@ export function TopicPage() {
                 <button
                   type="button"
                   onClick={() => setShowConfigEditor((v) => !v)}
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7] active:bg-[#EBF0EE]"
+                  className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-full border border-[#BEC9C6]/80 bg-white px-4 py-2 text-xs font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#F2F4F2]"
                 >
                   <SlidersHorizontal
                     className="h-3.5 w-3.5"
                     aria-hidden="true"
                   />
-                  {showConfigEditor ? 'Ẩn tùy chỉnh' : 'Tùy chỉnh tỷ lệ'}
+                  <span>{showConfigEditor ? 'Ẩn tùy chỉnh' : 'Tùy chỉnh tỷ lệ'}</span>
                 </button>
               </div>
 
               {showConfigEditor ? (
-                <div className="mt-4 rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-3.5 sm:p-4">
+                <div className="mt-5 space-y-4 rounded-[20px] border border-[#BEC9C6]/50 bg-[#F8FAF8] p-4 sm:p-5">
                   {questionPresets.length > 0 ? (
-                    <div className="mb-3 flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-medium text-[#5A6B68]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-[#3F4947]">
                         Chọn nhanh:
                       </span>
                       {questionPresets.map((preset) => (
@@ -418,10 +418,10 @@ export function TopicPage() {
                           key={preset}
                           type="button"
                           onClick={() => setQuestionCount(preset)}
-                          className={`min-h-[44px] rounded-md border px-3.5 text-xs font-medium tabular-nums transition-colors ${
+                          className={`min-h-[40px] rounded-full px-4 text-xs font-semibold tabular-nums transition-colors duration-100 ${
                             questionCount === preset
-                              ? 'border-[#0B5D56] bg-[#0B5D56] text-white'
-                              : 'border-[#DFE6E3] bg-white text-[#172422] hover:bg-[#EBF0EE]'
+                              ? 'bg-[#00443E] text-white'
+                              : 'border border-[#BEC9C6]/80 bg-white text-[#191C1C] hover:bg-[#F2F4F2]'
                           }`}
                         >
                           {preset} câu
@@ -434,7 +434,7 @@ export function TopicPage() {
                     <div>
                       <label
                         htmlFor="cfg-total"
-                        className="block text-xs font-medium text-[#172422]"
+                        className="block text-xs font-semibold text-[#191C1C]"
                       >
                         Số câu hỏi
                       </label>
@@ -457,14 +457,14 @@ export function TopicPage() {
                             ),
                           );
                         }}
-                        className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 font-mono text-base tabular-nums text-[#172422] sm:text-sm"
+                        className="mt-1.5 min-h-[46px] w-full rounded-[14px] border border-[#BEC9C6]/75 bg-white px-3.5 font-mono text-base font-semibold tabular-nums text-[#191C1C] sm:text-sm"
                       />
                     </div>
                     {DIFFICULTY_ORDER.map((diff) => (
                       <div key={diff}>
                         <label
                           htmlFor={`cfg-ratio-${diff}`}
-                          className="block text-xs font-medium text-[#172422]"
+                          className="block text-xs font-semibold text-[#191C1C]"
                         >
                           {DIFFICULTY_LABELS[diff]} (%)
                         </label>
@@ -478,17 +478,17 @@ export function TopicPage() {
                           onChange={(e) =>
                             handleRatioChange(diff, e.target.value)
                           }
-                          className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 font-mono text-base tabular-nums text-[#172422] sm:text-sm"
+                          className="mt-1.5 min-h-[46px] w-full rounded-[14px] border border-[#BEC9C6]/75 bg-white px-3.5 font-mono text-base font-semibold tabular-nums text-[#191C1C] sm:text-sm"
                         />
                       </div>
                     ))}
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                     <span
                       className={
                         ratioSum === 100
-                          ? 'font-medium text-[#0B5D56]'
-                          : 'font-medium text-[#B91C1C]'
+                          ? 'font-semibold text-[#00443E]'
+                          : 'font-semibold text-[#BA1A1A]'
                       }
                     >
                       Tổng tỷ lệ hiện tại: {ratioSum}% (yêu cầu 100%)
@@ -512,7 +512,7 @@ export function TopicPage() {
                             DEFAULT_QUIZ_CONFIG.ratios.hard,
                         });
                       }}
-                      className="inline-flex min-h-[44px] items-center px-1 font-medium text-[#0B5D56] hover:underline"
+                      className="inline-flex min-h-[40px] items-center px-1 font-semibold text-[#00443E] hover:underline"
                     >
                       Đặt lại mặc định
                     </button>
@@ -520,9 +520,9 @@ export function TopicPage() {
                 </div>
               ) : null}
 
-              {/* Planned distribution summary — compact 3-column strip */}
+              {/* Planned distribution summary — 3-column Stitch recessed tiles */}
               {allocation ? (
-                <div className="mt-4 grid grid-cols-3 gap-2 sm:mt-5 sm:gap-3">
+                <div className="mt-5 grid grid-cols-3 gap-2.5 sm:gap-3.5">
                   {DIFFICULTY_ORDER.map((diff) => {
                     const required = allocation[diff];
                     const available = topic.questionCounts[diff];
@@ -530,13 +530,13 @@ export function TopicPage() {
                     return (
                       <div
                         key={diff}
-                        className={`rounded-lg border p-2.5 sm:p-3.5 ${
+                        className={`rounded-[18px] p-3.5 sm:p-4 ${
                           lacking
-                            ? 'border-[#F5C6C6] bg-[#FEF2F2]'
-                            : 'border-[#DFE6E3] bg-[#F6F8F7]'
+                            ? 'border border-[#BA1A1A]/30 bg-[#FFDAD6]/45'
+                            : 'bg-[#F2F4F2]'
                         }`}
                       >
-                        <p className="text-[11px] text-[#5A6B68] sm:text-xs">
+                        <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">
                           <span className="sm:hidden">
                             {diff === 'medium' ? 'TB' : DIFFICULTY_LABELS[diff]}{' '}
                             ({ratios[diff]}%)
@@ -545,10 +545,13 @@ export function TopicPage() {
                             {DIFFICULTY_LABELS[diff]} ({ratios[diff]}%)
                           </span>
                         </p>
-                        <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#172422] sm:text-base">
+                        <p className="mt-1.5 font-mono text-base font-bold tabular-nums text-[#191C1C] sm:text-lg">
                           {required}
-                          <span className="hidden sm:inline"> câu</span>{' '}
-                          <span className="text-xs font-normal text-[#5A6B68]">
+                          <span className="hidden font-sans text-xs font-medium text-[#3F4947] sm:inline">
+                            {' '}
+                            câu
+                          </span>{' '}
+                          <span className="text-xs font-normal text-[#3F4947]">
                             / {available}
                           </span>
                         </p>
@@ -560,7 +563,7 @@ export function TopicPage() {
 
               {configError ? (
                 <div
-                  className="mt-4 rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] p-3.5 text-sm text-[#991B1B]"
+                  className="mt-4 rounded-[16px] border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-3.5 text-sm text-[#93000A]"
                   role="alert"
                 >
                   {configError}
@@ -570,20 +573,20 @@ export function TopicPage() {
               {/* Explicit shortage warning without silently changing ratios */}
               {shortages.length > 0 ? (
                 <div
-                  className="mt-4 rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] p-4"
+                  className="mt-4 rounded-[20px] border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-4"
                   role="alert"
                 >
                   <div className="flex items-start gap-3">
-                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B91C1C]" />
+                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#BA1A1A]" />
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-semibold text-[#7F1D1D]">
+                      <h3 className="text-sm font-bold text-[#93000A]">
                         Không đủ câu hỏi để sinh đề theo cấu hình hiện tại
                       </h3>
-                      <p className="mt-1 text-xs text-[#991B1B]">
+                      <p className="mt-1 text-xs text-[#93000A]/90">
                         Hệ thống không tự ý thay đổi tỷ lệ độ khó. Vui lòng điều
                         chỉnh cấu hình hoặc đợi giảng viên bổ sung câu hỏi:
                       </p>
-                      <ul className="mt-2.5 space-y-1 text-xs font-medium text-[#7F1D1D] tabular-nums">
+                      <ul className="mt-2.5 space-y-1 text-xs font-semibold text-[#93000A] tabular-nums">
                         {shortages.map((s) => (
                           <li key={s.difficulty}>
                             • Nhóm {DIFFICULTY_LABELS[s.difficulty]}: cần{' '}
@@ -599,7 +602,7 @@ export function TopicPage() {
 
               {startError ? (
                 <div
-                  className="mt-4 rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] p-3.5 text-sm text-[#991B1B]"
+                  className="mt-4 rounded-[16px] border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-3.5 text-sm text-[#93000A]"
                   role="alert"
                 >
                   {startError}
@@ -607,14 +610,14 @@ export function TopicPage() {
               ) : null}
 
               {/* Desktop inline Start button (mobile uses fixed thumb-zone CTA below) */}
-              <div className="mt-5 hidden flex-wrap items-center gap-3 lg:flex">
+              <div className="mt-6 hidden flex-wrap items-center gap-3 lg:flex">
                 <button
                   type="button"
                   disabled={!canStartNew}
                   onClick={() =>
                     void handleStartPractice(Boolean(topic.inProgressAttemptId))
                   }
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-[#0B5D56] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#084741] active:bg-[#073B36] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-full bg-[#00443E] px-7 py-2.5 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Play className="h-4 w-4" aria-hidden="true" />
                   <span>
@@ -628,19 +631,19 @@ export function TopicPage() {
               </div>
             </section>
 
-            {/* Recent Attempts for this Topic — 1-tap Answer & Explanation Review */}
+            {/* Recent Attempts for this Topic */}
             {topicAttempts.length > 0 ? (
               <section
                 aria-labelledby="topic-history-heading"
-                className="rounded-xl border border-[#DFE6E3] bg-white p-4 sm:p-5"
+                className="rounded-[28px] border border-[#BEC9C6]/65 bg-white p-5 sm:p-6"
               >
-                <div className="flex items-center justify-between gap-2 border-b border-[#EBF0EE] pb-2.5">
+                <div className="flex items-center justify-between gap-2 border-b border-[#ECEEED] pb-3">
                   <h2
                     id="topic-history-heading"
-                    className="flex items-center gap-2 text-sm font-semibold text-[#172422] sm:text-base"
+                    className="flex items-center gap-2 text-base font-bold text-[#191C1C]"
                   >
                     <FileCheck2
-                      className="h-4 w-4 shrink-0 text-[#0B5D56]"
+                      className="h-4 w-4 shrink-0 text-[#00443E]"
                       aria-hidden="true"
                     />
                     <span>Lần làm bài gần nhất</span>
@@ -648,37 +651,37 @@ export function TopicPage() {
                   {latestAttempt ? (
                     <Link
                       to={`/result/${latestAttempt.attemptId}`}
-                      className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-[#0B5D56] hover:underline whitespace-nowrap"
+                      className="inline-flex min-h-[42px] items-center px-1 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
                     >
                       Xem đáp án mới nhất
                     </Link>
                   ) : null}
                 </div>
-                <div className="divide-y divide-[#EBF0EE]">
+                <div className="divide-y divide-[#ECEEED]">
                   {topicAttempts.map((row) => (
                     <Link
                       key={row.attemptId}
                       to={`/result/${row.attemptId}`}
-                      className="-mx-2 flex min-h-[56px] items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-[#F6F8F7] active:bg-[#EBF0EE]"
+                      className="-mx-2 flex min-h-[60px] items-center justify-between gap-3 rounded-[16px] px-2.5 py-3 transition-colors duration-100 hover:bg-[#F2F4F2]"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs text-[#5A6B68] tabular-nums">
+                        <p className="text-xs text-[#3F4947] tabular-nums">
                           {formatDateTimeVi(row.submittedAt ?? row.startedAt)}
                         </p>
-                        <p className="mt-0.5 text-sm font-medium text-[#172422] tabular-nums">
+                        <p className="mt-0.5 text-sm font-semibold text-[#191C1C] tabular-nums">
                           Đúng {row.correctCount ?? 0}/{row.totalQuestions} câu ·{' '}
                           <span
                             className={
                               row.passed
-                                ? 'font-semibold text-[#0B5D56]'
-                                : 'font-semibold text-[#B91C1C]'
+                                ? 'text-[#00443E]'
+                                : 'text-[#BA1A1A]'
                             }
                           >
                             {row.scorePercent}% ({row.passed ? 'Đạt' : 'Chưa đạt'})
                           </span>
                         </p>
                       </div>
-                      <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-[#0B5D56] whitespace-nowrap">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-[#00443E] whitespace-nowrap">
                         <span>Xem giải thích</span>
                         <ChevronRight className="h-4 w-4" aria-hidden="true" />
                       </span>
@@ -692,20 +695,22 @@ export function TopicPage() {
             {prevTopic || nextTopic ? (
               <nav
                 aria-label="Chuyển chủ đề trong khóa học"
-                className="grid grid-cols-2 gap-2.5"
+                className="grid grid-cols-2 gap-3"
               >
                 {prevTopic ? (
                   <Link
                     to={`/topic/${prevTopic.id}`}
-                    className="flex min-h-[56px] min-w-0 items-center gap-2 rounded-xl border border-[#DFE6E3] bg-white p-3 text-left transition-colors hover:bg-[#F6F8F7] active:bg-[#EBF0EE]"
+                    className="flex min-h-[64px] min-w-0 items-center gap-2.5 rounded-[20px] border border-[#BEC9C6]/65 bg-white p-3.5 text-left transition-colors duration-100 hover:border-[#00443E]/40 hover:bg-[#F2F4F2]/60"
                   >
                     <ChevronLeft
-                      className="h-4 w-4 shrink-0 text-[#5A6B68]"
+                      className="h-4 w-4 shrink-0 text-[#00443E]"
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <p className="text-[11px] text-[#5A6B68]">Chủ đề trước</p>
-                      <p className="truncate text-xs font-semibold text-[#172422]">
+                      <p className="text-[11px] font-medium text-[#3F4947]">
+                        Chủ đề trước
+                      </p>
+                      <p className="truncate text-xs font-bold text-[#191C1C]">
                         {prevTopic.title}
                       </p>
                     </div>
@@ -717,16 +722,18 @@ export function TopicPage() {
                 {nextTopic ? (
                   <Link
                     to={`/topic/${nextTopic.id}`}
-                    className="flex min-h-[56px] min-w-0 items-center justify-end gap-2 rounded-xl border border-[#DFE6E3] bg-white p-3 text-right transition-colors hover:bg-[#F6F8F7] active:bg-[#EBF0EE]"
+                    className="flex min-h-[64px] min-w-0 items-center justify-end gap-2.5 rounded-[20px] border border-[#BEC9C6]/65 bg-white p-3.5 text-right transition-colors duration-100 hover:border-[#00443E]/40 hover:bg-[#F2F4F2]/60"
                   >
                     <div className="min-w-0">
-                      <p className="text-[11px] text-[#5A6B68]">Chủ đề tiếp</p>
-                      <p className="truncate text-xs font-semibold text-[#172422]">
+                      <p className="text-[11px] font-medium text-[#3F4947]">
+                        Chủ đề tiếp
+                      </p>
+                      <p className="truncate text-xs font-bold text-[#191C1C]">
                         {nextTopic.title}
                       </p>
                     </div>
                     <ChevronRight
-                      className="h-4 w-4 shrink-0 text-[#5A6B68]"
+                      className="h-4 w-4 shrink-0 text-[#00443E]"
                       aria-hidden="true"
                     />
                   </Link>
@@ -737,21 +744,21 @@ export function TopicPage() {
             ) : null}
 
             {/* Sticky Mobile Thumb-Zone Start CTA */}
-            <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#DFE6E3] bg-white/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
-              <div className="mx-auto flex max-w-xl items-center gap-2">
+            <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#BEC9C6]/60 bg-white/95 px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
+              <div className="mx-auto flex max-w-xl items-center gap-2.5">
                 {topic.inProgressAttemptId ? (
                   <>
                     <button
                       type="button"
                       disabled={!canStartNew}
                       onClick={() => void handleStartPractice(true)}
-                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-[#DFE6E3] bg-white px-3.5 text-xs font-medium text-[#172422] active:bg-[#F6F8F7] disabled:opacity-50 whitespace-nowrap"
+                      className="inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-full border border-[#BEC9C6]/80 bg-white px-4 text-xs font-semibold text-[#191C1C] active:bg-[#F2F4F2] disabled:opacity-50 whitespace-nowrap"
                     >
                       {starting ? 'Đang tạo...' : `Đề mới (${questionCount})`}
                     </button>
                     <Link
                       to={`/attempt/${topic.inProgressAttemptId}`}
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#0B5D56] px-4 text-sm font-semibold text-white active:bg-[#084741] whitespace-nowrap"
+                      className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full bg-[#00443E] px-5 text-sm font-semibold text-white active:bg-[#0B5D56] whitespace-nowrap"
                     >
                       <PlayCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>Tiếp tục bài đang làm</span>
@@ -762,7 +769,7 @@ export function TopicPage() {
                     type="button"
                     disabled={!canStartNew}
                     onClick={() => void handleStartPractice(false)}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0B5D56] px-4 text-sm font-semibold text-white active:bg-[#084741] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+                    className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#00443E] px-6 text-[15px] font-semibold text-white shadow-xs active:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
                   >
                     <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>

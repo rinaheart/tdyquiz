@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
 import {
@@ -64,12 +64,12 @@ export function HistoryPage() {
     <AppShell pageTitle="Lịch sử làm bài">
       <div className="min-w-0 space-y-5 sm:space-y-6">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#172422] sm:text-2xl">
+          <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-[#191C1C] sm:text-[32px]">
             Lịch sử bài làm
           </h1>
-          <p className="mt-1 break-words text-sm text-[#5A6B68]">
+          <p className="mt-1.5 break-words text-sm text-[#3F4947]">
             Chỉ hiển thị bài làm thuộc tài khoản{' '}
-            <span className="font-mono font-medium text-[#172422]">
+            <span className="font-mono font-medium text-[#191C1C]">
               {user?.email}
             </span>
             .
@@ -79,7 +79,7 @@ export function HistoryPage() {
         {/* Filter bar */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div
-            className="grid w-full grid-cols-3 gap-1 rounded-lg bg-[#EBF0EE] p-1 sm:inline-flex sm:w-auto"
+            className="grid w-full grid-cols-3 gap-1 rounded-[16px] bg-[#F2F4F2] p-1 sm:inline-flex sm:w-auto"
             role="group"
             aria-label="Lọc theo trạng thái bài làm"
           >
@@ -94,10 +94,10 @@ export function HistoryPage() {
                 key={val}
                 type="button"
                 onClick={() => setStatusFilter(val)}
-                className={`min-h-[44px] rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`min-h-[42px] rounded-[12px] px-4 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
                   statusFilter === val
-                    ? 'bg-white text-[#172422] shadow-xs'
-                    : 'text-[#5A6B68] hover:text-[#172422]'
+                    ? 'bg-white text-[#00443E] shadow-xs'
+                    : 'text-[#3F4947] hover:text-[#191C1C]'
                 }`}
               >
                 {label}
@@ -105,7 +105,7 @@ export function HistoryPage() {
             ))}
           </div>
 
-          <div className="w-full sm:w-64">
+          <div className="relative w-full sm:w-72">
             <label htmlFor="history-topic-filter" className="sr-only">
               Lọc theo chủ đề
             </label>
@@ -113,7 +113,7 @@ export function HistoryPage() {
               id="history-topic-filter"
               value={topicFilter}
               onChange={(e) => setTopicFilter(e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+              className="min-h-[48px] w-full appearance-none rounded-full border border-[#BEC9C6]/80 bg-white pl-4 pr-10 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
             >
               <option value="all">Tất cả chủ đề</option>
               {topicOptions.map(([id, title]) => (
@@ -122,6 +122,10 @@ export function HistoryPage() {
                 </option>
               ))}
             </select>
+            <ChevronDown
+              className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F4947]"
+              aria-hidden="true"
+            />
           </div>
         </div>
 
@@ -136,183 +140,190 @@ export function HistoryPage() {
             action={
               <Link
                 to="/catalog"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741]"
+                className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
               >
                 Đi tới khóa học
               </Link>
             }
           />
         ) : (
-          <div className="overflow-hidden rounded-xl border border-[#DFE6E3] bg-white">
+          <>
             {/* Desktop Table */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[#DFE6E3] bg-[#F6F8F7] text-xs font-semibold text-[#5A6B68]">
-                    <th className="px-5 py-3">Chủ đề</th>
-                    <th className="px-4 py-3">Thời điểm</th>
-                    <th className="px-4 py-3 text-right">Số câu</th>
-                    <th className="px-4 py-3 text-right">Điểm</th>
-                    <th className="px-4 py-3">Trạng thái</th>
-                    <th className="px-5 py-3 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EBF0EE]">
-                  {filteredRows.map((row) => (
-                    <tr
-                      key={row.attemptId}
-                      className="transition-colors hover:bg-[#F6F8F7]/60"
-                    >
-                      <td className="px-5 py-3.5">
-                        <p className="font-medium text-[#172422]">
-                          {row.topicTitle}
-                        </p>
-                        <p className="text-xs text-[#5A6B68]">
-                          {row.courseTitle}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs tabular-nums text-[#5A6B68]">
-                        {formatDateTimeVi(row.submittedAt ?? row.startedAt)}
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-xs tabular-nums text-[#172422]">
-                        {row.status === 'submitted'
-                          ? `${row.correctCount ?? 0}/${row.totalQuestions}`
-                          : `${row.answeredCount}/${row.totalQuestions}`}
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-sm font-semibold tabular-nums">
-                        {row.scorePercent !== null ? (
-                          <span
-                            className={
-                              row.passed
-                                ? 'text-[#0B5D56]'
-                                : 'text-[#B91C1C]'
-                            }
-                          >
-                            {row.scorePercent}%
-                          </span>
-                        ) : (
-                          <span className="text-[#5A6B68]">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs font-medium">
-                        {row.status === 'submitted' ? (
-                          <span
-                            className={
-                              row.passed
-                                ? 'text-[#0B5D56]'
-                                : 'text-[#B91C1C]'
-                            }
-                          >
-                            {getAttemptStatusLabel(row.status)} ·{' '}
-                            {row.passed ? 'Đạt' : 'Chưa đạt'}
-                          </span>
-                        ) : (
-                          <span className="text-[#B45309]">Đang làm</span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <Link
-                          to={
-                            row.status === 'submitted'
-                              ? `/result/${row.attemptId}`
-                              : `/attempt/${row.attemptId}`
-                          }
-                          className="inline-flex min-h-[28px] items-center text-xs font-semibold text-[#0B5D56] hover:underline whitespace-nowrap"
-                        >
-                          {row.status === 'submitted'
-                            ? 'Xem kết quả'
-                            : 'Tiếp tục'}
-                        </Link>
-                      </td>
+            <div className="hidden overflow-hidden rounded-[28px] border border-[#BEC9C6]/65 bg-white shadow-xs md:block">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[#ECEEED] bg-[#F8FAF8] text-xs font-semibold text-[#3F4947]">
+                      <th className="px-6 py-4">Chủ đề</th>
+                      <th className="px-4 py-4">Thời điểm</th>
+                      <th className="px-4 py-4 text-right">Số câu</th>
+                      <th className="px-4 py-4 text-right">Điểm</th>
+                      <th className="px-4 py-4">Trạng thái</th>
+                      <th className="px-6 py-4 text-right">Thao tác</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECEEED]">
+                    {filteredRows.map((row) => (
+                      <tr
+                        key={row.attemptId}
+                        className="transition-colors duration-100 hover:bg-[#F8FAF8]"
+                      >
+                        <td className="px-6 py-4">
+                          <p className="font-semibold text-[#191C1C]">
+                            {row.topicTitle}
+                          </p>
+                          <p className="mt-0.5 text-xs text-[#3F4947]">
+                            {row.courseTitle}
+                          </p>
+                        </td>
+                        <td className="px-4 py-4 text-xs tabular-nums text-[#3F4947]">
+                          {formatDateTimeVi(row.submittedAt ?? row.startedAt)}
+                        </td>
+                        <td className="px-4 py-4 text-right font-mono text-xs font-medium tabular-nums text-[#191C1C]">
+                          {row.status === 'submitted'
+                            ? `${row.correctCount ?? 0}/${row.totalQuestions}`
+                            : `${row.answeredCount}/${row.totalQuestions}`}
+                        </td>
+                        <td className="px-4 py-4 text-right font-mono text-sm font-bold tabular-nums">
+                          {row.scorePercent !== null ? (
+                            <span
+                              className={
+                                row.passed
+                                  ? 'text-[#00443E]'
+                                  : 'text-[#BA1A1A]'
+                              }
+                            >
+                              {row.scorePercent}%
+                            </span>
+                          ) : (
+                            <span className="text-[#3F4947]">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-4 text-xs font-semibold">
+                          {row.status === 'submitted' ? (
+                            <span
+                              className={
+                                row.passed
+                                  ? 'text-[#00443E]'
+                                  : 'text-[#BA1A1A]'
+                              }
+                            >
+                              {getAttemptStatusLabel(row.status)} ·{' '}
+                              {row.passed ? 'Đạt' : 'Chưa đạt'}
+                            </span>
+                          ) : (
+                            <span className="text-[#B45309]">Đang làm</span>
+                          )}
+                        </td>
+                        <td className="px-6 py-4 text-right">
+                          <Link
+                            to={
+                              row.status === 'submitted'
+                                ? `/result/${row.attemptId}`
+                                : `/attempt/${row.attemptId}`
+                            }
+                            className="inline-flex min-h-[34px] items-center gap-0.5 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
+                          >
+                            <span>
+                              {row.status === 'submitted'
+                                ? 'Xem kết quả'
+                                : 'Tiếp tục'}
+                            </span>
+                            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
-            {/* Mobile Full-Row Tappable Card Rows */}
-            <div className="divide-y divide-[#EBF0EE] md:hidden">
-              {filteredRows.map((row) => (
-                <Link
-                  key={row.attemptId}
-                  to={
+            {/* Mobile Individual Elevated Cards (Stitch 04_Lịch sử) */}
+            <div className="space-y-3 md:hidden">
+              {filteredRows.map((row) => {
+                const progressPct = Math.min(
+                  100,
+                  Math.max(
+                    0,
                     row.status === 'submitted'
-                      ? `/result/${row.attemptId}`
-                      : `/attempt/${row.attemptId}`
-                  }
-                  className="block p-4 transition-colors active:bg-[#F6F8F7]"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="break-words font-semibold leading-snug text-[#172422]">
-                        {row.topicTitle}
-                      </p>
-                      <p className="mt-1 text-xs text-[#5A6B68]">
-                        {row.courseTitle} ·{' '}
-                        {formatDateTimeVi(row.submittedAt ?? row.startedAt)}
-                      </p>
+                      ? (row.scorePercent ?? 0)
+                      : Math.round(
+                          (row.answeredCount / Math.max(1, row.totalQuestions)) *
+                            100,
+                        ),
+                  ),
+                );
+                return (
+                  <Link
+                    key={row.attemptId}
+                    to={
+                      row.status === 'submitted'
+                        ? `/result/${row.attemptId}`
+                        : `/attempt/${row.attemptId}`
+                    }
+                    className="block rounded-[20px] border border-[#BEC9C6]/60 bg-white p-5 transition-colors duration-100 hover:border-[#00443E]/40 active:bg-[#F2F4F2]"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-base font-bold leading-snug text-[#191C1C]">
+                          {row.topicTitle}
+                        </p>
+                        <p className="mt-1 text-xs text-[#3F4947]">
+                          {row.courseTitle} ·{' '}
+                          {formatDateTimeVi(row.submittedAt ?? row.startedAt)}
+                        </p>
+                      </div>
+                      {row.scorePercent !== null ? (
+                        <span
+                          className={`shrink-0 font-mono text-lg font-bold tabular-nums ${
+                            row.passed ? 'text-[#00443E]' : 'text-[#BA1A1A]'
+                          }`}
+                        >
+                          {row.scorePercent}%
+                        </span>
+                      ) : null}
                     </div>
-                    {row.scorePercent !== null ? (
+
+                    <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-[#ECEEED]">
+                      <div
+                        className={`h-full rounded-full ${
+                          row.status === 'submitted'
+                            ? row.passed
+                              ? 'bg-[#00443E]'
+                              : 'bg-[#BA1A1A]'
+                            : 'bg-[#B45309]'
+                        }`}
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+
+                    <div className="mt-3.5 flex items-center justify-between gap-2 text-xs">
                       <span
-                        className={`shrink-0 font-mono text-base font-bold tabular-nums ${
-                          row.passed ? 'text-[#0B5D56]' : 'text-[#B91C1C]'
+                        className={`tabular-nums ${
+                          row.status === 'submitted'
+                            ? row.passed
+                              ? 'font-semibold text-[#00443E]'
+                              : 'font-semibold text-[#BA1A1A]'
+                            : 'font-semibold text-[#B45309]'
                         }`}
                       >
-                        {row.scorePercent}%
+                        {row.status === 'submitted'
+                          ? `Đúng ${row.correctCount ?? 0}/${row.totalQuestions} · ${row.passed ? 'Đạt' : 'Chưa đạt'}`
+                          : `Đang làm (${row.answeredCount}/${row.totalQuestions})`}
                       </span>
-                    ) : null}
-                  </div>
-                  <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
-                    <span
-                      className={`tabular-nums ${
-                        row.status === 'submitted'
-                          ? row.passed
-                            ? 'font-medium text-[#0B5D56]'
-                            : 'font-medium text-[#B91C1C]'
-                          : 'font-medium text-[#B45309]'
-                      }`}
-                    >
-                      {row.status === 'submitted'
-                        ? `Đúng ${row.correctCount ?? 0}/${row.totalQuestions} · ${row.passed ? 'Đạt' : 'Chưa đạt'}`
-                        : `Đang làm (${row.answeredCount}/${row.totalQuestions})`}
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-[#0B5D56] whitespace-nowrap">
-                      <span>
-                        {row.status === 'submitted' ? 'Xem kết quả' : 'Tiếp tục'}
+                      <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-[#00443E] whitespace-nowrap">
+                        <span>
+                          {row.status === 'submitted' ? 'Xem kết quả' : 'Tiếp tục'}
+                        </span>
+                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
                       </span>
-                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                  </div>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#EBF0EE]">
-                    <div
-                      className={`h-full rounded-full ${
-                        row.status === 'submitted'
-                          ? row.passed
-                            ? 'bg-[#0B5D56]'
-                            : 'bg-[#B91C1C]'
-                          : 'bg-[#B45309]'
-                      }`}
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          Math.max(
-                            0,
-                            row.status === 'submitted'
-                              ? (row.scorePercent ?? 0)
-                              : Math.round(
-                                  (row.answeredCount /
-                                    Math.max(1, row.totalQuestions)) *
-                                    100,
-                                ),
-                          ),
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                </Link>
-              ))}
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
-          </div>
+          </>
         )}
       </div>
     </AppShell>

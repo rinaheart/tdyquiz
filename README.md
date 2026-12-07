@@ -2,13 +2,13 @@
 
 Ứng dụng web giảng dạy, học tập và kiểm tra trắc nghiệm **TdyQuiz** (giao diện Tiếng Việt, thiết kế Mobile-first · Responsive, hỗ trợ bảng số liệu GFM Markdown an toàn XSS), vận hành song song ở **Demo Mode** (100% trình duyệt) và **Staging / Production Mode** trên **Firebase Authentication + Cloudflare Workers + Cloudflare D1**.
 
-- **Phiên bản tài liệu:** `v20261206-2255`
+- **Phiên bản tài liệu:** `v20261207-0828`
 - **Domain mục tiêu (Production):** `https://quiz.tdy.io.vn`
-- **Trạng thái kiểm định hiện tại (Local Verification sau Cleanup & Security Hardening):**
-  - `tsc --noEmit` (`npm run lint`): **PASS**
-  - `tsx --test tests/unit/*.test.ts` (`npm test`): **143/143 PASS** (gồm test hồi quy bảo mật P0/P1/P2, academic hierarchy & kiểm tra cấu trúc/barrel)
+- **Trạng thái kiểm định hiện tại (Local Verification sau `tdyquiz_update.zip` + Migration `0007`):**
+  - `tsc --noEmit` (`bun run lint`): **PASS**
+  - `tsx --test tests/unit/*.test.ts` (`bun run test`): **149/149 PASS** (gồm test hồi quy bảo mật P0/P1/P2, academic hierarchy, UMS CSV/TSV roster import, PWA & kiểm tra cấu trúc/barrel)
   - `verify:config`: **PASS** | `verify:audit`: **PASS** (`0` import Firestore/gRPC)
-  - **Public Production:** Chờ hoàn tất các cổng Staging thực tế (`G-12..G-16`) và tạo `.env.production-app.local` trước khi build/deploy production.
+  - **Public Production:** Đã kết nối `tdyquiz-prod` (`quiz.tdy.io.vn`); chạy `..\migrate-d1.ps1 -Environment production -CheckReady` để áp dụng các migration mới (`0005`–`0007`) khi deploy bản cập nhật.
 
 ---
 
@@ -33,8 +33,8 @@
 
 ## 2. Công nghệ sử dụng
 
-- **Frontend:** React 19, TypeScript (`strict: true`), Vite 8, Tailwind CSS v4 (`Be Vietnam Pro` + `JetBrains Mono`), React Router v7 (`react-router-dom`), `lucide-react`, `marked`
-- **Backend & Persistence (Production/Staging):** Cloudflare Workers + Workers Static Assets + Cloudflare D1 (migrations `0001`–`0005`) + Cloudflare Native Rate Limiting (`[[ratelimits]]`)
+- **Frontend:** React 19, TypeScript (`strict: true`), Vite 8, `vite-plugin-pwa` (Workbox `generateSW`), Tailwind CSS v4 (`Be Vietnam Pro` + `JetBrains Mono`), React Router v7 (`react-router-dom`), `lucide-react`, `marked`
+- **Backend & Persistence (Production/Staging):** Cloudflare Workers + Workers Static Assets + Cloudflare D1 (migrations `0001`–`0007`) + Cloudflare Native Rate Limiting (`[[ratelimits]]`)
 - **Persistence (Demo):** LocalStorage có namespace và version (`tdyquiz:demo:v1:*`)
 - **Testing & QA:** Node Test Runner (`node:test`) qua `tsx`, Miniflare D1 local, Headless Chromium E2E (`playwright-core`)
 
@@ -46,7 +46,7 @@
 tdyquiz/
 ├── .github/workflows/ci.yml   # CI đa nền tảng (Ubuntu, Windows) + Browser E2E
 ├── docs/                      # Tài liệu phân nhóm (architecture, go-live, runbooks, templates, archive)
-├── migrations/                # SQL migrations D1 (0001 → 0006)
+├── migrations/                # SQL migrations D1 (0001 → 0007)
 ├── public/                    # Static assets & _headers bảo mật Cloudflare Pages/Assets
 ├── scripts/                   # Scripts audit, config verify, D1 setup, load/restore drill
 ├── src/                       # Frontend React (app, components, pages/student, pages/teacher, services, utils)
@@ -83,10 +83,10 @@ bun run verify:staging:config
 # Kiểm tra bảo mật dependency & quét zero Firestore/gRPC imports
 bun run verify:audit
 
-# Áp dụng migrations (0001 → 0006) lên Cloudflare D1 local
+# Áp dụng migrations (0001 → 0007) lên Cloudflare D1 local
 bun run d1:migrate:local
 
-# Chạy toàn bộ unit, service & local D1 integration tests (143 tests)
+# Chạy toàn bộ unit, service & local D1 integration tests (149 tests)
 bun run test
 
 # Diễn tập Export/Restore D1 local & kiểm thử tải đồng thời cục bộ
@@ -145,11 +145,18 @@ Bạn có thể nhấn nút **Reset Demo Data** (có hộp thoại xác nhận) 
 ### Báo cáo Kiểm thử, Hardening & Kiến trúc
 - [`docs/runbooks/QUESTION_BANK_100_STAGING_ACCEPTANCE.md`](docs/runbooks/QUESTION_BANK_100_STAGING_ACCEPTANCE.md) — Quy trình nghiệm thu ngân hàng 100 câu hỏi trên Staging (`Gate G-15`).
 - [`docs/go-live/GO_LIVE_RELEASE_GATES.md`](docs/go-live/GO_LIVE_RELEASE_GATES.md), [`docs/go-live/GO_LIVE_READINESS_REPORT.md`](docs/go-live/GO_LIVE_READINESS_REPORT.md), [`docs/go-live/GO_LIVE_HARDENING_REPORT.md`](docs/go-live/GO_LIVE_HARDENING_REPORT.md), [`docs/go-live/GO_LIVE_ACCEPTANCE_MATRIX.md`](docs/go-live/GO_LIVE_ACCEPTANCE_MATRIX.md).
-- [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md), [`docs/architecture/PRODUCTION_SECURITY_MODEL.md`](docs/architecture/PRODUCTION_SECURITY_MODEL.md), [`docs/architecture/DATA_MODEL.md`](docs/architecture/DATA_MODEL.md), [`docs/architecture/ARCHITECTURE_DECISION_RECORD.md`](docs/architecture/ARCHITECTURE_DECISION_RECORD.md), [`docs/architecture/FREE_TIER_OPTIONS.md`](docs/architecture/FREE_TIER_OPTIONS.md).
+- [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md), [`docs/architecture/PRODUCTION_SECURITY_MODEL.md`](docs/architecture/PRODUCTION_SECURITY_MODEL.md), [`docs/architecture/DATA_MODEL.md`](docs/architecture/DATA_MODEL.md), [`docs/architecture/D1_MIGRATION_STANDARDIZATION_PLAN.md`](docs/architecture/D1_MIGRATION_STANDARDIZATION_PLAN.md), [`docs/architecture/ARCHITECTURE_DECISION_RECORD.md`](docs/architecture/ARCHITECTURE_DECISION_RECORD.md), [`docs/architecture/FREE_TIER_OPTIONS.md`](docs/architecture/FREE_TIER_OPTIONS.md).
 - **Lịch sử các phase cũ (`docs/archive/`):** `GL43..GL45_IMPLEMENTATION_REPORT.md`, `PHASE_C0*`, `PHASE_B*`, `SLICE_*`.
 
 ---
 
-## 8. Giấy phép (License)
+## 8. Quy ước cập nhật từ AI Studio (`tdyquiz_update.zip`)
+
+- Tệp `../tdyquiz_update.zip` ở thư mục cha (`rinaheart-tdyquiz/`) là gói codebase cập nhật từ **AI Studio**; chỉ giải nén/áp dụng đè vào `tdyquiz/` khi người dùng yêu cầu trực tiếp.
+- Khi cập nhật từ `tdyquiz_update.zip`: giữ nguyên `../HANDOFF.md`, `wrangler.production.jsonc`, `.env*`, bỏ qua `.aistudio/`, chạy lại kiểm định (`bun run lint`, `bun run test`, `bun run verify:config`, `bun run verify:audit`) và dùng `../migrate-d1.ps1` để kiểm tra/áp dụng các D1 migration mới (nếu có).
+
+---
+
+## 9. Giấy phép (License)
 
 Dự án nội bộ (`"private": true` trong `package.json`), không phát hành công khai dưới giấy phép mã nguồn mở.

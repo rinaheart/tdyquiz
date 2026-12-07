@@ -32,10 +32,10 @@ export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps)
 
   const buttonClasses =
     variant === 'compact'
-      ? 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg border border-[#C6E4DC] bg-[#EBF5F3] px-2.5 py-2 text-xs font-medium text-[#0B5D56] transition-colors hover:bg-[#DCEFE9] whitespace-nowrap sm:gap-1.5 sm:px-3'
+      ? 'inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-[#00443E]/20 bg-[#CAE5E0]/70 px-3 py-1.5 text-xs font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#CAE5E0] whitespace-nowrap'
       : variant === 'outline'
-        ? 'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#DFE8E5] bg-white px-4 py-2 text-[13px] font-medium text-[#0D625A] transition-colors hover:border-[#C5D8D2] hover:bg-[#F4F7F6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D625A] whitespace-nowrap'
-        : 'flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-[#C6E4DC] bg-[#EBF5F3] px-3 py-2 text-xs font-medium text-[#0B5D56] transition-colors hover:bg-[#DCEFE9] focus-visible:outline-2 focus-visible:outline-[#0B5D56] whitespace-nowrap';
+        ? 'inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-[#BEC9C6]/80 bg-white px-5 py-2.5 text-sm font-semibold text-[#00443E] transition-colors duration-100 hover:border-[#00443E]/40 hover:bg-[#F2F4F2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] whitespace-nowrap sm:w-auto'
+        : 'flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-[#00443E]/20 bg-[#CAE5E0]/60 px-4 py-2 text-xs font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#CAE5E0] focus-visible:outline-2 focus-visible:outline-[#00443E] whitespace-nowrap';
 
   const handleClick = () => {
     if (isInstallable) {
@@ -55,7 +55,7 @@ export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps)
         className={buttonClasses}
         aria-label={label}
       >
-        <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>{label}</span>
       </button>
 
@@ -66,10 +66,10 @@ export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps)
         description="Thêm ứng dụng vào màn hình chính để mở nhanh ở chế độ toàn màn hình."
         maxWidthClass="max-w-sm"
       >
-        <ol className="space-y-3 text-sm text-[#172422]">
+        <ol className="space-y-3 text-sm text-[#191C1C]">
           <li className="flex items-start gap-2.5">
             <Share
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#0B5D56]"
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#00443E]"
               aria-hidden="true"
             />
             <span>
@@ -79,7 +79,7 @@ export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps)
           </li>
           <li className="flex items-start gap-2.5">
             <PlusSquare
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#0B5D56]"
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#00443E]"
               aria-hidden="true"
             />
             <span>
@@ -91,7 +91,7 @@ export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps)
           <button
             type="button"
             onClick={() => setShowIOSGuide(false)}
-            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#084741] sm:w-auto sm:text-xs"
+            className="inline-flex min-h-[46px] w-full items-center justify-center rounded-full bg-[#00443E] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] sm:w-auto"
           >
             Đã hiểu
           </button>
