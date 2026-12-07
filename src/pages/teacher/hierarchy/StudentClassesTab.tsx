@@ -438,7 +438,7 @@ export function StudentClassesTab() {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#DFE6E3] bg-white px-3 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7] whitespace-nowrap"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DFE6E3] bg-white px-3 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7] whitespace-nowrap"
               >
                 <Upload className="h-3.5 w-3.5 text-[#0B5D56]" aria-hidden="true" />
                 Chọn tệp CSV / TSV
@@ -450,7 +450,7 @@ export function StudentClassesTab() {
                   setCsvFileName(null);
                   setError(null);
                 }}
-                className="inline-flex min-h-[38px] items-center rounded-lg border border-[#DFE6E3] bg-white px-3 text-xs font-medium text-[#0B5D56] hover:bg-[#EBF5F3] whitespace-nowrap"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#DFE6E3] bg-white px-3 text-xs font-medium text-[#0B5D56] hover:bg-[#EBF5F3] whitespace-nowrap"
               >
                 Mẫu UMS (TSV)
               </button>
@@ -461,7 +461,7 @@ export function StudentClassesTab() {
                   setCsvFileName(null);
                   setError(null);
                 }}
-                className="inline-flex min-h-[38px] items-center rounded-lg border border-[#DFE6E3] bg-white px-3 text-xs font-medium text-[#5A6B68] hover:bg-[#F6F8F7] hover:text-[#172422] whitespace-nowrap"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#DFE6E3] bg-white px-3 text-xs font-medium text-[#5A6B68] hover:bg-[#F6F8F7] hover:text-[#172422] whitespace-nowrap"
               >
                 Mẫu CSV (Họ Tên)
               </button>
@@ -484,7 +484,7 @@ export function StudentClassesTab() {
                 <button
                   type="button"
                   onClick={() => setInitialStatus('pending')}
-                  className={`min-h-[32px] rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`min-h-[44px] rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
                     initialStatus === 'pending'
                       ? 'bg-white text-[#B45309]'
                       : 'text-[#5A6B68] hover:text-[#172422]'
@@ -495,7 +495,7 @@ export function StudentClassesTab() {
                 <button
                   type="button"
                   onClick={() => setInitialStatus('active')}
-                  className={`min-h-[32px] rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`min-h-[44px] rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
                     initialStatus === 'active'
                       ? 'bg-white text-[#0B5D56]'
                       : 'text-[#5A6B68] hover:text-[#172422]'
@@ -517,7 +517,7 @@ export function StudentClassesTab() {
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
               placeholder={`${SAMPLE_ROSTER_UMS_TSV}\nĐD 19A, Nguyễn Văn An, 241010005, nguyenvanan@gmail.com`}
-              className="w-full rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-3 font-mono text-xs text-[#172422] focus:border-[#0B5D56] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              className="w-full rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-3 font-mono text-base text-[#172422] focus:border-[#0B5D56] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-xs"
             />
           </div>
 
@@ -663,7 +663,7 @@ export function StudentClassesTab() {
                     value={clsCode}
                     onChange={(e) => setClsCode(e.target.value)}
                     placeholder="ĐD 19A"
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 text-sm uppercase focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 text-base uppercase focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
                     required
                   />
                 </div>
@@ -681,7 +681,7 @@ export function StudentClassesTab() {
                     max={10000}
                     value={clsSize}
                     onChange={(e) => setClsSize(e.target.value)}
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 text-sm tabular-nums focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 text-base tabular-nums focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
                     required
                   />
                 </div>
@@ -698,7 +698,7 @@ export function StudentClassesTab() {
                     value={clsName}
                     onChange={(e) => setClsName(e.target.value)}
                     placeholder="Điều dưỡng 19A"
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 text-base focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
                     required
                   />
                 </div>
@@ -707,7 +707,7 @@ export function StudentClassesTab() {
                 <button
                   type="submit"
                   disabled={savingClass}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0B5D56] px-4 py-1.5 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   {savingClass ? 'Đang lưu...' : editingId ? 'Lưu cập nhật' : 'Tạo Lớp SV'}
@@ -721,7 +721,7 @@ export function StudentClassesTab() {
                       setClsName('');
                       setClsSize('32');
                     }}
-                    className="inline-flex min-h-[40px] items-center rounded-lg border border-[#DFE6E3] px-3 py-1.5 text-sm text-[#5A6B68]"
+                    className="inline-flex min-h-[44px] items-center rounded-lg border border-[#DFE6E3] px-3.5 py-2 text-sm text-[#5A6B68]"
                   >
                     Hủy
                   </button>
@@ -758,7 +758,7 @@ export function StudentClassesTab() {
                       <button
                         type="button"
                         onClick={() => setSelectedClassId(sc.id)}
-                        className="min-w-0 flex-1 text-left"
+                        className="min-h-[44px] min-w-0 flex-1 text-left"
                       >
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-xs font-bold text-[#0B5D56]">
@@ -784,7 +784,7 @@ export function StudentClassesTab() {
                               setClsSize(String(sc.declaredSize));
                             }}
                             aria-label={`Sửa ${sc.code}`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded text-[#5A6B68] hover:bg-white hover:text-[#172422]"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#5A6B68] hover:bg-white hover:text-[#172422]"
                           >
                             <Edit3 className="h-4 w-4" />
                           </button>
@@ -792,7 +792,7 @@ export function StudentClassesTab() {
                             type="button"
                             onClick={() => void handleDeleteClass(sc)}
                             aria-label={`Xóa ${sc.code}`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded text-[#B91C1C] hover:bg-white"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#B91C1C] hover:bg-white"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -834,7 +834,7 @@ export function StudentClassesTab() {
                       value={mCode}
                       onChange={(e) => setMCode(e.target.value)}
                       placeholder="Mã SV (VD: 241010001)"
-                      className="min-h-[40px] rounded-lg border border-[#DFE6E3] px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                      className="min-h-[44px] rounded-lg border border-[#DFE6E3] px-3 text-base focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
                       required
                     />
                     <input
@@ -843,7 +843,7 @@ export function StudentClassesTab() {
                       value={mName}
                       onChange={(e) => setMName(e.target.value)}
                       placeholder="Họ Tên hoặc Họ, Tên"
-                      className="min-h-[40px] rounded-lg border border-[#DFE6E3] px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                      className="min-h-[44px] rounded-lg border border-[#DFE6E3] px-3 text-base focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
                       required
                     />
                     <input
@@ -852,13 +852,13 @@ export function StudentClassesTab() {
                       value={mEmail}
                       onChange={(e) => setMEmail(e.target.value)}
                       placeholder="Email Google"
-                      className="min-h-[40px] rounded-lg border border-[#DFE6E3] px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                      className="min-h-[44px] rounded-lg border border-[#DFE6E3] px-3 text-base focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
                       required
                     />
                     <button
                       type="submit"
                       disabled={addingMember}
-                      className="min-h-[40px] rounded-lg bg-[#0B5D56] px-3 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
+                      className="min-h-[44px] rounded-lg bg-[#0B5D56] px-3 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
                     >
                       {addingMember ? 'Đang thêm...' : '+ Thêm 1 SV'}
                     </button>
@@ -879,7 +879,7 @@ export function StudentClassesTab() {
                       value={bulkText}
                       onChange={(e) => setBulkText(e.target.value)}
                       placeholder={'241010001\tNguyễn Thị Kim\tÂn\t241010001@huemed-univ.edu.vn\n241010005, Nguyễn Văn An, nguyenvanan@gmail.com'}
-                      className="w-full rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-2.5 font-mono text-xs focus:border-[#0B5D56] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                      className="w-full rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-2.5 font-mono text-base focus:border-[#0B5D56] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-xs"
                     />
                     {bulkPreview && bulkPreview.errors.length > 0 ? (
                       <div className="rounded-md border border-[#F5C6C6] bg-[#FEF2F2] p-2 text-xs text-[#991B1B]">
@@ -903,7 +903,7 @@ export function StudentClassesTab() {
                           bulkPreview.errors.length > 0
                         }
                         onClick={() => void handleBulkPaste()}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#0B5D56] bg-white px-3 py-1 text-xs font-medium text-[#0B5D56] hover:bg-[#EBF5F3] disabled:opacity-50"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#0B5D56] bg-white px-3.5 py-2 text-xs font-medium text-[#0B5D56] hover:bg-[#EBF5F3] disabled:opacity-50"
                       >
                         {bulkSaving ? 'Đang nạp...' : `Nạp ${bulkPreview?.members.length ?? 0} sinh viên`}
                       </button>
@@ -923,7 +923,7 @@ export function StudentClassesTab() {
                       type="button"
                       disabled={acceptingAll}
                       onClick={() => void handleAcceptAllPending()}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0B5D56] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#084741] disabled:opacity-50"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0B5D56] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#084741] disabled:opacity-50"
                     >
                       <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                       {acceptingAll ? 'Đang duyệt...' : `Accept cả lớp (${pendingCount})`}
@@ -1064,7 +1064,7 @@ export function StudentClassesTab() {
                                   : `Accept ${m.email}`
                               }
                               onClick={() => void handleToggleMemberStatus(m)}
-                              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-xs font-medium ${
+                              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3.5 text-xs font-medium ${
                                 m.status === 'active'
                                   ? 'border-[#F5C6C6] text-[#B91C1C]'
                                   : 'border-[#C6E4DC] text-[#0B5D56]'
@@ -1085,7 +1085,7 @@ export function StudentClassesTab() {
                                 type="button"
                                 onClick={() => void handleDeleteMember(m)}
                                 aria-label={`Xóa ${m.studentCode}`}
-                                className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#F5C6C6] px-3 text-xs font-medium text-[#B91C1C]"
+                                className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#F5C6C6] px-3.5 text-xs font-medium text-[#B91C1C]"
                               >
                                 <Trash2 className="h-3.5 w-3.5" /> Xóa
                               </button>

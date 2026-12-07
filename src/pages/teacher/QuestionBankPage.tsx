@@ -472,73 +472,79 @@ export function QuestionBankPage() {
 
         {/* Course -> Lesson (B01..B08) Hierarchy Strip */}
         {courses.length > 0 ? (
-          <section className="rounded-xl border border-[#DFE6E3] bg-white p-4 space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <section className="space-y-3 rounded-xl border border-[#DFE6E3] bg-white p-3.5 sm:p-4">
+            <div className="space-y-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#172422]">
-                <BookOpen className="h-4 w-4 text-[#0B5D56]" />
-                Học phần:
+                <BookOpen className="h-4 w-4 text-[#0B5D56]" aria-hidden="true" />
+                Học phần
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setCourseFilter('all');
-                  setLessonFilter('all');
-                }}
-                className={`rounded-full px-3 py-1 text-xs font-medium ${
-                  courseFilter === 'all'
-                    ? 'bg-[#0B5D56] text-white'
-                    : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
-                }`}
-              >
-                Tất cả Học phần
-              </button>
-              {courses.map((c) => (
+              <div className="no-scrollbar flex snap-x items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
                 <button
-                  key={c.id}
                   type="button"
                   onClick={() => {
-                    setCourseFilter(c.id);
+                    setCourseFilter('all');
                     setLessonFilter('all');
                   }}
-                  className={`rounded-full px-3 py-1 text-xs font-medium ${
-                    courseFilter === c.id
+                  className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                    courseFilter === 'all'
                       ? 'bg-[#0B5D56] text-white'
                       : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
                   }`}
                 >
-                  {c.code} ({c.questionCount ?? 0})
+                  Tất cả Học phần
                 </button>
-              ))}
+                {courses.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setCourseFilter(c.id);
+                      setLessonFilter('all');
+                    }}
+                    className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
+                      courseFilter === c.id
+                        ? 'bg-[#0B5D56] text-white'
+                        : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
+                    }`}
+                  >
+                    {c.code} ({c.questionCount ?? 0})
+                  </button>
+                ))}
+              </div>
             </div>
 
             {availableCourseLessons.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#EBF0EE] pt-2.5">
-                <span className="text-xs font-medium text-[#5A6B68] mr-1">Bài học:</span>
-                <button
-                  type="button"
-                  onClick={() => setLessonFilter('all')}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                    lessonFilter === 'all'
-                      ? 'bg-[#EBF5F3] text-[#0B5D56] border border-[#C6E4DC]'
-                      : 'bg-[#F6F8F7] text-[#5A6B68] hover:text-[#172422]'
-                  }`}
-                >
-                  Tất cả bài
-                </button>
-                {availableCourseLessons.map((les) => (
+              <div className="space-y-2 border-t border-[#EBF0EE] pt-3">
+                <span className="block text-xs font-medium text-[#5A6B68]">
+                  Bài học
+                </span>
+                <div className="no-scrollbar flex snap-x items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
                   <button
-                    key={les.id}
                     type="button"
-                    onClick={() => setLessonFilter(les.id)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                      lessonFilter === les.id
-                        ? 'bg-[#EBF5F3] text-[#0B5D56] border border-[#C6E4DC]'
+                    onClick={() => setLessonFilter('all')}
+                    className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3 py-2 text-xs font-medium whitespace-nowrap ${
+                      lessonFilter === 'all'
+                        ? 'border border-[#C6E4DC] bg-[#EBF5F3] text-[#0B5D56]'
                         : 'bg-[#F6F8F7] text-[#5A6B68] hover:text-[#172422]'
                     }`}
                   >
-                    <span className="font-mono font-bold">{les.lessonCode}</span> · {les.lessonName} ({les.questionCount})
+                    Tất cả bài
                   </button>
-                ))}
+                  {availableCourseLessons.map((les) => (
+                    <button
+                      key={les.id}
+                      type="button"
+                      onClick={() => setLessonFilter(les.id)}
+                      className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3 py-2 text-xs font-medium whitespace-nowrap tabular-nums ${
+                        lessonFilter === les.id
+                          ? 'border border-[#C6E4DC] bg-[#EBF5F3] text-[#0B5D56]'
+                          : 'bg-[#F6F8F7] text-[#5A6B68] hover:text-[#172422]'
+                      }`}
+                    >
+                      <span className="font-mono font-bold">{les.lessonCode}</span> · {les.lessonName} ({les.questionCount})
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : null}
           </section>
@@ -557,7 +563,7 @@ export function QuestionBankPage() {
               id="qb-filter-topic"
               value={topicFilter}
               onChange={(e) => setTopicFilter(e.target.value)}
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-base focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
             >
               <option value="all">Tất cả chủ đề</option>
               {topics.map((t) => (
@@ -581,7 +587,7 @@ export function QuestionBankPage() {
               onChange={(e) =>
                 setDifficultyFilter(e.target.value as 'all' | Difficulty)
               }
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-base focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
             >
               <option value="all">Tất cả độ khó</option>
               <option value="easy">Dễ (Easy)</option>
@@ -603,7 +609,7 @@ export function QuestionBankPage() {
               onChange={(e) =>
                 setStatusFilter(e.target.value as 'all' | QuestionStatus)
               }
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-base focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="published">Đã xuất bản</option>
@@ -625,7 +631,7 @@ export function QuestionBankPage() {
               value={tagFilter}
               onChange={(e) => setTagFilter(e.target.value)}
               placeholder="mon-dth, bang-so-lieu..."
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-sm placeholder:text-[#5A6B68] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 py-2 text-base placeholder:text-[#5A6B68] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
             />
           </div>
 
@@ -647,7 +653,7 @@ export function QuestionBankPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm nội dung hoặc external_code..."
-                className="min-h-[40px] w-full rounded-lg border border-[#DFE6E3] bg-white pl-9 pr-3 py-1.5 text-sm placeholder:text-[#5A6B68] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                className="min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white pl-9 pr-3 py-2 text-base placeholder:text-[#5A6B68] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
               />
             </div>
           </div>
@@ -711,7 +717,7 @@ export function QuestionBankPage() {
                       <button
                         type="button"
                         onClick={() => openEditModal(q)}
-                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7]"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7] sm:min-h-[38px]"
                       >
                         <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                         Sửa
@@ -720,7 +726,7 @@ export function QuestionBankPage() {
                         <button
                           type="button"
                           onClick={() => void handlePublish(q.id)}
-                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#0B5D56] bg-white px-3 py-1.5 text-xs font-medium text-[#0B5D56] hover:bg-[#EBF5F3]"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#0B5D56] bg-white px-3.5 py-2 text-xs font-medium text-[#0B5D56] hover:bg-[#EBF5F3] sm:min-h-[38px]"
                         >
                           <Send className="h-3.5 w-3.5" aria-hidden="true" />
                           Xuất bản
@@ -730,7 +736,7 @@ export function QuestionBankPage() {
                         <button
                           type="button"
                           onClick={() => void handleArchive(q.id)}
-                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-xs font-medium text-[#5A6B68] hover:bg-[#F6F8F7]"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-xs font-medium text-[#5A6B68] hover:bg-[#F6F8F7] sm:min-h-[38px]"
                         >
                           <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                           Lưu trữ
@@ -740,7 +746,7 @@ export function QuestionBankPage() {
                         <button
                           type="button"
                           onClick={() => void handleDeleteQuestion(q)}
-                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#F5C6C6] bg-white px-3 py-1.5 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#F5C6C6] bg-white px-3.5 py-2 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] sm:min-h-[38px]"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Xóa
@@ -748,7 +754,7 @@ export function QuestionBankPage() {
                       ) : (
                         <span
                           title="Giảng viên không được phép xóa câu hỏi do Owner đưa lên"
-                          className="inline-flex min-h-[36px] items-center rounded-lg border border-[#EBF0EE] bg-[#F6F8F7] px-2.5 text-[11px] text-[#8A9996]"
+                          className="inline-flex min-h-[44px] items-center rounded-lg border border-[#EBF0EE] bg-[#F6F8F7] px-2.5 text-[11px] text-[#8A9996] sm:min-h-[38px]"
                         >
                           Khóa (Owner)
                         </span>

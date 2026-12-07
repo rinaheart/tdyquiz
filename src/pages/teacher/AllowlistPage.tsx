@@ -322,11 +322,11 @@ export function AllowlistPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm email, họ tên, mã sinh viên..."
-              className="min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white pl-9 pr-3 text-sm text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              className="min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white pl-9 pr-3 text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
             <label htmlFor="allowlist-class-filter" className="sr-only">
               Lọc theo lớp
             </label>
@@ -334,7 +334,7 @@ export function AllowlistPage() {
               id="allowlist-class-filter"
               value={classFilter}
               onChange={(e) => setClassFilter(e.target.value)}
-              className="min-h-[42px] rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+              className="min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:w-auto sm:text-sm"
             >
               <option value="all">Tất cả lớp</option>
               {classes.map((cls) => (
@@ -345,7 +345,7 @@ export function AllowlistPage() {
             </select>
 
             <div
-              className="flex items-center gap-1 rounded-lg bg-[#EBF0EE] p-1"
+              className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-lg bg-[#EBF0EE] p-1 sm:w-auto"
               role="group"
               aria-label="Lọc theo trạng thái tài khoản"
             >
@@ -361,7 +361,7 @@ export function AllowlistPage() {
                   key={val}
                   type="button"
                   onClick={() => setStatusFilter(val)}
-                  className={`min-h-[34px] rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`min-h-[44px] shrink-0 snap-start rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
                     statusFilter === val
                       ? 'bg-white text-[#172422] shadow-xs'
                       : 'text-[#5A6B68] hover:text-[#172422]'
@@ -537,7 +537,7 @@ export function AllowlistPage() {
                       <button
                         type="button"
                         onClick={() => openEditModal(entry)}
-                        className="min-h-[38px] rounded-lg border border-[#DFE6E3] px-3 text-xs font-medium text-[#172422]"
+                        className="min-h-[44px] rounded-lg border border-[#DFE6E3] px-3.5 text-xs font-medium text-[#172422]"
                       >
                         Sửa
                       </button>
@@ -546,7 +546,7 @@ export function AllowlistPage() {
                           <button
                             type="button"
                             onClick={() => void handleToggleBlock(entry)}
-                            className="min-h-[38px] rounded-lg border border-[#DFE6E3] px-3 text-xs font-medium text-[#172422]"
+                            className="min-h-[44px] rounded-lg border border-[#DFE6E3] px-3.5 text-xs font-medium text-[#172422]"
                           >
                             {entry.status === 'active'
                               ? 'Khóa'
@@ -557,7 +557,7 @@ export function AllowlistPage() {
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(entry)}
-                            className="min-h-[38px] rounded-lg border border-[#F5C6C6] px-3 text-xs font-medium text-[#B91C1C]"
+                            className="min-h-[44px] rounded-lg border border-[#F5C6C6] px-3.5 text-xs font-medium text-[#B91C1C]"
                           >
                             Xóa
                           </button>
@@ -600,7 +600,7 @@ export function AllowlistPage() {
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
                   placeholder="sinhvien@campus.edu.vn"
-                  className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 text-sm text-[#172422]"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 text-base text-[#172422] sm:text-sm"
                 />
               </div>
 
@@ -618,7 +618,7 @@ export function AllowlistPage() {
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
                   placeholder="Nguyễn Văn An"
-                  className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 text-sm text-[#172422]"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 text-base text-[#172422] sm:text-sm"
                 />
               </div>
 
@@ -634,7 +634,7 @@ export function AllowlistPage() {
                     id="al-class"
                     value={formClassId}
                     onChange={(e) => setFormClassId(e.target.value)}
-                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm text-[#172422]"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-base text-[#172422] sm:text-sm"
                   >
                     {classes.map((cls) => (
                       <option key={cls.id} value={cls.id}>
@@ -657,7 +657,7 @@ export function AllowlistPage() {
                     value={formCode}
                     onChange={(e) => setFormCode(e.target.value)}
                     placeholder="YK24088"
-                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] px-3 font-mono text-sm text-[#172422]"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 font-mono text-base text-[#172422] sm:text-sm"
                   />
                 </div>
               </div>
@@ -673,7 +673,7 @@ export function AllowlistPage() {
                   id="al-status"
                   value={formStatus}
                   onChange={(e) => setFormStatus(e.target.value as AccessStatus)}
-                  className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm text-[#172422]"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-base text-[#172422] sm:text-sm"
                 >
                   <option value="active">Đang hoạt động (active)</option>
                   <option value="pending">Chờ duyệt (pending)</option>
@@ -691,18 +691,18 @@ export function AllowlistPage() {
                 </div>
               ) : null}
 
-              <div className="flex justify-end gap-2 pt-3">
+              <div className="flex flex-col-reverse gap-2 pt-3 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}
-                  className="min-h-[42px] rounded-lg border border-[#DFE6E3] bg-white px-4 text-sm font-medium text-[#172422]"
+                  className="min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-4 text-sm font-medium text-[#172422] sm:w-auto"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={savingForm}
-                  className="min-h-[42px] rounded-lg bg-[#0B5D56] px-4 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
+                  className="min-h-[44px] w-full rounded-lg bg-[#0B5D56] px-4 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50 sm:w-auto"
                 >
                   {savingForm ? 'Đang lưu...' : 'Lưu thông tin'}
                 </button>
@@ -731,7 +731,7 @@ export function AllowlistPage() {
                   id="bulk-class"
                   value={bulkClassId}
                   onChange={(e) => setBulkClassId(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm text-[#172422]"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-base text-[#172422] sm:text-sm"
                 >
                   {classes.map((cls) => (
                     <option key={cls.id} value={cls.id}>
@@ -756,7 +756,7 @@ export function AllowlistPage() {
                   placeholder={
                     'sv10@campus.edu.vn\nsv11@gmail.com\nSV12@Example.test'
                   }
-                  className="mt-1 w-full rounded-lg border border-[#DFE6E3] p-3 font-mono text-xs text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                  className="mt-1 w-full rounded-lg border border-[#DFE6E3] p-3 font-mono text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-xs"
                 />
               </div>
 
@@ -807,11 +807,11 @@ export function AllowlistPage() {
                 ) : null}
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setBulkOpen(false)}
-                  className="min-h-[42px] rounded-lg border border-[#DFE6E3] bg-white px-4 text-sm font-medium text-[#172422]"
+                  className="min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-4 text-sm font-medium text-[#172422] sm:w-auto"
                 >
                   Hủy
                 </button>
@@ -823,7 +823,7 @@ export function AllowlistPage() {
                     bulkBusy
                   }
                   onClick={() => void handleConfirmBulkAdd()}
-                  className="min-h-[42px] rounded-lg bg-[#0B5D56] px-4 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
+                  className="min-h-[44px] w-full rounded-lg bg-[#0B5D56] px-4 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50 sm:w-auto"
                 >
                   {bulkBusy
                     ? 'Đang thêm...'

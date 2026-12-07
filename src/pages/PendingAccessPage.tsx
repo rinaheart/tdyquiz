@@ -189,8 +189,8 @@ export function PendingAccessPage() {
 
   return (
     <div className="min-h-screen bg-[#F6F8F7] text-[#172422]">
-      <header className="border-b border-[#DFE6E3] bg-white">
-        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
+      <header className="pt-safe border-b border-[#DFE6E3] bg-white">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4 sm:h-16 sm:px-6">
           <div className="flex items-center gap-2.5">
             <TdyQuizLogo className="h-8 w-8 shrink-0" />
             <span className="text-lg font-bold tracking-tight">TdyQuiz</span>
@@ -198,7 +198,7 @@ export function PendingAccessPage() {
           <button
             type="button"
             onClick={() => void handleSignOut()}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7]"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             Đổi tài khoản
@@ -206,7 +206,7 @@ export function PendingAccessPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-3xl px-4 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
         <DemoModeBanner compact />
 
         {session.emailMismatch && session.tokenEmail ? (
@@ -257,11 +257,11 @@ export function PendingAccessPage() {
                   lại.
                 </p>
 
-                <div className="mt-6 flex flex-wrap gap-3">
+                <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
                   <button
                     type="button"
                     onClick={() => void handleRefresh()}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7] sm:w-auto"
                   >
                     <RefreshCw className="h-4 w-4" aria-hidden="true" />
                     Kiểm tra lại trạng thái
@@ -269,7 +269,7 @@ export function PendingAccessPage() {
                   <button
                     type="button"
                     onClick={() => void handleSignOut()}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] sm:w-auto"
                   >
                     Quay lại trang đăng nhập
                   </button>
@@ -341,11 +341,11 @@ export function PendingAccessPage() {
                   </dl>
                 ) : null}
 
-                <div className="mt-6 flex flex-wrap gap-3">
+                <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
                   <button
                     type="button"
                     onClick={() => void handleRefresh()}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] sm:w-auto"
                   >
                     <RefreshCw className="h-4 w-4" aria-hidden="true" />
                     Kiểm tra trạng thái duyệt
@@ -353,7 +353,7 @@ export function PendingAccessPage() {
                   <button
                     type="button"
                     onClick={() => void handleSignOut()}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7] sm:w-auto"
                   >
                     {isDemoMode
                       ? 'Đăng xuất để thử tài khoản Giảng viên'
@@ -413,7 +413,7 @@ export function PendingAccessPage() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Nguyễn Minh Khôi"
-                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-sm text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
                 />
               </div>
 
@@ -429,7 +429,7 @@ export function PendingAccessPage() {
                     id="req-class"
                     value={selectedClassId}
                     onChange={(e) => setSelectedClassId(e.target.value)}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-sm text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
                   >
                     {classes.map((cls) => (
                       <option key={cls.id} value={cls.id}>
@@ -452,7 +452,7 @@ export function PendingAccessPage() {
                     value={studentCode}
                     onChange={(e) => setStudentCode(e.target.value)}
                     placeholder="Ví dụ: YK24099"
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 font-mono text-sm text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 font-mono text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
                   />
                 </div>
               </div>
@@ -470,7 +470,7 @@ export function PendingAccessPage() {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Ví dụ: Em học nhóm thực hành chiều thứ Tư..."
-                  className="mt-1.5 w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-sm text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                  className="mt-1.5 w-full rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
                 />
               </div>
 
@@ -484,11 +484,11 @@ export function PendingAccessPage() {
                 </div>
               ) : null}
 
-              <div className="flex flex-wrap items-center gap-3 pt-2">
+              <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#0B5D56] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#084741] disabled:opacity-60"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center rounded-lg bg-[#0B5D56] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#084741] disabled:opacity-60 sm:w-auto"
                 >
                   {submitting
                     ? 'Đang gửi yêu cầu...'
@@ -497,7 +497,7 @@ export function PendingAccessPage() {
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[#DFE6E3] bg-white px-4 py-2.5 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7]"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[#DFE6E3] bg-white px-4 py-2.5 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7] sm:w-auto"
                 >
                   Hủy & Quay lại
                 </button>

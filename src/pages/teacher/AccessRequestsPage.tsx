@@ -143,7 +143,7 @@ export function AccessRequestsPage() {
         {error ? <ErrorState message={error} /> : null}
 
         <div
-          className="inline-flex items-center gap-1 rounded-lg bg-[#EBF0EE] p-1"
+          className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-lg bg-[#EBF0EE] p-1 sm:inline-flex sm:w-auto"
           role="group"
           aria-label="Lọc trạng thái yêu cầu"
         >
@@ -159,7 +159,7 @@ export function AccessRequestsPage() {
               key={val}
               type="button"
               onClick={() => setStatusFilter(val)}
-              className={`min-h-[36px] rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] shrink-0 snap-start rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
                 statusFilter === val
                   ? 'bg-white text-[#172422] shadow-xs'
                   : 'text-[#5A6B68] hover:text-[#172422]'
@@ -257,7 +257,7 @@ export function AccessRequestsPage() {
                                 [req.id]: e.target.value,
                               }))
                             }
-                            className="min-h-[42px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-xs font-medium text-[#172422] sm:w-44"
+                            className="min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-base font-medium text-[#172422] sm:w-44 sm:text-xs"
                           >
                             {classes.map((cls) => (
                               <option key={cls.id} value={cls.id}>
@@ -273,7 +273,7 @@ export function AccessRequestsPage() {
                             disabled={isBusy}
                             onClick={() => void handleApprove(req)}
                             aria-label={`Chấp nhận ${req.email}`}
-                            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0B5D56] px-4 text-xs font-medium text-white hover:bg-[#084741] disabled:opacity-50 whitespace-nowrap sm:flex-none"
+                            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0B5D56] px-4 text-xs font-medium text-white hover:bg-[#084741] disabled:opacity-50 whitespace-nowrap sm:flex-none"
                           >
                             <Check className="h-3.5 w-3.5" aria-hidden="true" />
                             Chấp nhận
@@ -283,7 +283,7 @@ export function AccessRequestsPage() {
                             disabled={isBusy}
                             onClick={() => void handleReject(req)}
                             aria-label={`Từ chối ${req.email}`}
-                            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#F5C6C6] bg-white px-4 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] disabled:opacity-50 whitespace-nowrap sm:flex-none"
+                            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#F5C6C6] bg-white px-4 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] disabled:opacity-50 whitespace-nowrap sm:flex-none"
                           >
                             <X className="h-3.5 w-3.5" aria-hidden="true" />
                             Từ chối

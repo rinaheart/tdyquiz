@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   BookOpen,
   Clock,
   FileSpreadsheet,
@@ -91,12 +92,20 @@ interface AppShellProps {
   children: React.ReactNode;
   hideMobileNav?: boolean;
   pageTitle?: string;
+  /** Optional mobile back destination shown in the compact top bar on drill-down screens */
+  mobileBackTo?: string;
+  mobileBackLabel?: string;
+  /** Optional custom mobile top bar (e.g. distraction-free quiz runner header) */
+  mobileTopBar?: React.ReactNode;
 }
 
 export function AppShell({
   children,
   hideMobileNav = false,
   pageTitle,
+  mobileBackTo,
+  mobileBackLabel = 'Quay lại',
+  mobileTopBar,
 }: AppShellProps) {
   const { user, session, isDemoMode, syncProfileEmail, signOut } =
     useAppServices();
@@ -217,33 +226,58 @@ export function AppShell({
 
       {/* Main Column */}
       <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-64">
-        {/* Mobile Top Bar (52px — compact to stay under 15% aggregate sticky cap) */}
-        <header className="sticky top-0 z-30 flex h-[52px] items-center justify-between gap-2 border-b border-[#DFE6E3] bg-white/95 px-3 backdrop-blur-sm sm:px-4 lg:hidden">
-          <Link
-            to={isTeacher ? '/teacher' : '/student'}
-            className="flex min-w-0 shrink-0 items-center gap-2 font-bold text-[#172422] whitespace-nowrap"
-          >
-            <TdyQuizLogo className="h-7 w-7 shrink-0" />
-            <span className="text-base tracking-tight">TdyQuiz</span>
-          </Link>
+        {/* Mobile Top Bar (48px — compact to keep aggregate sticky chrome <= 12.5% on modern phones) */}
+        {mobileTopBar ? (
+          <header className="sticky top-0 z-30 border-b border-[#DFE6E3] bg-white/95 pt-safe backdrop-blur-sm lg:hidden">
+            {mobileTopBar}
+          </header>
+        ) : (
+          <header className="sticky top-0 z-30 border-b border-[#DFE6E3] bg-white/95 pt-safe backdrop-blur-sm lg:hidden">
+            <div className="flex h-12 items-center justify-between gap-2 px-3 sm:px-4">
+              {mobileBackTo ? (
+                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <Link
+                    to={mobileBackTo}
+                    aria-label={mobileBackLabel}
+                    className="-ml-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#172422] transition-colors active:bg-[#EBF0EE]"
+                  >
+                    <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                  </Link>
+                  <span className="min-w-0 truncate text-[15px] font-semibold tracking-tight text-[#172422]">
+                    {pageTitle ?? 'TdyQuiz'}
+                  </span>
+                </div>
+              ) : (
+                <Link
+                  to={isTeacher ? '/teacher' : '/student'}
+                  className="inline-flex min-h-[44px] min-w-0 shrink-0 items-center gap-2 font-bold text-[#172422] whitespace-nowrap"
+                >
+                  <TdyQuizLogo className="h-7 w-7 shrink-0" />
+                  <span className="text-base tracking-tight">TdyQuiz</span>
+                </Link>
+              )}
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <PWAInstallButton variant="compact" />
-            <button
-              type="button"
-              onClick={handleSignOut}
-              aria-label="Đăng xuất"
-              className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#5A6B68] hover:bg-[#F6F8F7] hover:text-[#172422] whitespace-nowrap sm:px-2.5"
-            >
-              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Đăng xuất</span>
-            </button>
-          </div>
-        </header>
+              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                {!mobileBackTo ? <PWAInstallButton variant="compact" /> : null}
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  aria-label="Đăng xuất"
+                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#5A6B68] transition-colors hover:bg-[#F6F8F7] hover:text-[#172422] active:bg-[#EBF0EE] whitespace-nowrap sm:px-2.5"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">Đăng xuất</span>
+                </button>
+              </div>
+            </div>
+          </header>
+        )}
 
         <main
-          className={`mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-8 ${
-            hideMobileNav ? 'pb-24 lg:pb-10' : 'pb-20 lg:pb-10'
+          className={`mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-8 ${
+            hideMobileNav
+              ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:pb-10'
+              : 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-10'
           }`}
         >
           {session?.emailMismatch && session.tokenEmail ? (
@@ -279,7 +313,7 @@ export function AppShell({
                   type="button"
                   disabled={syncingEmail}
                   onClick={() => void handleSyncEmail()}
-                  className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg bg-[#B45309] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#92400E] disabled:opacity-60"
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg bg-[#B45309] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#92400E] disabled:opacity-60"
                 >
                   {syncingEmail ? 'Đang đồng bộ...' : 'Đồng bộ email Google mới'}
                 </button>
@@ -302,14 +336,14 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation (56px height; 52+56=108px = 12.8% of 844px mobile viewport) */}
+      {/* Mobile Bottom Navigation (52px bar + safe-area inset; 48+52=100px = 11.8% of 844px) */}
       {!hideMobileNav ? (
         <nav
           aria-label="Điều hướng di động"
-          className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#DFE6E3] bg-white/95 backdrop-blur-sm lg:hidden"
+          className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#DFE6E3] bg-white/95 pb-safe backdrop-blur-sm lg:hidden"
         >
           <div
-            className={`grid h-14 items-center ${
+            className={`grid h-[52px] items-center ${
               mobileNavItems.length === 5
                 ? 'grid-cols-5'
                 : mobileNavItems.length === 4
@@ -325,15 +359,31 @@ export function AppShell({
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `flex h-full min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 font-medium transition-colors sm:px-1 ${
+                    `relative flex h-full min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 px-1 transition-colors active:bg-[#F6F8F7] ${
                       mobileNavItems.length === 5
                         ? 'text-[10px] leading-tight sm:text-[11px]'
                         : 'text-[11px] leading-tight'
-                    } ${isActive ? 'text-[#0B5D56]' : 'text-[#5A6B68]'}`
+                    } ${
+                      isActive
+                        ? 'font-semibold text-[#0B5D56]'
+                        : 'font-medium text-[#5A6B68]'
+                    }`
                   }
                 >
-                  <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span className="max-w-full truncate">{item.mobileLabel}</span>
+                  {({ isActive }) => (
+                    <>
+                      {isActive ? (
+                        <span
+                          className="absolute top-0 left-1/2 h-[2.5px] w-8 -translate-x-1/2 rounded-b-full bg-[#0B5D56]"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <Icon className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+                      <span className="max-w-full truncate">
+                        {item.mobileLabel}
+                      </span>
+                    </>
+                  )}
                 </NavLink>
               );
             })}

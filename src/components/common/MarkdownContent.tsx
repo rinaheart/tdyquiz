@@ -76,7 +76,7 @@ function renderInlineTokens(tokens: Token[] | undefined, keyPrefix: string): Rea
         return (
           <code
             key={key}
-            className="rounded bg-[#F0F4F3] px-1.5 py-0.5 font-mono text-[0.9em] text-[#0B5D56]"
+            className="break-words rounded bg-[#F0F4F3] px-1.5 py-0.5 font-mono text-[0.9em] text-[#0B5D56]"
           >
             {code.text}
           </code>
@@ -96,7 +96,7 @@ function renderInlineTokens(tokens: Token[] | undefined, keyPrefix: string): Rea
             href={link.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-medium text-[#0B5D56] underline underline-offset-2 hover:text-[#084741]"
+            className="break-words font-medium text-[#0B5D56] underline underline-offset-2 hover:text-[#084741]"
           >
             {label}
           </a>
@@ -151,59 +151,66 @@ function renderBlockToken(
 
     case 'table': {
       const table = token as Tokens.Table;
+      const isWideTable = table.header.length >= 3;
       return (
-        <div
-          key={key}
-          data-testid="gfm-table-wrapper"
-          className={`${compact ? 'my-2.5' : 'my-3.5'} w-full max-w-full overflow-x-auto rounded-lg border border-[#DFE6E3] bg-white`}
-        >
-          <table className="w-full min-w-[260px] border-collapse text-xs sm:text-sm tabular-nums">
-            <thead>
-              <tr className="border-b border-[#DFE6E3] bg-[#F6F8F7] text-[#172422]">
-                {table.header.map((cell, colIdx) => (
-                  <th
-                    key={`${key}-th-${colIdx}`}
-                    scope="col"
-                    className={`border-r border-[#DFE6E3] last:border-r-0 px-3 py-2.5 font-semibold align-middle ${getAlignmentClass(table.align[colIdx] ?? cell.align)}`}
-                  >
-                    {cell.tokens && cell.tokens.length > 0
-                      ? renderInlineTokens(cell.tokens, `${key}-th-${colIdx}`)
-                      : cell.text}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#EBF0EE]">
-              {table.rows.map((row, rowIdx) => {
-                const isTotalRow = isSummaryTableRow(row);
-                return (
-                  <tr
-                    key={`${key}-tr-${rowIdx}`}
-                    data-summary-row={isTotalRow ? 'true' : undefined}
-                    className={
-                      isTotalRow
-                        ? 'bg-[#EBF5F3] font-semibold text-[#0B5D56]'
-                        : 'bg-white text-[#172422] transition-colors hover:bg-[#F9FBFA]'
-                    }
-                  >
-                    {row.map((cell, colIdx) => (
-                      <td
-                        key={`${key}-td-${rowIdx}-${colIdx}`}
-                        className={`border-r border-[#EBF0EE] last:border-r-0 px-3 py-2 align-middle ${getAlignmentClass(table.align[colIdx] ?? cell.align)}`}
-                      >
-                        {cell.tokens && cell.tokens.length > 0
-                          ? renderInlineTokens(
-                              cell.tokens,
-                              `${key}-td-${rowIdx}-${colIdx}`,
-                            )
-                          : cell.text}
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div key={key} className={`${compact ? 'my-2.5' : 'my-3.5'} w-full max-w-full`}>
+          {isWideTable ? (
+            <p className="mb-1 text-[11px] font-medium text-[#5A6B68] sm:hidden">
+              Vuốt ngang để xem hết bảng số liệu
+            </p>
+          ) : null}
+          <div
+            data-testid="gfm-table-wrapper"
+            className="w-full max-w-full touch-pan-x overflow-x-auto overscroll-x-contain rounded-lg border border-[#DFE6E3] bg-white"
+          >
+            <table className="w-full min-w-[260px] border-collapse text-xs sm:text-sm tabular-nums">
+              <thead>
+                <tr className="border-b border-[#DFE6E3] bg-[#F6F8F7] text-[#172422]">
+                  {table.header.map((cell, colIdx) => (
+                    <th
+                      key={`${key}-th-${colIdx}`}
+                      scope="col"
+                      className={`border-r border-[#DFE6E3] last:border-r-0 px-2.5 py-2 font-semibold align-middle sm:px-3 sm:py-2.5 ${getAlignmentClass(table.align[colIdx] ?? cell.align)}`}
+                    >
+                      {cell.tokens && cell.tokens.length > 0
+                        ? renderInlineTokens(cell.tokens, `${key}-th-${colIdx}`)
+                        : cell.text}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EBF0EE]">
+                {table.rows.map((row, rowIdx) => {
+                  const isTotalRow = isSummaryTableRow(row);
+                  return (
+                    <tr
+                      key={`${key}-tr-${rowIdx}`}
+                      data-summary-row={isTotalRow ? 'true' : undefined}
+                      className={
+                        isTotalRow
+                          ? 'bg-[#EBF5F3] font-semibold text-[#0B5D56]'
+                          : 'bg-white text-[#172422] transition-colors hover:bg-[#F9FBFA]'
+                      }
+                    >
+                      {row.map((cell, colIdx) => (
+                        <td
+                          key={`${key}-td-${rowIdx}-${colIdx}`}
+                          className={`border-r border-[#EBF0EE] last:border-r-0 px-2.5 py-2 align-middle sm:px-3 ${getAlignmentClass(table.align[colIdx] ?? cell.align)}`}
+                        >
+                          {cell.tokens && cell.tokens.length > 0
+                            ? renderInlineTokens(
+                                cell.tokens,
+                                `${key}-td-${rowIdx}-${colIdx}`,
+                              )
+                            : cell.text}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       );
     }
@@ -243,7 +250,7 @@ function renderBlockToken(
       return (
         <blockquote
           key={key}
-          className="border-l-2 border-[#0B5D56] bg-[#F6F8F7] px-3 py-2 text-[#3A5A56]"
+          className="rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] px-3.5 py-2.5 text-[#3A5A56]"
         >
           {quote.tokens.map((sub, subIdx) => renderBlockToken(sub, subIdx, true))}
         </blockquote>

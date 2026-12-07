@@ -32,7 +32,7 @@ export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps)
 
   const buttonClasses =
     variant === 'compact'
-      ? 'inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-[#C6E4DC] bg-[#EBF5F3] px-2 py-1.5 text-xs font-medium text-[#0B5D56] transition-colors hover:bg-[#DCEFE9] whitespace-nowrap sm:gap-1.5 sm:px-2.5'
+      ? 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg border border-[#C6E4DC] bg-[#EBF5F3] px-2.5 py-2 text-xs font-medium text-[#0B5D56] transition-colors hover:bg-[#DCEFE9] whitespace-nowrap sm:gap-1.5 sm:px-3'
       : variant === 'outline'
         ? 'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#DFE8E5] bg-white px-4 py-2 text-[13px] font-medium text-[#0D625A] transition-colors hover:border-[#C5D8D2] hover:bg-[#F4F7F6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D625A] whitespace-nowrap'
         : 'flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-[#C6E4DC] bg-[#EBF5F3] px-3 py-2 text-xs font-medium text-[#0B5D56] transition-colors hover:bg-[#DCEFE9] focus-visible:outline-2 focus-visible:outline-[#0B5D56] whitespace-nowrap';
@@ -91,7 +91,7 @@ export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps)
           <button
             type="button"
             onClick={() => setShowIOSGuide(false)}
-            className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-[#0B5D56] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#084741]"
+            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#084741] sm:w-auto sm:text-xs"
           >
             Đã hiểu
           </button>

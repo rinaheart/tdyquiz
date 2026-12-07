@@ -116,9 +116,52 @@ function validateProductionBuildEnv(
   }
 }
 
+function loadFirebaseAppletFallbackEnv(rootDir: string): Record<string, string> {
+  const appletConfigPath = path.resolve(rootDir, 'firebase-applet-config.json');
+  if (!fs.existsSync(appletConfigPath)) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(appletConfigPath, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    const result: Record<string, string> = {};
+    if (typeof parsed.apiKey === 'string' && parsed.apiKey.trim()) {
+      result.VITE_FIREBASE_API_KEY = parsed.apiKey.trim();
+    }
+    if (typeof parsed.authDomain === 'string' && parsed.authDomain.trim()) {
+      result.VITE_FIREBASE_AUTH_DOMAIN = parsed.authDomain.trim();
+    }
+    if (typeof parsed.projectId === 'string' && parsed.projectId.trim()) {
+      result.VITE_FIREBASE_PROJECT_ID = parsed.projectId.trim();
+    }
+    if (typeof parsed.storageBucket === 'string' && parsed.storageBucket.trim()) {
+      result.VITE_FIREBASE_STORAGE_BUCKET = parsed.storageBucket.trim();
+    }
+    if (
+      typeof parsed.messagingSenderId === 'string' &&
+      parsed.messagingSenderId.trim()
+    ) {
+      result.VITE_FIREBASE_MESSAGING_SENDER_ID = parsed.messagingSenderId.trim();
+    }
+    if (typeof parsed.appId === 'string' && parsed.appId.trim()) {
+      result.VITE_FIREBASE_APP_ID = parsed.appId.trim();
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
 export default defineConfig(({command, mode}) => {
+  const appletFallbackEnv = loadFirebaseAppletFallbackEnv(__dirname);
+  const productionAppEnv =
+    mode === 'production-app' ? {} : loadEnv('production-app', __dirname, 'VITE_FIREBASE_');
   const loadedEnv = loadEnv(mode, __dirname, '');
   const mergedEnv: Record<string, string | undefined> = {
+    ...appletFallbackEnv,
+    ...productionAppEnv,
     ...loadedEnv,
     ...process.env,
   };
@@ -139,6 +182,24 @@ export default defineConfig(({command, mode}) => {
     },
     define: {
       'import.meta.env.VITE_APP_MODE': JSON.stringify(appMode),
+      'import.meta.env.VITE_FIREBASE_API_KEY': JSON.stringify(
+        mergedEnv.VITE_FIREBASE_API_KEY ?? '',
+      ),
+      'import.meta.env.VITE_FIREBASE_AUTH_DOMAIN': JSON.stringify(
+        mergedEnv.VITE_FIREBASE_AUTH_DOMAIN ?? '',
+      ),
+      'import.meta.env.VITE_FIREBASE_PROJECT_ID': JSON.stringify(
+        mergedEnv.VITE_FIREBASE_PROJECT_ID ?? '',
+      ),
+      'import.meta.env.VITE_FIREBASE_STORAGE_BUCKET': JSON.stringify(
+        mergedEnv.VITE_FIREBASE_STORAGE_BUCKET ?? '',
+      ),
+      'import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID': JSON.stringify(
+        mergedEnv.VITE_FIREBASE_MESSAGING_SENDER_ID ?? '',
+      ),
+      'import.meta.env.VITE_FIREBASE_APP_ID': JSON.stringify(
+        mergedEnv.VITE_FIREBASE_APP_ID ?? '',
+      ),
       __TDYQUIZ_PROD_BUILD__: JSON.stringify(isProductionMode),
     },
     plugins: [

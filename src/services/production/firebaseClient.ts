@@ -1,5 +1,6 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import firebaseAppletConfig from '../../../firebase-applet-config.json';
 
 export interface FirebaseClientConfig {
   apiKey: string;
@@ -13,6 +14,7 @@ export interface FirebaseClientConfig {
 export function resolveFirebaseClientConfig(
   envOverride?: Record<string, string | undefined>,
 ): FirebaseClientConfig {
+  const hasExplicitOverride = envOverride !== undefined;
   const metaEnv =
     envOverride ??
     (typeof import.meta !== 'undefined' &&
@@ -21,14 +23,32 @@ export function resolveFirebaseClientConfig(
       ? (import.meta as { env: Record<string, string | undefined> }).env
       : {});
 
-  const apiKey = (metaEnv.VITE_FIREBASE_API_KEY ?? '').trim();
-  const authDomain = (metaEnv.VITE_FIREBASE_AUTH_DOMAIN ?? '').trim();
-  const projectId = (metaEnv.VITE_FIREBASE_PROJECT_ID ?? '').trim();
-  const storageBucket = (metaEnv.VITE_FIREBASE_STORAGE_BUCKET ?? '').trim();
-  const messagingSenderId = (
-    metaEnv.VITE_FIREBASE_MESSAGING_SENDER_ID ?? ''
+  const fallback = hasExplicitOverride
+    ? undefined
+    : (firebaseAppletConfig as Partial<FirebaseClientConfig>);
+
+  const apiKey = (metaEnv.VITE_FIREBASE_API_KEY ?? fallback?.apiKey ?? '').trim();
+  const authDomain = (
+    metaEnv.VITE_FIREBASE_AUTH_DOMAIN ??
+    fallback?.authDomain ??
+    ''
   ).trim();
-  const appId = (metaEnv.VITE_FIREBASE_APP_ID ?? '').trim();
+  const projectId = (
+    metaEnv.VITE_FIREBASE_PROJECT_ID ??
+    fallback?.projectId ??
+    ''
+  ).trim();
+  const storageBucket = (
+    metaEnv.VITE_FIREBASE_STORAGE_BUCKET ??
+    fallback?.storageBucket ??
+    ''
+  ).trim();
+  const messagingSenderId = (
+    metaEnv.VITE_FIREBASE_MESSAGING_SENDER_ID ??
+    fallback?.messagingSenderId ??
+    ''
+  ).trim();
+  const appId = (metaEnv.VITE_FIREBASE_APP_ID ?? fallback?.appId ?? '').trim();
 
   if (!apiKey || !authDomain || !projectId || !appId) {
     throw new Error(

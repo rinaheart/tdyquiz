@@ -229,10 +229,10 @@ export function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip bg-[#F4F7F6] text-[#102D2B]">
       <main
-        className={`mx-auto flex w-full flex-1 flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8 ${
+        className={`mx-auto flex w-full flex-1 flex-col px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8 ${
           showDemoUi
-            ? 'max-w-5xl py-6 sm:py-10 lg:py-12'
-            : 'max-w-4xl justify-center py-6 sm:py-12'
+            ? 'max-w-5xl sm:py-10 lg:py-12'
+            : 'max-w-4xl justify-center sm:py-12'
         }`}
       >
         {showDemoUi ? (
@@ -461,7 +461,7 @@ export function LoginPage() {
                         onChange={(e) => setCustomEmail(e.target.value)}
                         placeholder="ten@gmail.com hoặc sv@campus.edu.vn"
                         autoComplete="email"
-                        className="min-h-[46px] min-w-0 flex-1 rounded-xl border border-[#DFE8E5] bg-white px-3.5 py-2 text-sm text-[#102D2B] placeholder:text-[#526A68] focus:border-[#0D625A] focus:outline-none focus:ring-2 focus:ring-[#0D625A]/20"
+                        className="min-h-[46px] min-w-0 flex-1 rounded-xl border border-[#DFE8E5] bg-white px-3.5 py-2 text-base text-[#102D2B] placeholder:text-[#526A68] focus:border-[#0D625A] focus:outline-none focus:ring-2 focus:ring-[#0D625A]/20 sm:text-sm"
                       />
                       <button
                         type="submit"

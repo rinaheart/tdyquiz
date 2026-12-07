@@ -15,6 +15,7 @@ import {
   FirebaseAuthService,
   type FirebaseAuthUserLike,
 } from '../../src/services/production/firebaseAuthService';
+import { resolveFirebaseClientConfig } from '../../src/services/production/firebaseClient';
 import {
   createServices,
   resolveAppRuntimeMode,
@@ -26,6 +27,19 @@ test('resolveAppRuntimeMode defaults to demo and switches to production strictly
   assert.equal(resolveAppRuntimeMode('demo'), 'demo');
   assert.equal(resolveAppRuntimeMode('production'), 'production');
   assert.equal(resolveAppRuntimeMode('production-app'), 'production');
+});
+
+test('resolveFirebaseClientConfig resolves Firebase Web App config from env or firebase-applet-config.json and rejects empty explicit override', () => {
+  const defaultResolved = resolveFirebaseClientConfig();
+  assert.equal(defaultResolved.projectId, 'tdyquiz');
+  assert.equal(defaultResolved.authDomain, 'tdyquiz.firebaseapp.com');
+  assert.ok(defaultResolved.apiKey.length > 10);
+  assert.ok(defaultResolved.appId.includes(':web:'));
+
+  assert.throws(
+    () => resolveFirebaseClientConfig({}),
+    /Thiếu cấu hình Firebase Web App/,
+  );
 });
 
 test('ApiClient injects Bearer token, retries once on 401 with forceRefresh, and parses ApiClientError', async () => {

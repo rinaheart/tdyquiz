@@ -449,113 +449,119 @@ export function OwnerSetupPage() {
           ) : null}
         </div>
 
-        {/* Navigation Tabs */}
-        <div
-          className="flex flex-wrap gap-2 border-b border-[#DFE6E3] pb-3"
-          role="tablist"
-          aria-label="Khu vực thiết lập"
-          onKeyDown={(event) => {
-            if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-            const tabButtons = Array.from(
-              event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-            );
-            const currentIdx = tabButtons.indexOf(event.target as HTMLButtonElement);
-            if (currentIdx === -1) return;
-            event.preventDefault();
-            const nextIdx =
-              event.key === 'ArrowRight'
-                ? (currentIdx + 1) % tabButtons.length
-                : (currentIdx - 1 + tabButtons.length) % tabButtons.length;
-            tabButtons[nextIdx]?.focus();
-            tabButtons[nextIdx]?.click();
-          }}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'student-classes'}
-            onClick={() => setActiveTab('student-classes')}
-            className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-              activeTab === 'student-classes'
-                ? 'bg-[#0B5D56] text-white'
-                : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
-            }`}
+        {/* Navigation Tabs — horizontal snap rail on mobile, wrapping on md+ */}
+        <div className="relative">
+          <div
+            className="no-scrollbar flex flex-nowrap snap-x gap-2 overflow-x-auto border-b border-[#DFE6E3] pb-3 pr-6 md:flex-wrap md:pr-0"
+            role="tablist"
+            aria-label="Khu vực thiết lập"
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+              const tabButtons = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+              );
+              const currentIdx = tabButtons.indexOf(event.target as HTMLButtonElement);
+              if (currentIdx === -1) return;
+              event.preventDefault();
+              const nextIdx =
+                event.key === 'ArrowRight'
+                  ? (currentIdx + 1) % tabButtons.length
+                  : (currentIdx - 1 + tabButtons.length) % tabButtons.length;
+              tabButtons[nextIdx]?.focus();
+              tabButtons[nextIdx]?.click();
+            }}
           >
-            <Users className="h-4 w-4" aria-hidden="true" />
-            Lớp SV
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'courses-lessons'}
-            onClick={() => setActiveTab('courses-lessons')}
-            className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-              activeTab === 'courses-lessons'
-                ? 'bg-[#0B5D56] text-white'
-                : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
-            }`}
-          >
-            <BookOpen className="h-4 w-4" aria-hidden="true" />
-            Học phần & Bài (B01..B08)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'sections'}
-            onClick={() => setActiveTab('sections')}
-            className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-              activeTab === 'sections'
-                ? 'bg-[#0B5D56] text-white'
-                : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
-            }`}
-          >
-            <Layers className="h-4 w-4" aria-hidden="true" />
-            Lớp học phần (LHP)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'classes'}
-            onClick={() => setActiveTab('classes')}
-            className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-              activeTab === 'classes'
-                ? 'bg-[#0B5D56] text-white'
-                : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
-            }`}
-          >
-            <Layers className="h-4 w-4" aria-hidden="true" />
-            Lớp (Legacy) ({classes.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'curriculum'}
-            onClick={() => setActiveTab('curriculum')}
-            className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-              activeTab === 'curriculum'
-                ? 'bg-[#0B5D56] text-white'
-                : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
-            }`}
-          >
-            <BookOpen className="h-4 w-4" aria-hidden="true" />
-            Cấu trúc chi tiết ({courses.length})
-          </button>
-          {isOwner ? (
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === 'teachers'}
-              onClick={() => setActiveTab('teachers')}
-              className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-                activeTab === 'teachers'
+              aria-selected={activeTab === 'student-classes'}
+              onClick={() => setActiveTab('student-classes')}
+              className={`inline-flex min-h-[44px] shrink-0 snap-start items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${
+                activeTab === 'student-classes'
                   ? 'bg-[#0B5D56] text-white'
                   : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
               }`}
             >
-              <Users className="h-4 w-4" aria-hidden="true" />
-              Giảng viên (Owner)
+              <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Lớp SV
             </button>
-          ) : null}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'courses-lessons'}
+              onClick={() => setActiveTab('courses-lessons')}
+              className={`inline-flex min-h-[44px] shrink-0 snap-start items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${
+                activeTab === 'courses-lessons'
+                  ? 'bg-[#0B5D56] text-white'
+                  : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
+              }`}
+            >
+              <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Học phần &amp; Bài (B01..B08)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'sections'}
+              onClick={() => setActiveTab('sections')}
+              className={`inline-flex min-h-[44px] shrink-0 snap-start items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${
+                activeTab === 'sections'
+                  ? 'bg-[#0B5D56] text-white'
+                  : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
+              }`}
+            >
+              <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Lớp học phần (LHP)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'classes'}
+              onClick={() => setActiveTab('classes')}
+              className={`inline-flex min-h-[44px] shrink-0 snap-start items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${
+                activeTab === 'classes'
+                  ? 'bg-[#0B5D56] text-white'
+                  : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
+              }`}
+            >
+              <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Lớp (Legacy) ({classes.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'curriculum'}
+              onClick={() => setActiveTab('curriculum')}
+              className={`inline-flex min-h-[44px] shrink-0 snap-start items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${
+                activeTab === 'curriculum'
+                  ? 'bg-[#0B5D56] text-white'
+                  : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
+              }`}
+            >
+              <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Cấu trúc chi tiết ({courses.length})
+            </button>
+            {isOwner ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'teachers'}
+                onClick={() => setActiveTab('teachers')}
+                className={`inline-flex min-h-[44px] shrink-0 snap-start items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${
+                  activeTab === 'teachers'
+                    ? 'bg-[#0B5D56] text-white'
+                    : 'border border-[#DFE6E3] bg-white text-[#5A6B68] hover:text-[#172422]'
+                }`}
+              >
+                <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Giảng viên (Owner)
+              </button>
+            ) : null}
+          </div>
+          <div
+            className="pointer-events-none absolute top-0 bottom-3 right-0 w-7 bg-gradient-to-l from-[#F6F8F7] to-transparent md:hidden"
+            aria-hidden="true"
+          />
         </div>
 
         {activeTab === 'student-classes' ? (
@@ -627,7 +633,7 @@ export function OwnerSetupPage() {
                       <button
                         type="button"
                         onClick={() => openEditClass(cls)}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#DFE6E3] bg-white px-3 py-1.5 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7]"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DFE6E3] bg-white px-3.5 py-2 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7]"
                       >
                         <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                         Sửa
@@ -635,7 +641,7 @@ export function OwnerSetupPage() {
                       <button
                         type="button"
                         onClick={() => setArchiveTarget(cls)}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#F5C6C6] bg-white px-3 py-1.5 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#F5C6C6] bg-white px-3.5 py-2 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
                       >
                         <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                         Lưu trữ
