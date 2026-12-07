@@ -9,7 +9,7 @@ export function DemoModeBanner({ compact = false }: { compact?: boolean }) {
 
   return (
     <div
-      className={`flex items-start gap-2.5 rounded-[16px] border border-[#00443E]/15 bg-[#CAE5E0]/50 text-[#00443E] ${
+      className={`flex items-start gap-2.5 rounded-lg border border-[#00443E]/15 bg-[#CAE5E0]/50 text-[#00443E] ${
         compact ? 'px-3.5 py-2.5 text-xs' : 'px-4 py-3 text-sm'
       }`}
       role="status"
@@ -27,7 +27,7 @@ export function DemoModeBanner({ compact = false }: { compact?: boolean }) {
 export function LoadingState({ label = 'Đang tải dữ liệu...' }: { label?: string }) {
   return (
     <div
-      className="flex min-h-[220px] flex-col items-center justify-center rounded-[28px] border border-[#BEC9C6]/60 bg-white p-8 text-center"
+      className="flex min-h-[220px] flex-col items-center justify-center rounded-lg border border-[#BEC9C6]/60 bg-white p-8 text-center"
       role="status"
       aria-live="polite"
     >
@@ -48,7 +48,7 @@ export function ErrorState({
 }) {
   return (
     <div
-      className="rounded-[24px] border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-6"
+      className="rounded-lg border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-6"
       role="alert"
     >
       <div className="flex items-start gap-3">
@@ -75,8 +75,8 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-[28px] border border-[#BEC9C6]/60 bg-white px-6 py-12 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#F2F4F2] text-[#3F4947]">
+    <div className="flex flex-col items-center justify-center rounded-lg border border-[#BEC9C6]/60 bg-white px-6 py-12 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-md bg-[#F2F4F2] text-[#3F4947]">
         <Inbox className="h-5 w-5" aria-hidden="true" />
       </div>
       <h3 className="mt-4 text-base font-semibold text-[#191C1C]">{title}</h3>

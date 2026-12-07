@@ -81,10 +81,10 @@ export function StudentDashboardPage() {
             </h1>
           </div>
           <Link
-            to="/catalog"
-            className="hidden min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#00443E] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:inline-flex"
+            to="/catalog?mode=practice"
+            className="hidden min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-md bg-[#00443E] px-5 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:inline-flex"
           >
-            <span>Khám phá chủ đề</span>
+            <span>Khám phá bài học</span>
             <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           </Link>
         </div>
@@ -99,7 +99,7 @@ export function StudentDashboardPage() {
             {summary.inProgressAttempts.length > 0 ? (
               <section
                 aria-labelledby="resume-heading"
-                className="min-w-0 rounded-[28px] border border-[#00443E]/20 bg-white p-5 shadow-xs sm:p-7"
+                className="min-w-0 rounded-lg border border-[#00443E]/25 bg-white p-5 shadow-xs sm:p-6"
               >
                 <p
                   id="resume-heading"
@@ -118,7 +118,7 @@ export function StudentDashboardPage() {
                     return (
                       <div
                         key={item.attemptId}
-                        className="flex min-w-0 flex-col gap-4 rounded-[20px] border border-[#BEC9C6]/55 bg-[#F8FAF8] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+                        className="flex min-w-0 flex-col gap-4 rounded-md border border-[#BEC9C6]/70 bg-[#F8FAF8] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                       >
                         <div className="min-w-0 flex-1">
                           <p className="break-words text-base font-bold leading-snug text-[#191C1C] sm:text-lg">
@@ -135,7 +135,7 @@ export function StudentDashboardPage() {
                           </p>
                           <div className="mt-3 flex items-center gap-2.5">
                             <div
-                              className="h-2 flex-1 overflow-hidden rounded-full bg-[#ECEEED]"
+                              className="h-2 flex-1 overflow-hidden rounded-sm bg-[#ECEEED]"
                               role="progressbar"
                               aria-valuenow={progressPercent}
                               aria-valuemin={0}
@@ -143,7 +143,7 @@ export function StudentDashboardPage() {
                               aria-label={`Tiến độ ${item.topicTitle}`}
                             >
                               <div
-                                className="h-full rounded-full bg-[#00443E] transition-all duration-300"
+                                className="h-full rounded-sm bg-[#00443E] transition-all duration-300"
                                 style={{ width: `${progressPercent}%` }}
                               />
                             </div>
@@ -154,7 +154,7 @@ export function StudentDashboardPage() {
                         </div>
                         <Link
                           to={`/attempt/${item.attemptId}`}
-                          className="inline-flex min-h-[48px] w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:w-auto"
+                          className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-md bg-[#00443E] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:w-auto"
                         >
                           <PlayCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                           <span>Tiếp tục làm bài</span>
@@ -167,7 +167,7 @@ export function StudentDashboardPage() {
             ) : recommendedTopic ? (
               <section
                 aria-labelledby="quick-start-heading"
-                className="min-w-0 rounded-[28px] border border-[#BEC9C6]/65 bg-white p-5 shadow-xs sm:p-7"
+                className="min-w-0 rounded-lg border border-[#BEC9C6]/80 bg-white p-5 shadow-xs sm:p-6"
               >
                 <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1">
@@ -200,7 +200,7 @@ export function StudentDashboardPage() {
                   </div>
                   <Link
                     to={`/topic/${recommendedTopic.id}`}
-                    className="inline-flex min-h-[50px] w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#00443E] px-6 py-3 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:w-auto"
+                    className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-md bg-[#00443E] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:w-auto"
                   >
                     <span>Vào ôn tập ngay</span>
                     <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -214,7 +214,7 @@ export function StudentDashboardPage() {
               aria-label="Thống kê học tập"
               className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
             >
-              <div className="flex min-w-0 flex-col justify-between rounded-[20px] border border-[#BEC9C6]/60 bg-white p-4 sm:p-5">
+              <div className="flex min-w-0 flex-col justify-between rounded-lg border border-[#BEC9C6]/75 bg-white p-4 sm:p-5">
                 <p className="text-xs font-medium leading-snug text-[#3F4947]">
                   Khóa học được phép
                 </p>
@@ -222,7 +222,7 @@ export function StudentDashboardPage() {
                   {summary.accessibleCoursesCount}
                 </p>
               </div>
-              <div className="flex min-w-0 flex-col justify-between rounded-[20px] border border-[#BEC9C6]/60 bg-white p-4 sm:p-5">
+              <div className="flex min-w-0 flex-col justify-between rounded-lg border border-[#BEC9C6]/75 bg-white p-4 sm:p-5">
                 <p className="text-xs font-medium leading-snug text-[#3F4947]">
                   Chủ đề có thể học
                 </p>
@@ -230,7 +230,7 @@ export function StudentDashboardPage() {
                   {summary.accessibleTopicsCount}
                 </p>
               </div>
-              <div className="flex min-w-0 flex-col justify-between rounded-[20px] border border-[#BEC9C6]/60 bg-white p-4 sm:p-5">
+              <div className="flex min-w-0 flex-col justify-between rounded-lg border border-[#BEC9C6]/75 bg-white p-4 sm:p-5">
                 <p className="text-xs font-medium leading-snug text-[#3F4947]">
                   Bài đã hoàn thành
                 </p>
@@ -238,7 +238,7 @@ export function StudentDashboardPage() {
                   {summary.completedAttemptsCount}
                 </p>
               </div>
-              <div className="flex min-w-0 flex-col justify-between rounded-[20px] border border-[#BEC9C6]/60 bg-white p-4 sm:p-5">
+              <div className="flex min-w-0 flex-col justify-between rounded-lg border border-[#BEC9C6]/75 bg-white p-4 sm:p-5">
                 <p className="text-xs font-medium leading-snug text-[#3F4947]">
                   Điểm trung bình
                 </p>
@@ -251,11 +251,11 @@ export function StudentDashboardPage() {
             </section>
 
             {/* Quick CTA: Tự tạo đề kiểm tra tổng hợp theo học phần (20 / 30 câu) */}
-            <section className="flex flex-col gap-3 rounded-[24px] border border-[#00443E]/25 bg-gradient-to-r from-[#EBF5F3] via-white to-[#F2F4F2] p-5 sm:flex-row sm:items-center sm:justify-between">
+            <section className="flex flex-col gap-3 rounded-lg border border-[#00443E]/30 bg-gradient-to-r from-[#EBF5F3] via-white to-[#F2F4F2] p-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 flex-1">
-                <div className="inline-flex items-center gap-1.5 rounded-md bg-[#00443E] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                <div className="inline-flex items-center gap-1.5 rounded bg-[#00443E] px-2.5 py-0.5 text-[11px] font-semibold text-white">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Tính năng mới: Đề kiểm tra tổng hợp 20 / 30 câu</span>
+                  <span>Khóa học · Kiểm tra tổng hợp (20 / 30 câu)</span>
                 </div>
                 <h2 className="mt-1.5 text-base font-bold text-[#191C1C] sm:text-lg">
                   Tự tạo đề kiểm tra tổng hợp theo Học phần
@@ -265,10 +265,10 @@ export function StudentDashboardPage() {
                 </p>
               </div>
               <Link
-                to="/catalog"
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#00443E] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#0B5D56] sm:text-sm"
+                to="/catalog?mode=exam"
+                className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-md bg-[#00443E] px-5 py-2 text-xs font-semibold text-white hover:bg-[#0B5D56] sm:text-sm"
               >
-                <span>Mở Học phần &amp; Tạo đề tổng hợp</span>
+                <span>Mở mục Kiểm tra</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </section>
@@ -289,10 +289,10 @@ export function StudentDashboardPage() {
                     Các chủ đề học tập
                   </h2>
                   <Link
-                    to="/catalog"
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-0.5 px-1 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
+                    to="/catalog?mode=practice"
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-0.5 px-1 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
                   >
-                    <span>Xem danh mục</span>
+                    <span>Xem danh mục Ôn tập</span>
                     <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                 </div>
@@ -306,7 +306,7 @@ export function StudentDashboardPage() {
                           ? `/attempt/${topic.inProgressAttemptId}`
                           : `/topic/${topic.id}`
                       }
-                      className="group flex min-h-[76px] min-w-0 items-center justify-between gap-3 rounded-[20px] border border-[#BEC9C6]/60 bg-white p-4 transition-colors duration-100 hover:border-[#00443E]/40 hover:bg-[#F2F4F2]/50 active:bg-[#ECEEED]"
+                      className="group flex min-h-[76px] min-w-0 items-center justify-between gap-3 rounded-lg border border-[#BEC9C6]/75 bg-white p-4 transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F2F4F2]/50 active:bg-[#ECEEED]"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-medium text-[#3F4947]">
@@ -355,9 +355,9 @@ export function StudentDashboardPage() {
                         </p>
                         {topic.bestScorePercent !== null ? (
                           <div className="mt-2.5 max-w-[180px]">
-                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECEEED]">
+                            <div className="h-1.5 w-full overflow-hidden rounded-sm bg-[#ECEEED]">
                               <div
-                                className={`h-full rounded-full ${
+                                className={`h-full rounded-sm ${
                                   topic.bestScorePercent >= 70
                                     ? 'bg-[#00443E]'
                                     : 'bg-[#B45309]'
@@ -371,7 +371,7 @@ export function StudentDashboardPage() {
                         ) : null}
                       </div>
                       <span
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F2F4F2] text-[#00443E] transition-colors duration-100 group-hover:bg-[#CAE5E0]"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F2F4F2] text-[#00443E] transition-colors duration-100 group-hover:bg-[#CAE5E0]"
                         aria-hidden="true"
                       >
                         <ChevronRight className="h-4 w-4" />
@@ -394,7 +394,7 @@ export function StudentDashboardPage() {
                   </h2>
                   <Link
                     to="/history"
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-0.5 px-1 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-0.5 px-1 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
                   >
                     <span>Xem tất cả</span>
                     <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -402,16 +402,16 @@ export function StudentDashboardPage() {
                 </div>
 
                 {summary.recentAttempts.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center rounded-[28px] border border-[#BEC9C6]/60 bg-white px-6 py-10 text-center">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#F2F4F2] text-[#3F4947]">
+                  <div className="flex flex-col items-center justify-center rounded-lg border border-[#BEC9C6]/75 bg-white px-6 py-10 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-md bg-[#F2F4F2] text-[#3F4947]">
                       <ClipboardList className="h-5 w-5" aria-hidden="true" />
                     </div>
                     <p className="mt-4 text-sm font-medium text-[#3F4947]">
                       Bạn chưa thực hiện bài trắc nghiệm nào.
                     </p>
                     <Link
-                      to="/catalog"
-                      className="mt-5 inline-flex min-h-[46px] items-center justify-center rounded-full border border-[#BEC9C6]/80 bg-white px-6 py-2 text-sm font-semibold text-[#00443E] transition-colors duration-100 hover:border-[#00443E]/40 hover:bg-[#CAE5E0]/35"
+                      to="/catalog?mode=practice"
+                      className="mt-5 inline-flex min-h-[42px] items-center justify-center rounded-md border border-[#BEC9C6]/85 bg-white px-5 py-2 text-sm font-semibold text-[#00443E] transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#CAE5E0]/35"
                     >
                       Bắt đầu luyện tập
                     </Link>
@@ -426,7 +426,7 @@ export function StudentDashboardPage() {
                             ? `/result/${row.attemptId}`
                             : `/attempt/${row.attemptId}`
                         }
-                        className="group flex min-h-[72px] min-w-0 items-center justify-between gap-3 rounded-[20px] border border-[#BEC9C6]/60 bg-white p-4 transition-colors duration-100 hover:border-[#00443E]/40 hover:bg-[#F2F4F2]/50 active:bg-[#ECEEED]"
+                        className="group flex min-h-[72px] min-w-0 items-center justify-between gap-3 rounded-lg border border-[#BEC9C6]/75 bg-white p-4 transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F2F4F2]/50 active:bg-[#ECEEED]"
                       >
                         <div className="min-w-0 flex-1">
                           <p className="line-clamp-2 break-words text-sm font-semibold leading-snug text-[#191C1C] group-hover:text-[#00443E]">

@@ -32,7 +32,7 @@ function isTeacherOrOwner(role: UserRole): boolean {
 function UnauthorizedView({ role }: { role: UserRole }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#F8FAF8] px-4 text-[#191C1C]">
-      <div className="w-full max-w-md rounded-[28px] border border-[#BEC9C6]/70 bg-white p-8 text-center shadow-xs">
+      <div className="w-full max-w-md rounded-lg border border-[#BEC9C6]/70 bg-white p-8 text-center shadow-xs">
         <p className="font-mono text-xs font-semibold text-[#BA1A1A]">403</p>
         <h1 className="mt-2 text-xl font-bold tracking-tight text-[#191C1C]">
           Không có quyền truy cập khu vực này
@@ -44,7 +44,7 @@ function UnauthorizedView({ role }: { role: UserRole }) {
         <div className="mt-6">
           <Link
             to={isTeacherOrOwner(role) ? '/teacher' : '/student'}
-            className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+            className="inline-flex min-h-[48px] items-center justify-center rounded-md bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
           >
             Quay về bảng điều khiển của bạn
           </Link>

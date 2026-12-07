@@ -210,7 +210,7 @@ export function AppShell({
         <div className="border-t border-[#BEC9C6]/45 p-4">
           <Link
             to="/account"
-            className={`group mb-3 flex items-center gap-3 rounded-[20px] border p-3 transition-colors duration-100 ease-out ${
+            className={`group mb-3 flex items-center gap-3 rounded-lg border p-3 transition-colors duration-100 ease-out ${
               isAccountPage
                 ? 'border-[#00443E]/30 bg-[#CAE5E0]/55'
                 : 'border-[#BEC9C6]/60 bg-[#F8FAF8] hover:border-[#00443E]/40 hover:bg-[#F2F4F2]'
@@ -243,7 +243,7 @@ export function AppShell({
             <button
               type="button"
               onClick={handleSignOut}
-              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-[#BEC9C6]/80 bg-white px-4 py-2 text-xs font-semibold text-[#3F4947] transition-colors duration-100 ease-out hover:border-[#BA1A1A]/40 hover:bg-[#FFDAD6]/30 hover:text-[#BA1A1A] focus-visible:outline-2 focus-visible:outline-[#00443E] whitespace-nowrap"
+              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md border border-[#BEC9C6]/80 bg-white px-4 py-2 text-xs font-semibold text-[#3F4947] transition-colors duration-100 ease-out hover:border-[#BA1A1A]/40 hover:bg-[#FFDAD6]/30 hover:text-[#BA1A1A] focus-visible:outline-2 focus-visible:outline-[#00443E] whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               Đăng xuất
@@ -312,7 +312,7 @@ export function AppShell({
         >
           {session?.emailMismatch && session.tokenEmail ? (
             <div
-              className="mb-5 rounded-[20px] border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm text-[#92400E]"
+              className="mb-5 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm text-[#92400E]"
               role="alert"
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -343,20 +343,20 @@ export function AppShell({
                   type="button"
                   disabled={syncingEmail}
                   onClick={() => void handleSyncEmail()}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full bg-[#B45309] px-4 py-2 text-xs font-semibold text-white hover:bg-[#92400E] disabled:opacity-60"
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-md bg-[#B45309] px-4 py-2 text-xs font-semibold text-white hover:bg-[#92400E] disabled:opacity-60"
                 >
                   {syncingEmail ? 'Đang đồng bộ...' : 'Đồng bộ email Google mới'}
                 </button>
               </div>
               {syncError ? (
-                <p className="mt-2 rounded-xl border border-[#BA1A1A]/25 bg-[#FFDAD6]/40 px-3 py-2 text-xs text-[#93000A]">
+                <p className="mt-2 rounded-md border border-[#BA1A1A]/25 bg-[#FFDAD6]/40 px-3 py-2 text-xs text-[#93000A]">
                   {syncError}
                 </p>
               ) : null}
             </div>
           ) : syncNotice ? (
             <div
-              className="mb-5 rounded-[20px] border border-[#00443E]/20 bg-[#CAE5E0]/55 px-4 py-3 text-xs font-medium text-[#00443E]"
+              className="mb-5 rounded-lg border border-[#00443E]/20 bg-[#CAE5E0]/55 px-4 py-3 text-xs font-medium text-[#00443E]"
               role="status"
             >
               {syncNotice}

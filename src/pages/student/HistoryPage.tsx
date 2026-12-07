@@ -79,7 +79,7 @@ export function HistoryPage() {
         {/* Filter bar */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div
-            className="grid w-full grid-cols-3 gap-1 rounded-[16px] bg-[#F2F4F2] p-1 sm:inline-flex sm:w-auto"
+            className="grid w-full grid-cols-3 gap-1 rounded-md border border-[#BEC9C6]/65 bg-[#F2F4F2] p-1 sm:inline-flex sm:w-auto"
             role="group"
             aria-label="Lọc theo trạng thái bài làm"
           >
@@ -94,7 +94,7 @@ export function HistoryPage() {
                 key={val}
                 type="button"
                 onClick={() => setStatusFilter(val)}
-                className={`min-h-[42px] rounded-[12px] px-4 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
+                className={`min-h-[38px] rounded px-4 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
                   statusFilter === val
                     ? 'bg-white text-[#00443E] shadow-xs'
                     : 'text-[#3F4947] hover:text-[#191C1C]'
@@ -113,7 +113,7 @@ export function HistoryPage() {
               id="history-topic-filter"
               value={topicFilter}
               onChange={(e) => setTopicFilter(e.target.value)}
-              className="min-h-[48px] w-full appearance-none rounded-full border border-[#BEC9C6]/80 bg-white pl-4 pr-10 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+              className="min-h-[42px] w-full appearance-none rounded-md border border-[#BEC9C6]/85 bg-white pl-3.5 pr-10 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
             >
               <option value="all">Tất cả chủ đề</option>
               {topicOptions.map(([id, title]) => (
@@ -139,8 +139,8 @@ export function HistoryPage() {
             description="Hãy chọn một chủ đề trong danh mục khóa học để bắt đầu bài luyện tập đầu tiên."
             action={
               <Link
-                to="/catalog"
-                className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                to="/catalog?mode=practice"
+                className="inline-flex min-h-[42px] items-center justify-center rounded-md bg-[#00443E] px-5 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
               >
                 Đi tới khóa học
               </Link>
@@ -149,7 +149,7 @@ export function HistoryPage() {
         ) : (
           <>
             {/* Desktop Table */}
-            <div className="hidden overflow-hidden rounded-[28px] border border-[#BEC9C6]/65 bg-white shadow-xs md:block">
+            <div className="hidden overflow-hidden rounded-lg border border-[#BEC9C6]/80 bg-white shadow-xs md:block">
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
@@ -262,7 +262,7 @@ export function HistoryPage() {
                         ? `/result/${row.attemptId}`
                         : `/attempt/${row.attemptId}`
                     }
-                    className="block rounded-[20px] border border-[#BEC9C6]/60 bg-white p-5 transition-colors duration-100 hover:border-[#00443E]/40 active:bg-[#F2F4F2]"
+                    className="block rounded-lg border border-[#BEC9C6]/75 bg-white p-4 transition-colors duration-100 hover:border-[#00443E]/45 active:bg-[#F2F4F2]"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
@@ -285,9 +285,9 @@ export function HistoryPage() {
                       ) : null}
                     </div>
 
-                    <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-[#ECEEED]">
+                    <div className="mt-3.5 h-2 w-full overflow-hidden rounded-sm bg-[#ECEEED]">
                       <div
-                        className={`h-full rounded-full ${
+                        className={`h-full rounded-sm ${
                           row.status === 'submitted'
                             ? row.passed
                               ? 'bg-[#00443E]'

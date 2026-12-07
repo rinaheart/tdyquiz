@@ -326,7 +326,7 @@ export function TopicPage() {
         ) : topic ? (
           <>
             {/* Topic Summary Card */}
-            <section className="rounded-[28px] border border-[#BEC9C6]/65 bg-white p-5 shadow-xs sm:p-7">
+            <section className="rounded-lg border border-[#BEC9C6]/80 bg-white p-5 shadow-xs sm:p-6">
               <p className="text-xs font-semibold leading-relaxed text-[#00443E]">
                 <span>{topic.courseTitle}</span>
                 <span aria-hidden="true"> / </span>
@@ -343,7 +343,7 @@ export function TopicPage() {
 
               {topic.isLocked ? (
                 <div
-                  className="mt-4 flex items-start gap-3 rounded-[18px] border border-[#BA1A1A]/30 bg-[#FFDAD6]/45 p-4 text-sm text-[#93000A]"
+                  className="mt-4 flex items-start gap-3 rounded-md border border-[#BA1A1A]/30 bg-[#FFDAD6]/45 p-4 text-sm text-[#93000A]"
                   role="alert"
                   data-testid="topic-locked-alert"
                 >
@@ -383,7 +383,7 @@ export function TopicPage() {
 
               {/* Lesson Study Summary (Learning Material) */}
               {lessonSummary ? (
-                <div className="mt-5 rounded-[20px] border border-[#00443E]/15 bg-[#CAE5E0]/35 p-4">
+                <div className="mt-5 rounded-md border border-[#00443E]/20 bg-[#CAE5E0]/35 p-4">
                   <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.04em] text-[#00443E]">
                     <BookOpenText className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Tóm tắt bài học &amp; Trọng tâm ôn tập</span>
@@ -449,7 +449,7 @@ export function TopicPage() {
 
             {/* Resume in-progress attempt banner if one exists */}
             {topic.inProgressAttemptId ? (
-              <section className="flex flex-col gap-4 rounded-[24px] border border-[#00443E]/20 bg-[#CAE5E0]/45 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <section className="flex flex-col gap-4 rounded-lg border border-[#00443E]/25 bg-[#CAE5E0]/45 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-base font-bold text-[#00443E]">
                     Bạn có bài luyện tập đang làm dở ở chủ đề này
@@ -461,7 +461,7 @@ export function TopicPage() {
                 </div>
                 <Link
                   to={`/attempt/${topic.inProgressAttemptId}`}
-                  className="inline-flex min-h-[48px] w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:w-auto"
+                  className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-md bg-[#00443E] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:w-auto"
                 >
                   <PlayCircle className="h-4 w-4" aria-hidden="true" />
                   <span>Tiếp tục bài đang làm</span>
@@ -470,7 +470,7 @@ export function TopicPage() {
             ) : null}
 
             {/* Practice Quiz Configuration Card */}
-            <section className="rounded-[28px] border border-[#BEC9C6]/65 bg-white p-5 shadow-xs sm:p-7">
+            <section className="rounded-lg border border-[#BEC9C6]/80 bg-white p-5 shadow-xs sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEEED] pb-4">
                 <div className="min-w-0 flex-1">
                   <h2 className="text-lg font-bold tracking-tight text-[#191C1C]">
@@ -502,7 +502,7 @@ export function TopicPage() {
                 <button
                   type="button"
                   onClick={() => setShowConfigEditor((v) => !v)}
-                  className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-full border border-[#BEC9C6]/80 bg-white px-4 py-2 text-xs font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#F2F4F2]"
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-md border border-[#BEC9C6]/85 bg-white px-3.5 py-2 text-xs font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#F2F4F2]"
                 >
                   <SlidersHorizontal
                     className="h-3.5 w-3.5"
@@ -527,14 +527,14 @@ export function TopicPage() {
                         key={preset}
                         type="button"
                         onClick={() => handleSelectQuestionCount(preset)}
-                        className={`min-h-[38px] rounded-full px-3.5 text-xs font-semibold tabular-nums transition-colors duration-100 ${
+                        className={`min-h-[36px] rounded-md px-3.5 text-xs font-semibold tabular-nums transition-colors duration-100 ${
                           isSelected
                             ? exceedsBank
                               ? 'bg-[#BA1A1A] text-white'
                               : 'bg-[#00443E] text-white'
                             : exceedsBank
-                              ? 'border border-[#BEC9C6]/70 bg-[#F8FAF8] text-[#3F4947] hover:border-[#BA1A1A]/40 hover:text-[#93000A]'
-                              : 'border border-[#BEC9C6]/80 bg-white text-[#191C1C] hover:bg-[#F2F4F2]'
+                              ? 'border border-[#BEC9C6]/75 bg-[#F8FAF8] text-[#3F4947] hover:border-[#BA1A1A]/40 hover:text-[#93000A]'
+                              : 'border border-[#BEC9C6]/85 bg-white text-[#191C1C] hover:bg-[#F2F4F2]'
                         }`}
                       >
                         {preset} câu{isMaxBank ? ' (Tối đa)' : ''}
@@ -545,7 +545,7 @@ export function TopicPage() {
               ) : null}
 
               {showConfigEditor ? (
-                <div className="mt-4 space-y-4 rounded-[20px] border border-[#BEC9C6]/50 bg-[#F8FAF8] p-4 sm:p-5">
+                <div className="mt-4 space-y-4 rounded-md border border-[#BEC9C6]/70 bg-[#F8FAF8] p-4 sm:p-5">
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
                     <div>
                       <label
@@ -564,7 +564,7 @@ export function TopicPage() {
                         onChange={(e) =>
                           handleSelectQuestionCount(Number(e.target.value) || 1)
                         }
-                        className="mt-1.5 min-h-[46px] w-full rounded-[14px] border border-[#BEC9C6]/75 bg-white px-3.5 font-mono text-base font-semibold tabular-nums text-[#191C1C] sm:text-sm"
+                        className="mt-1.5 min-h-[42px] w-full rounded-md border border-[#BEC9C6]/85 bg-white px-3 font-mono text-base font-semibold tabular-nums text-[#191C1C] sm:text-sm"
                       />
                     </div>
                     {DIFFICULTY_ORDER.map((diff) => (
@@ -585,7 +585,7 @@ export function TopicPage() {
                           onChange={(e) =>
                             handleRatioChange(diff, e.target.value)
                           }
-                          className="mt-1.5 min-h-[46px] w-full rounded-[14px] border border-[#BEC9C6]/75 bg-white px-3.5 font-mono text-base font-semibold tabular-nums text-[#191C1C] sm:text-sm"
+                          className="mt-1.5 min-h-[42px] w-full rounded-md border border-[#BEC9C6]/85 bg-white px-3 font-mono text-base font-semibold tabular-nums text-[#191C1C] sm:text-sm"
                         />
                       </div>
                     ))}
@@ -621,10 +621,10 @@ export function TopicPage() {
                     return (
                       <div
                         key={diff}
-                        className={`rounded-[18px] p-3.5 sm:p-4 ${
+                        className={`rounded-md p-3.5 sm:p-4 ${
                           lacking
                             ? 'border border-[#BA1A1A]/30 bg-[#FFDAD6]/45'
-                            : 'bg-[#F2F4F2]'
+                            : 'border border-[#BEC9C6]/55 bg-[#F8FAF8]'
                         }`}
                       >
                         <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">
@@ -654,7 +654,7 @@ export function TopicPage() {
 
               {configError ? (
                 <div
-                  className="mt-4 rounded-[16px] border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-3.5 text-sm text-[#93000A]"
+                  className="mt-4 rounded-md border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-3.5 text-sm text-[#93000A]"
                   role="alert"
                 >
                   {configError}
@@ -664,7 +664,7 @@ export function TopicPage() {
               {/* Explicit shortage warning when the student selects an unfeasible configuration */}
               {shortages.length > 0 ? (
                 <div
-                  className="mt-4 rounded-[20px] border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-4"
+                  className="mt-4 rounded-md border border-[#BA1A1A]/30 bg-[#FFDAD6]/45 p-4"
                   role="alert"
                   data-testid="shortage-warning"
                 >
@@ -692,7 +692,7 @@ export function TopicPage() {
                         <button
                           type="button"
                           onClick={handleApplyFeasibleConfig}
-                          className="mt-3 inline-flex min-h-[38px] items-center justify-center rounded-full bg-[#00443E] px-4 py-1.5 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                          className="mt-3 inline-flex min-h-[38px] items-center justify-center rounded-md bg-[#00443E] px-4 py-1.5 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
                         >
                           Chuyển về phương án khả thi ({autoFeasibleConfig.questionCount} câu)
                         </button>
@@ -704,7 +704,7 @@ export function TopicPage() {
 
               {startError ? (
                 <div
-                  className="mt-4 rounded-[16px] border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-3.5 text-sm text-[#93000A]"
+                  className="mt-4 rounded-md border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-3.5 text-sm text-[#93000A]"
                   role="alert"
                 >
                   {startError}
@@ -719,7 +719,7 @@ export function TopicPage() {
                   onClick={() =>
                     void handleStartPractice(Boolean(topic.inProgressAttemptId))
                   }
-                  className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-full bg-[#00443E] px-7 py-2.5 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Play className="h-4 w-4" aria-hidden="true" />
                   <span>
@@ -737,7 +737,7 @@ export function TopicPage() {
             {topicAttempts.length > 0 ? (
               <section
                 aria-labelledby="topic-history-heading"
-                className="rounded-[28px] border border-[#BEC9C6]/65 bg-white p-5 sm:p-6"
+                className="rounded-lg border border-[#BEC9C6]/80 bg-white p-5 sm:p-6"
               >
                 <div className="flex items-center justify-between gap-2 border-b border-[#ECEEED] pb-3">
                   <h2
@@ -753,7 +753,7 @@ export function TopicPage() {
                   {latestAttempt ? (
                     <Link
                       to={`/result/${latestAttempt.attemptId}`}
-                      className="inline-flex min-h-[42px] items-center px-1 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
+                      className="inline-flex min-h-[40px] items-center px-1 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
                     >
                       Xem đáp án mới nhất
                     </Link>
@@ -764,7 +764,7 @@ export function TopicPage() {
                     <Link
                       key={row.attemptId}
                       to={`/result/${row.attemptId}`}
-                      className="-mx-2 flex min-h-[60px] items-center justify-between gap-3 rounded-[16px] px-2.5 py-3 transition-colors duration-100 hover:bg-[#F2F4F2]"
+                      className="-mx-2 flex min-h-[60px] items-center justify-between gap-3 rounded-md px-2.5 py-3 transition-colors duration-100 hover:bg-[#F2F4F2]"
                     >
                       <div className="min-w-0">
                         <p className="text-xs text-[#3F4947] tabular-nums">
@@ -802,7 +802,7 @@ export function TopicPage() {
                 {prevTopic ? (
                   <Link
                     to={`/topic/${prevTopic.id}`}
-                    className="flex min-h-[64px] min-w-0 items-center gap-2.5 rounded-[20px] border border-[#BEC9C6]/65 bg-white p-3.5 text-left transition-colors duration-100 hover:border-[#00443E]/40 hover:bg-[#F2F4F2]/60"
+                    className="flex min-h-[64px] min-w-0 items-center gap-2.5 rounded-lg border border-[#BEC9C6]/75 bg-white p-3.5 text-left transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F2F4F2]/60"
                   >
                     <ChevronLeft
                       className="h-4 w-4 shrink-0 text-[#00443E]"
@@ -824,7 +824,7 @@ export function TopicPage() {
                 {nextTopic ? (
                   <Link
                     to={`/topic/${nextTopic.id}`}
-                    className="flex min-h-[64px] min-w-0 items-center justify-end gap-2.5 rounded-[20px] border border-[#BEC9C6]/65 bg-white p-3.5 text-right transition-colors duration-100 hover:border-[#00443E]/40 hover:bg-[#F2F4F2]/60"
+                    className="flex min-h-[64px] min-w-0 items-center justify-end gap-2.5 rounded-lg border border-[#BEC9C6]/75 bg-white p-3.5 text-right transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F2F4F2]/60"
                   >
                     <div className="min-w-0">
                       <p className="text-[11px] font-medium text-[#3F4947]">
@@ -846,7 +846,7 @@ export function TopicPage() {
             ) : null}
 
             {/* Sticky Mobile Thumb-Zone Start CTA */}
-            <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#BEC9C6]/60 bg-white/95 px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
+            <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#BEC9C6]/70 bg-white/95 px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
               <div className="mx-auto flex max-w-xl items-center gap-2.5">
                 {topic.inProgressAttemptId ? (
                   <>
@@ -854,13 +854,13 @@ export function TopicPage() {
                       type="button"
                       disabled={!canStartNew}
                       onClick={() => void handleStartPractice(true)}
-                      className="inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-full border border-[#BEC9C6]/80 bg-white px-4 text-xs font-semibold text-[#191C1C] active:bg-[#F2F4F2] disabled:opacity-50 whitespace-nowrap"
+                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-md border border-[#BEC9C6]/85 bg-white px-4 text-xs font-semibold text-[#191C1C] active:bg-[#F2F4F2] disabled:opacity-50 whitespace-nowrap"
                     >
                       {starting ? 'Đang tạo...' : `Đề mới (${questionCount})`}
                     </button>
                     <Link
                       to={`/attempt/${topic.inProgressAttemptId}`}
-                      className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full bg-[#00443E] px-5 text-sm font-semibold text-white active:bg-[#0B5D56] whitespace-nowrap"
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md bg-[#00443E] px-5 text-sm font-semibold text-white active:bg-[#0B5D56] whitespace-nowrap"
                     >
                       <PlayCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>Tiếp tục bài đang làm</span>
@@ -871,7 +871,7 @@ export function TopicPage() {
                     type="button"
                     disabled={!canStartNew}
                     onClick={() => void handleStartPractice(false)}
-                    className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#00443E] px-6 text-[15px] font-semibold text-white shadow-xs active:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+                    className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-md bg-[#00443E] px-6 text-sm font-semibold text-white shadow-xs active:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
                   >
                     <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>

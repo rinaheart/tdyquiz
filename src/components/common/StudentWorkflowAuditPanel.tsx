@@ -40,11 +40,11 @@ export function StudentWorkflowAuditPanel({
   return (
     <section
       aria-label="Sơ đồ Workflow Sinh viên và Báo cáo Audit Tối ưu Hệ thống"
-      className="rounded-[24px] border border-[#0B5D56]/25 bg-white/90 p-5 shadow-xs backdrop-blur-md sm:p-6"
+      className="rounded-lg border border-[#0B5D56]/25 bg-white/95 p-5 shadow-xs backdrop-blur-md sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="inline-flex items-center gap-2 rounded-lg bg-[#EBF5F3] px-2.5 py-1 text-xs font-semibold text-[#0B5D56]">
+          <div className="inline-flex items-center gap-2 rounded bg-[#EBF5F3] px-2.5 py-1 text-xs font-semibold text-[#0B5D56]">
             <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Kiến trúc Luồng Sinh viên (6 Bước) &amp; Audit Tối ưu Codebase</span>
           </div>
@@ -62,7 +62,7 @@ export function StudentWorkflowAuditPanel({
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
-          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[#DFE6E3] bg-[#F6F8F7] px-3.5 py-2 text-xs font-semibold text-[#172422] transition-colors hover:bg-[#EBF5F3] hover:text-[#0B5D56]"
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-md border border-[#DFE6E3] bg-[#F6F8F7] px-3.5 py-2 text-xs font-semibold text-[#172422] transition-colors hover:bg-[#EBF5F3] hover:text-[#0B5D56]"
         >
           <span>{expanded ? 'Thu gọn sơ đồ & Audit' : 'Mở sơ đồ Workflow & Audit'}</span>
           {expanded ? (
@@ -83,7 +83,7 @@ export function StudentWorkflowAuditPanel({
 
             <div className="mt-3 grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
               {/* Step 1 */}
-              <div className="relative flex flex-col justify-between rounded-2xl border border-[#DFE6E3] bg-[#F8FAF9] p-4">
+              <div className="relative flex flex-col justify-between rounded-lg border border-[#DFE6E3] bg-[#F8FAF9] p-4">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-md bg-[#0B5D56] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
@@ -107,7 +107,7 @@ export function StudentWorkflowAuditPanel({
               </div>
 
               {/* Step 2 */}
-              <div className="relative flex flex-col justify-between rounded-2xl border border-[#F59E0B]/40 bg-[#FFFBEB]/70 p-4">
+              <div className="relative flex flex-col justify-between rounded-lg border border-[#F59E0B]/40 bg-[#FFFBEB]/70 p-4">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-md bg-[#B45309] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
@@ -132,7 +132,7 @@ export function StudentWorkflowAuditPanel({
               </div>
 
               {/* Step 3 */}
-              <div className="relative flex flex-col justify-between rounded-2xl border border-[#DFE6E3] bg-[#F8FAF9] p-4">
+              <div className="relative flex flex-col justify-between rounded-lg border border-[#DFE6E3] bg-[#F8FAF9] p-4">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-md bg-[#0B5D56] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
@@ -155,7 +155,7 @@ export function StudentWorkflowAuditPanel({
               </div>
 
               {/* Step 4 */}
-              <div className="relative flex flex-col justify-between rounded-2xl border border-[#0B5D56]/35 bg-[#EBF5F3]/50 p-4">
+              <div className="relative flex flex-col justify-between rounded-lg border border-[#0B5D56]/35 bg-[#EBF5F3]/50 p-4">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-md bg-[#0B5D56] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
@@ -179,7 +179,7 @@ export function StudentWorkflowAuditPanel({
               </div>
 
               {/* Step 5 */}
-              <div className="relative flex flex-col justify-between rounded-2xl border border-[#DFE6E3] bg-[#F8FAF9] p-4">
+              <div className="relative flex flex-col justify-between rounded-lg border border-[#DFE6E3] bg-[#F8FAF9] p-4">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-md bg-[#0B5D56] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
@@ -201,7 +201,7 @@ export function StudentWorkflowAuditPanel({
               </div>
 
               {/* Step 6 */}
-              <div className="relative flex flex-col justify-between rounded-2xl border border-[#0B5D56]/35 bg-[#EBF5F3]/50 p-4">
+              <div className="relative flex flex-col justify-between rounded-lg border border-[#0B5D56]/35 bg-[#EBF5F3]/50 p-4">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-md bg-[#0B5D56] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
@@ -228,7 +228,7 @@ export function StudentWorkflowAuditPanel({
 
           {/* 2. AUDIT CODEBASE & DEDUPLICATION RECOMMENDATIONS */}
           {!compact ? (
-            <div className="rounded-2xl border border-[#DFE6E3] bg-[#F8FAF9] p-4 sm:p-5">
+            <div className="rounded-lg border border-[#DFE6E3] bg-[#F8FAF9] p-4 sm:p-5">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#172422]">
                 <ShieldAlert className="h-4 w-4 text-[#0B5D56]" aria-hidden="true" />
                 <span>
@@ -237,7 +237,7 @@ export function StudentWorkflowAuditPanel({
               </div>
 
               <div className="mt-3.5 grid grid-cols-1 gap-3.5 lg:grid-cols-3">
-                <div className="rounded-xl border border-[#DFE6E3] bg-white p-3.5">
+                <div className="rounded-md border border-[#DFE6E3] bg-white p-3.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#172422]">
                     <Layers className="h-4 w-4 shrink-0 text-[#0B5D56]" />
                     <span>Trùng lặp 1: Có 2 nơi tạo Lớp học</span>
@@ -256,14 +256,14 @@ export function StudentWorkflowAuditPanel({
                       <button
                         type="button"
                         onClick={() => onNavigateTab('student-classes')}
-                        className="rounded-lg bg-[#EBF5F3] px-2.5 py-1 text-[11px] font-semibold text-[#0B5D56] hover:bg-[#D5ECE6]"
+                        className="rounded-md bg-[#EBF5F3] px-2.5 py-1 text-[11px] font-semibold text-[#0B5D56] hover:bg-[#D5ECE6]"
                       >
                         Mở Lớp SV (Chuẩn)
                       </button>
                       <button
                         type="button"
                         onClick={() => onNavigateTab('sections')}
-                        className="rounded-lg bg-[#EBF5F3] px-2.5 py-1 text-[11px] font-semibold text-[#0B5D56] hover:bg-[#D5ECE6]"
+                        className="rounded-md bg-[#EBF5F3] px-2.5 py-1 text-[11px] font-semibold text-[#0B5D56] hover:bg-[#D5ECE6]"
                       >
                         Mở Lớp học phần (LHP)
                       </button>
@@ -271,7 +271,7 @@ export function StudentWorkflowAuditPanel({
                   ) : null}
                 </div>
 
-                <div className="rounded-xl border border-[#DFE6E3] bg-white p-3.5">
+                <div className="rounded-md border border-[#DFE6E3] bg-white p-3.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#172422]">
                     <FileSpreadsheet className="h-4 w-4 shrink-0 text-[#0B5D56]" />
                     <span>Trùng lặp 2: Có 2 nơi tạo Học phần &amp; Bài học</span>
@@ -290,7 +290,7 @@ export function StudentWorkflowAuditPanel({
                       <button
                         type="button"
                         onClick={() => onNavigateTab('courses-lessons')}
-                        className="rounded-lg bg-[#EBF5F3] px-2.5 py-1 text-[11px] font-semibold text-[#0B5D56] hover:bg-[#D5ECE6]"
+                        className="rounded-md bg-[#EBF5F3] px-2.5 py-1 text-[11px] font-semibold text-[#0B5D56] hover:bg-[#D5ECE6]"
                       >
                         Mở Học phần &amp; Bài (B01..Bxx)
                       </button>
@@ -298,7 +298,7 @@ export function StudentWorkflowAuditPanel({
                   ) : null}
                 </div>
 
-                <div className="rounded-xl border border-[#DFE6E3] bg-white p-3.5">
+                <div className="rounded-md border border-[#DFE6E3] bg-white p-3.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#172422]">
                     <UserCheck className="h-4 w-4 shrink-0 text-[#0B5D56]" />
                     <span>Trùng lặp 3: Đăng ký lần đầu &amp; Duyệt Accept List</span>

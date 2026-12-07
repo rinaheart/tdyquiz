@@ -98,7 +98,7 @@ export function PaginationToolbar({
   return (
     <div
       data-testid="pagination-toolbar"
-      className="flex flex-col gap-3 rounded-[20px] border border-[#BEC9C6]/65 bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+      className="flex flex-col gap-3 rounded-lg border border-[#BEC9C6]/65 bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
     >
       <p
         data-testid="pagination-summary"
@@ -123,7 +123,7 @@ export function PaginationToolbar({
 
       <div className="flex flex-wrap items-center justify-between gap-2.5 sm:justify-end">
         <div
-          className="inline-flex items-center gap-1 rounded-[14px] bg-[#F2F4F2] p-1"
+          className="inline-flex items-center gap-1 rounded-md bg-[#F2F4F2] p-1"
           role="group"
           aria-label="Chọn nhanh số câu mỗi trang"
         >
@@ -133,7 +133,7 @@ export function PaginationToolbar({
               type="button"
               onClick={() => handleSelectPreset(preset)}
               aria-pressed={pageSize === preset}
-              className={`min-h-[38px] min-w-[40px] rounded-[10px] px-2.5 font-mono text-xs font-semibold tabular-nums transition-colors duration-100 whitespace-nowrap ${
+              className={`min-h-[38px] min-w-[40px] rounded px-2.5 font-mono text-xs font-semibold tabular-nums transition-colors duration-100 whitespace-nowrap ${
                 pageSize === preset
                   ? 'bg-[#00443E] text-white shadow-xs'
                   : 'text-[#3F4947] hover:text-[#191C1C]'
@@ -165,7 +165,7 @@ export function PaginationToolbar({
             onChange={handleInputChange}
             onBlur={() => commitDraft(draftValue)}
             aria-label="Số câu hỏi mỗi trang"
-            className="min-h-[42px] w-[68px] [appearance:textfield] rounded-full border border-[#BEC9C6]/80 bg-[#F8FAF8] px-3 text-center font-mono text-base font-semibold tabular-nums text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:min-h-[40px] sm:text-sm [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="min-h-[42px] w-[68px] [appearance:textfield] rounded-md border border-[#BEC9C6]/80 bg-[#F8FAF8] px-3 text-center font-mono text-base font-semibold tabular-nums text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:min-h-[40px] sm:text-sm [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
         </form>
       </div>
@@ -204,7 +204,7 @@ export function PaginationControls({
     <nav
       aria-label="Phân trang danh sách câu hỏi"
       data-testid="pagination-controls"
-      className="scroll-mb-24 rounded-[20px] border border-[#BEC9C6]/65 bg-white px-4 py-3.5 sm:px-5"
+      className="scroll-mb-24 rounded-lg border border-[#BEC9C6]/65 bg-white px-4 py-3.5 sm:px-5"
     >
       {/* Mobile-first compact thumb-friendly pager */}
       <div className="flex items-center justify-between gap-2 sm:hidden">
@@ -213,7 +213,7 @@ export function PaginationControls({
           disabled={!hasPrev}
           onClick={() => onPageChange(page - 1)}
           aria-label="Trang trước"
-          className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-full border border-[#BEC9C6]/80 bg-white px-4 text-xs font-semibold text-[#191C1C] transition-colors duration-100 active:bg-[#F2F4F2] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+          className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-md border border-[#BEC9C6]/80 bg-white px-4 text-xs font-semibold text-[#191C1C] transition-colors duration-100 active:bg-[#F2F4F2] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
         >
           <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Trước</span>
@@ -228,7 +228,7 @@ export function PaginationControls({
             data-testid="mobile-page-select"
             value={page}
             onChange={(e) => onPageChange(Number(e.target.value))}
-            className="min-h-[44px] w-full appearance-none rounded-full border border-[#BEC9C6]/80 bg-[#F8FAF8] pl-4 pr-9 text-center text-sm font-semibold tabular-nums text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none"
+            className="min-h-[44px] w-full appearance-none rounded-md border border-[#BEC9C6]/80 bg-[#F8FAF8] pl-4 pr-9 text-center text-sm font-semibold tabular-nums text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none"
           >
             {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
               (pageNum) => (
@@ -249,7 +249,7 @@ export function PaginationControls({
           disabled={!hasNext}
           onClick={() => onPageChange(page + 1)}
           aria-label="Trang sau"
-          className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-full bg-[#00443E] px-4 text-xs font-semibold text-white transition-colors duration-100 active:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+          className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-md bg-[#00443E] px-4 text-xs font-semibold text-white transition-colors duration-100 active:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
         >
           <span>Sau</span>
           <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -273,7 +273,7 @@ export function PaginationControls({
             disabled={!hasPrev}
             onClick={() => onPageChange(page - 1)}
             aria-label="Trang trước"
-            className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-[#BEC9C6]/80 bg-white px-3.5 text-xs font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center gap-1 rounded-md border border-[#BEC9C6]/80 bg-white px-3.5 text-xs font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
           >
             <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Trang trước</span>
@@ -296,7 +296,7 @@ export function PaginationControls({
                   onClick={() => onPageChange(token)}
                   aria-label={`Trang ${token}`}
                   aria-current={token === page ? 'page' : undefined}
-                  className={`inline-flex h-10 min-w-[40px] items-center justify-center rounded-full px-2.5 font-mono text-xs font-semibold tabular-nums transition-colors duration-100 ${
+                  className={`inline-flex h-10 min-w-[40px] items-center justify-center rounded-md px-2.5 font-mono text-xs font-semibold tabular-nums transition-colors duration-100 ${
                     token === page
                       ? 'bg-[#00443E] text-white shadow-xs'
                       : 'text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
@@ -313,7 +313,7 @@ export function PaginationControls({
             disabled={!hasNext}
             onClick={() => onPageChange(page + 1)}
             aria-label="Trang sau"
-            className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-[#BEC9C6]/80 bg-white px-3.5 text-xs font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center gap-1 rounded-md border border-[#BEC9C6]/80 bg-white px-3.5 text-xs font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
           >
             <span>Trang sau</span>
             <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />

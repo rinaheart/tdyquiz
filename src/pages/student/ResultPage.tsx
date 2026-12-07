@@ -103,7 +103,7 @@ export function ResultPage() {
         ) : result ? (
           <>
             {/* Result Summary Header */}
-            <section className="rounded-[28px] border border-[#BEC9C6]/65 bg-white p-5 shadow-xs sm:p-7">
+            <section className="rounded-lg border border-[#BEC9C6]/80 bg-white p-5 shadow-xs sm:p-6">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-[#3F4947]">
@@ -159,7 +159,7 @@ export function ResultPage() {
               {/* Visual score bar with pass threshold tick */}
               <div className="mt-5">
                 <div
-                  className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#ECEEED]"
+                  className="relative h-2.5 w-full overflow-hidden rounded-sm bg-[#ECEEED]"
                   role="progressbar"
                   aria-valuenow={result.scorePercent}
                   aria-valuemin={0}
@@ -167,7 +167,7 @@ export function ResultPage() {
                   aria-label="Tỷ lệ điểm đạt được"
                 >
                   <div
-                    className={`h-full rounded-full transition-all duration-300 ${
+                    className={`h-full rounded-sm transition-all duration-300 ${
                       result.passed ? 'bg-[#00443E]' : 'bg-[#BA1A1A]'
                     }`}
                     style={{
@@ -228,11 +228,17 @@ export function ResultPage() {
 
               <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
                 <Link
-                  to={`/topic/${result.topicId}`}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#00443E] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] sm:w-auto"
+                  to={
+                    result.topicId.startsWith('course-exam:')
+                      ? '/catalog?mode=exam'
+                      : `/topic/${result.topicId}`
+                  }
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#00443E] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] sm:w-auto"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  Luyện tập lại chủ đề này
+                  {result.topicId.startsWith('course-exam:')
+                    ? 'Tạo đề kiểm tra tổng hợp mới'
+                    : 'Luyện tập lại chủ đề này'}
                 </Link>
                 {result.incorrectCount > 0 || result.unansweredCount > 0 ? (
                   <button
@@ -247,7 +253,7 @@ export function ResultPage() {
                           ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                       });
                     }}
-                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-[#BA1A1A]/35 bg-[#FFDAD6]/45 px-5 py-2.5 text-sm font-semibold text-[#93000A] transition-colors duration-100 hover:bg-[#FFDAD6]/75 sm:w-auto"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-[#BA1A1A]/35 bg-[#FFDAD6]/45 px-5 py-2.5 text-sm font-semibold text-[#93000A] transition-colors duration-100 hover:bg-[#FFDAD6]/75 sm:w-auto"
                   >
                     <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>
@@ -259,8 +265,8 @@ export function ResultPage() {
                   </button>
                 ) : null}
                 <Link
-                  to="/catalog"
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-[#BEC9C6]/80 bg-white px-5 py-2.5 text-sm font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] sm:w-auto"
+                  to="/catalog?mode=practice"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-[#BEC9C6]/85 bg-white px-5 py-2.5 text-sm font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] sm:w-auto"
                 >
                   Chọn chủ đề khác
                 </Link>
@@ -271,7 +277,7 @@ export function ResultPage() {
             {result.items.length > 1 ? (
               <section
                 aria-label="Chuyển nhanh đến câu hỏi"
-                className="rounded-[24px] border border-[#BEC9C6]/65 bg-white p-4 sm:p-5"
+                className="rounded-lg border border-[#BEC9C6]/80 bg-white p-4 sm:p-5"
               >
                 <p className="text-xs font-semibold text-[#3F4947]">
                   Chuyển nhanh đến câu hỏi
@@ -298,7 +304,7 @@ export function ResultPage() {
                             handleJumpToQuestion(item.questionId, idx + 1)
                           }
                           aria-label={`Đến câu ${idx + 1}, ${statusLabel}`}
-                          className={`flex h-11 w-11 shrink-0 snap-start items-center justify-center rounded-2xl border font-mono text-xs font-bold tabular-nums transition-opacity active:opacity-75 ${tileStyle}`}
+                          className={`flex h-10 w-10 shrink-0 snap-start items-center justify-center rounded-md border font-mono text-xs font-bold tabular-nums transition-opacity active:opacity-75 ${tileStyle}`}
                         >
                           {idx + 1}
                         </button>
@@ -321,14 +327,14 @@ export function ResultPage() {
                 </h2>
 
                 <div
-                  className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-[16px] bg-[#F2F4F2] p-1 sm:w-auto"
+                  className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-md border border-[#BEC9C6]/65 bg-[#F2F4F2] p-1 sm:w-auto"
                   role="group"
                   aria-label="Lọc câu hỏi đã làm"
                 >
                   <button
                     type="button"
                     onClick={() => setFilter('all')}
-                    className={`min-h-[42px] shrink-0 snap-start rounded-[12px] px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
+                    className={`min-h-[38px] shrink-0 snap-start rounded px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
                       filter === 'all'
                         ? 'bg-white text-[#00443E] shadow-xs'
                         : 'text-[#3F4947] hover:text-[#191C1C]'
@@ -339,7 +345,7 @@ export function ResultPage() {
                   <button
                     type="button"
                     onClick={() => setFilter('correct')}
-                    className={`min-h-[42px] shrink-0 snap-start rounded-[12px] px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
+                    className={`min-h-[38px] shrink-0 snap-start rounded px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
                       filter === 'correct'
                         ? 'bg-white text-[#00443E] shadow-xs'
                         : 'text-[#3F4947] hover:text-[#191C1C]'
@@ -350,7 +356,7 @@ export function ResultPage() {
                   <button
                     type="button"
                     onClick={() => setFilter('incorrect')}
-                    className={`min-h-[42px] shrink-0 snap-start rounded-[12px] px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
+                    className={`min-h-[38px] shrink-0 snap-start rounded px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
                       filter === 'incorrect'
                         ? 'bg-white text-[#00443E] shadow-xs'
                         : 'text-[#3F4947] hover:text-[#191C1C]'
@@ -362,7 +368,7 @@ export function ResultPage() {
                     <button
                       type="button"
                       onClick={() => setFilter('unanswered')}
-                      className={`min-h-[42px] shrink-0 snap-start rounded-[12px] px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
+                      className={`min-h-[38px] shrink-0 snap-start rounded px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
                         filter === 'unanswered'
                           ? 'bg-white text-[#00443E] shadow-xs'
                           : 'text-[#3F4947] hover:text-[#191C1C]'
@@ -387,7 +393,7 @@ export function ResultPage() {
                       id={`result-q-${originalIndex}`}
                       data-testid="result-question-card"
                       data-question-id={item.questionId}
-                      className="scroll-mt-16 min-w-0 rounded-[24px] border border-[#BEC9C6]/65 bg-white p-5 sm:p-6"
+                      className="scroll-mt-16 min-w-0 rounded-lg border border-[#BEC9C6]/80 bg-white p-5 sm:p-6"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-semibold text-[#3F4947] tabular-nums">
@@ -459,7 +465,7 @@ export function ResultPage() {
                           return (
                             <div
                               key={option.id}
-                              className={`flex flex-col gap-1.5 rounded-[16px] border px-4 py-3 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-3 ${borderClass}`}
+                              className={`flex flex-col gap-1.5 rounded-md border px-4 py-3 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-3 ${borderClass}`}
                             >
                               <div className="flex min-w-0 items-start gap-2.5">
                                 <span className="mt-0.5 shrink-0 font-mono text-xs font-bold text-[#3F4947]">
@@ -479,7 +485,7 @@ export function ResultPage() {
                         })}
                       </div>
 
-                      <div className="mt-4 rounded-[18px] bg-[#F2F4F2] p-4 text-sm">
+                      <div className="mt-4 rounded-md border border-[#BEC9C6]/55 bg-[#F8FAF8] p-4 text-sm">
                         <p className="text-xs font-bold text-[#191C1C]">
                           Giải thích đáp án
                         </p>
@@ -499,7 +505,7 @@ export function ResultPage() {
                     onClick={() =>
                       window.scrollTo({ top: 0, behavior: 'smooth' })
                     }
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#BEC9C6]/80 bg-white px-5 text-xs font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2]"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md border border-[#BEC9C6]/85 bg-white px-4 text-xs font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2]"
                   >
                     <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                     Về đầu trang
