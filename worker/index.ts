@@ -1,3 +1,7 @@
+import {
+  isFirebaseAuthHelperPath,
+  proxyFirebaseAuthRequest,
+} from './auth/firebaseAuthProxy';
 import { createD1AccountStateReader } from './auth/d1AccountStateReader';
 import type { D1DatabaseLike } from './auth/d1Types';
 import { createFirebaseTokenVerifier } from './auth/firebaseTokenVerifier';
@@ -319,18 +323,37 @@ export async function handleApiRequest(
   return jsonResponse(404, { error: 'Not Found' });
 }
 
+export interface HandleWorkerRequestOptions extends HandleApiRequestOptions {
+  authProxyFetch?: typeof fetch;
+}
+
+export async function handleWorkerRequest(
+  request: Request,
+  env: WorkerEnv,
+  options?: HandleWorkerRequestOptions,
+): Promise<Response> {
+  const url = new URL(request.url);
+
+  if (isApiPath(url.pathname)) {
+    return handleApiRequest(request, env, options);
+  }
+
+  if (isFirebaseAuthHelperPath(url.pathname)) {
+    return proxyFirebaseAuthRequest(request, {
+      firebaseProjectId: env.FIREBASE_PROJECT_ID,
+      fetchImpl: options?.authProxyFetch,
+    });
+  }
+
+  if (env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+    return env.ASSETS.fetch(request);
+  }
+
+  return jsonResponse(404, { error: 'Not Found' });
+}
+
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
-    const url = new URL(request.url);
-
-    if (isApiPath(url.pathname)) {
-      return handleApiRequest(request, env);
-    }
-
-    if (env.ASSETS && typeof env.ASSETS.fetch === 'function') {
-      return env.ASSETS.fetch(request);
-    }
-
-    return jsonResponse(404, { error: 'Not Found' });
+    return handleWorkerRequest(request, env);
   },
 };

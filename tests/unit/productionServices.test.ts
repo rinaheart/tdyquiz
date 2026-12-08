@@ -481,7 +481,7 @@ test('validateWranglerProductionConfig rejects wildcard routes, zone_name mixing
     routes: [{ pattern: 'quiz.tdy.io.vn', custom_domain: true }],
     assets: {
       not_found_handling: 'single-page-application',
-      run_worker_first: ['/api/*', '/api'],
+      run_worker_first: ['/api/*', '/api', '/__/auth/*', '/__/firebase/init.json'],
     },
     vars: {
       FIREBASE_PROJECT_ID: 'tdyquiz-prod-123',
@@ -505,6 +505,20 @@ test('validateWranglerProductionConfig rejects wildcard routes, zone_name mixing
 
   assert.equal(
     validateWranglerProductionConfig(validConfig, { allowTemplatePlaceholders: false }).valid,
+    true,
+  );
+
+  // Missing /__/auth/* and /__/firebase/init.json in run_worker_first is rejected
+  const missingAuthProxyRunFirst = validateWranglerProductionConfig({
+    ...validConfig,
+    assets: {
+      not_found_handling: 'single-page-application',
+      run_worker_first: ['/api/*', '/api'],
+    },
+  });
+  assert.equal(missingAuthProxyRunFirst.valid, false);
+  assert.equal(
+    missingAuthProxyRunFirst.errors.some((e) => e.includes('/__/auth/*')),
     true,
   );
 

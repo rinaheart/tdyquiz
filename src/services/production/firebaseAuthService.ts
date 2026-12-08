@@ -1,7 +1,9 @@
 import {
+  getRedirectResult,
   onAuthStateChanged,
   onIdTokenChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth';
@@ -15,6 +17,8 @@ import { ApiClient, ApiClientError } from './apiClient';
 import {
   createGoogleAuthProvider,
   getFirebaseAuth,
+  isSameOriginAuthDomain,
+  isStandalonePwaDisplayMode,
 } from './firebaseClient';
 
 export interface FirebaseAuthUserLike {
@@ -26,11 +30,93 @@ export interface FirebaseAuthUserLike {
 
 export interface FirebaseAuthAdapter {
   getCurrentUser(): Promise<FirebaseAuthUserLike | null>;
+  getRedirectResult?(): Promise<FirebaseAuthUserLike | null>;
   onAuthStateChanged?(
     listener: (user: FirebaseAuthUserLike | null) => void,
   ): () => void;
   signInWithGooglePopup(): Promise<FirebaseAuthUserLike>;
+  signInWithGoogleRedirect?(): Promise<void>;
+  isSameOriginAuthDomain?(): boolean;
+  isStandalonePwa?(): boolean;
   signOut(): Promise<void>;
+}
+
+export function mapFirebaseAuthError(err: unknown): {
+  code: string;
+  message: string;
+} {
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '')
+      : '';
+
+  switch (code) {
+    case 'auth/popup-blocked':
+      return {
+        code,
+        message:
+          'Trình duyệt đã chặn cửa sổ đăng nhập Google. Vui lòng cho phép popup cho trang này rồi thử lại.',
+      };
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+    case 'auth/redirect-cancelled-by-user':
+      return {
+        code,
+        message: 'Bạn đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.',
+      };
+    case 'auth/missing-initial-state':
+    case 'auth/web-storage-unsupported':
+    case 'auth/operation-not-supported-in-this-environment':
+      return {
+        code,
+        message:
+          'Trình duyệt đang chặn hoặc đã xóa bộ nhớ phiên (sessionStorage/cookies) cần thiết cho đăng nhập Google. Vui lòng tắt chế độ ẩn danh/chặn cookie hoặc mở bằng Chrome/Samsung Internet rồi thử lại.',
+      };
+    case 'auth/unauthorized-domain':
+      return {
+        code,
+        message:
+          'Tên miền hiện tại chưa được cấp phép trong cấu hình Firebase Authentication (Authorized domains).',
+      };
+    case 'auth/network-request-failed':
+      return {
+        code,
+        message:
+          'Không thể kết nối tới máy chủ xác thực Google. Vui lòng kiểm tra kết nối mạng và thử lại.',
+      };
+    case 'auth/too-many-requests':
+      return {
+        code,
+        message:
+          'Bạn đã thử đăng nhập quá nhiều lần liên tiếp. Vui lòng chờ ít phút rồi thử lại.',
+      };
+    case 'auth/user-disabled':
+      return {
+        code,
+        message: 'Tài khoản Google này hiện đang bị vô hiệu hóa.',
+      };
+    default:
+      if (code.startsWith('auth/')) {
+        return {
+          code,
+          message:
+            'Không thể hoàn tất đăng nhập Google. Vui lòng thử lại hoặc tải lại trang.',
+        };
+      }
+      return {
+        code: code || 'unknown',
+        message:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Không thể đăng nhập bằng Google. Vui lòng thử lại.',
+      };
+  }
+}
+
+function logFirebaseAuthErrorSafely(context: string, code: string): void {
+  // Never log raw Error objects, customData, tokens, emails, or OAuth query strings.
+  const safeCode = /^[a-z0-9/_-]+$/i.test(code) ? code : 'unknown';
+  console.warn('[auth] Google sign-in error', { context, code: safeCode });
 }
 
 interface WorkerAuthInitializeResponse {
@@ -84,6 +170,11 @@ function createDefaultFirebaseAuthAdapter(): FirebaseAuthAdapter {
     async getCurrentUser() {
       return waitForInitialUser();
     },
+    async getRedirectResult() {
+      const auth = getFirebaseAuth();
+      const cred = await getRedirectResult(auth);
+      return cred?.user ?? null;
+    },
     onAuthStateChanged(listener) {
       const auth = getFirebaseAuth();
       // onIdTokenChanged covers sign-in, sign-out (including cross-tab), user-switch, and token refreshes
@@ -102,6 +193,17 @@ function createDefaultFirebaseAuthAdapter(): FirebaseAuthAdapter {
       const provider = createGoogleAuthProvider();
       const cred = await signInWithPopup(auth, provider);
       return cred.user;
+    },
+    async signInWithGoogleRedirect() {
+      const auth = getFirebaseAuth();
+      const provider = createGoogleAuthProvider();
+      await signInWithRedirect(auth, provider);
+    },
+    isSameOriginAuthDomain() {
+      return isSameOriginAuthDomain();
+    },
+    isStandalonePwa() {
+      return isStandalonePwaDisplayMode();
     },
     async signOut() {
       const auth = getFirebaseAuth();
@@ -127,6 +229,9 @@ export class FirebaseAuthService implements IAuthService {
     (session: AuthSession | null) => void
   >();
   private unsubscribeAdapterAuth: (() => void) | null = null;
+  private redirectResolutionPromise: Promise<FirebaseAuthUserLike | null> | null =
+    null;
+  private pendingAuthError: string | null = null;
 
   constructor(options?: {
     adapter?: FirebaseAuthAdapter;
@@ -325,6 +430,30 @@ export class FirebaseAuthService implements IAuthService {
     };
   }
 
+  private resolveInitialRedirectOnce(): Promise<FirebaseAuthUserLike | null> {
+    if (!this.adapter.getRedirectResult) {
+      return Promise.resolve(null);
+    }
+    if (!this.redirectResolutionPromise) {
+      this.redirectResolutionPromise = this.adapter
+        .getRedirectResult()
+        .then((user) => user ?? null)
+        .catch((err) => {
+          const mapped = mapFirebaseAuthError(err);
+          logFirebaseAuthErrorSafely('getRedirectResult', mapped.code);
+          this.pendingAuthError = mapped.message;
+          return null;
+        });
+    }
+    return this.redirectResolutionPromise;
+  }
+
+  public consumeAuthError(): string | null {
+    const message = this.pendingAuthError;
+    this.pendingAuthError = null;
+    return message;
+  }
+
   public async getCurrentSession(): Promise<AuthSession | null> {
     if (this.cachedSession) {
       return this.cachedSession;
@@ -333,7 +462,11 @@ export class FirebaseAuthService implements IAuthService {
       return this.inFlightInit.promise;
     }
     const capturedGen = this.authGeneration;
-    const fbUser = await this.adapter.getCurrentUser();
+    const redirectUser = await this.resolveInitialRedirectOnce();
+    if (capturedGen !== this.authGeneration) {
+      return null;
+    }
+    const fbUser = redirectUser ?? (await this.adapter.getCurrentUser());
     const postAwaitCached = this.cachedSession as AuthSession | null;
     if (postAwaitCached) {
       return postAwaitCached;
@@ -363,24 +496,54 @@ export class FirebaseAuthService implements IAuthService {
     );
   }
 
-  public async signInWithGoogle(): Promise<AuthSession> {
+  public async signInWithGoogle(): Promise<AuthSession | null> {
+    this.pendingAuthError = null;
+
+    const canUseSameOriginRedirect =
+      Boolean(this.adapter.signInWithGoogleRedirect) &&
+      Boolean(this.adapter.isSameOriginAuthDomain?.());
+    const isStandalonePwa = Boolean(this.adapter.isStandalonePwa?.());
+
+    // In installed standalone PWA mode with same-origin /__/auth/* proxy active,
+    // full-page redirect keeps OAuth inside the app's storage partition instead of
+    // breaking out into an isolated browser tab.
+    if (canUseSameOriginRedirect && isStandalonePwa) {
+      try {
+        await this.adapter.signInWithGoogleRedirect!();
+        return null;
+      } catch (err) {
+        const mapped = mapFirebaseAuthError(err);
+        logFirebaseAuthErrorSafely('signInWithRedirect', mapped.code);
+        throw new Error(mapped.message);
+      }
+    }
+
     let fbUser: FirebaseAuthUserLike;
     try {
       fbUser = await this.adapter.signInWithGooglePopup();
     } catch (err) {
-      const code =
-        err && typeof err === 'object' && 'code' in err
-          ? String((err as { code?: unknown }).code)
-          : '';
-      if (code === 'auth/popup-blocked') {
-        throw new Error(
-          'Trình duyệt đã chặn cửa sổ đăng nhập Google. Vui lòng cho phép popup cho trang này rồi thử lại.',
-        );
+      const mapped = mapFirebaseAuthError(err);
+      const shouldFallbackToRedirect =
+        canUseSameOriginRedirect &&
+        (mapped.code === 'auth/popup-blocked' ||
+          mapped.code === 'auth/operation-not-supported-in-this-environment');
+
+      if (shouldFallbackToRedirect) {
+        try {
+          await this.adapter.signInWithGoogleRedirect!();
+          return null;
+        } catch (redirectErr) {
+          const redirectMapped = mapFirebaseAuthError(redirectErr);
+          logFirebaseAuthErrorSafely(
+            'signInWithRedirectFallback',
+            redirectMapped.code,
+          );
+          throw new Error(redirectMapped.message);
+        }
       }
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        throw new Error('Bạn đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.');
-      }
-      throw err;
+
+      logFirebaseAuthErrorSafely('signInWithPopup', mapped.code);
+      throw new Error(mapped.message);
     }
 
     this.clearCachedSessionAndBumpGeneration();

@@ -24,8 +24,10 @@ interface AppContextValue {
   session: AuthSession | null;
   user: AppUser | null;
   isLoadingAuth: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
   signInDemo: (email: string) => Promise<AuthSession>;
-  signInWithGoogle: () => Promise<AuthSession>;
+  signInWithGoogle: () => Promise<AuthSession | null>;
   bootstrapOwner: () => Promise<AuthSession>;
   syncProfileEmail: () => Promise<AuthSession | null>;
   signOut: () => Promise<void>;
@@ -42,8 +44,13 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   );
   const [session, setSession] = useState<AuthSession | null>(null);
   const [isLoadingAuth, setIsLoadingAuth] = useState<boolean>(true);
+  const [authError, setAuthError] = useState<string | null>(null);
   const authEpochRef = useRef<number>(0);
   const prevUserIdRef = useRef<string | null>(null);
+
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
 
   useEffect(() => {
     const nextUserId = session?.user?.id ?? null;
@@ -82,10 +89,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         if (active && epoch === authEpochRef.current) {
           setSession(current);
         }
+        const pendingError = authService.consumeAuthError?.();
+        if (active && pendingError) {
+          setAuthError(pendingError);
+        }
       })
       .catch(() => {
         if (active && epoch === authEpochRef.current) {
           setSession(null);
+        }
+        const pendingError = authService.consumeAuthError?.();
+        if (active && pendingError) {
+          setAuthError(pendingError);
         }
       })
       .finally(() => {
@@ -116,9 +131,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     if (!authService.signInWithGoogle) {
       throw new Error('Phương thức Google Sign-In chưa được cấu hình.');
     }
+    setAuthError(null);
     const epoch = ++authEpochRef.current;
     const next = await authService.signInWithGoogle();
-    if (epoch === authEpochRef.current) {
+    if (next && epoch === authEpochRef.current) {
       setSession(next);
     }
     return next;
@@ -176,6 +192,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       session,
       user: session?.user ?? null,
       isLoadingAuth,
+      authError,
+      clearAuthError,
       signInDemo,
       signInWithGoogle,
       bootstrapOwner,
@@ -191,6 +209,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       dataService,
       session,
       isLoadingAuth,
+      authError,
+      clearAuthError,
       signInDemo,
       signInWithGoogle,
       bootstrapOwner,

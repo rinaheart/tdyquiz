@@ -4,7 +4,8 @@ export interface IAuthService {
   getCurrentSession(): Promise<AuthSession | null>;
   getCurrentUser(): Promise<AppUser | null>;
   signInDemo(email: string): Promise<AuthSession>;
-  signInWithGoogle?(): Promise<AuthSession>;
+  signInWithGoogle?(): Promise<AuthSession | null>;
+  consumeAuthError?(): string | null;
   bootstrapOwner?(): Promise<AuthSession>;
   syncProfileEmail?(): Promise<AuthSession | null>;
   refreshSession(): Promise<AuthSession | null>;

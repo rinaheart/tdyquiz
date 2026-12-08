@@ -62,6 +62,13 @@ export const REQUIRED_RATE_LIMIT_BINDINGS = [
 ] as const;
 
 const POSITIVE_INTEGER_NAMESPACE_REGEX = /^[1-9]\d*$/;
+const FIREBASE_PROJECT_ID_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const REQUIRED_RUN_WORKER_FIRST_PATHS = [
+  '/api/*',
+  '/api',
+  '/__/auth/*',
+  '/__/firebase/init.json',
+] as const;
 
 export function stripJsonComments(input: string): string {
   let result = '';
@@ -278,6 +285,10 @@ export function validateProductionWranglerConfig(
     errors.push(
       '`vars.FIREBASE_PROJECT_ID` still contains an unreplaced template placeholder.',
     );
+  } else if (!options.isTemplate && !FIREBASE_PROJECT_ID_REGEX.test(fbProj.trim())) {
+    errors.push(
+      '`vars.FIREBASE_PROJECT_ID` must be a valid lowercase Firebase project ID (letters, digits, hyphens only).',
+    );
   }
 
   if (config.vars?.REQUIRE_RATE_LIMITS !== 'true') {
@@ -307,8 +318,13 @@ export function validateProductionWranglerConfig(
   }
 
   const runFirst = config.assets?.run_worker_first ?? [];
-  if (!runFirst.includes('/api/*') || !runFirst.includes('/api')) {
-    errors.push('`assets.run_worker_first` must include both `"/api/*"` and `"/api"`.');
+  const missingRunFirst = REQUIRED_RUN_WORKER_FIRST_PATHS.filter(
+    (entry) => !runFirst.includes(entry),
+  );
+  if (missingRunFirst.length > 0) {
+    errors.push(
+      `\`assets.run_worker_first\` must include ${missingRunFirst.map((p) => `\`"${p}"\``).join(', ')}.`,
+    );
   }
 
   return errors;
@@ -350,6 +366,10 @@ export function validateStagingWranglerConfig(
     errors.push(
       '`vars.FIREBASE_PROJECT_ID` still contains an unreplaced template placeholder.',
     );
+  } else if (!options.isTemplate && !FIREBASE_PROJECT_ID_REGEX.test(fbProj.trim())) {
+    errors.push(
+      '`vars.FIREBASE_PROJECT_ID` must be a valid lowercase Firebase project ID (letters, digits, hyphens only).',
+    );
   }
 
   if (config.vars?.REQUIRE_RATE_LIMITS !== 'true') {
@@ -379,8 +399,13 @@ export function validateStagingWranglerConfig(
   }
 
   const runFirst = config.assets?.run_worker_first ?? [];
-  if (!runFirst.includes('/api/*') || !runFirst.includes('/api')) {
-    errors.push('`assets.run_worker_first` must include both `"/api/*"` and `"/api"`.');
+  const missingRunFirst = REQUIRED_RUN_WORKER_FIRST_PATHS.filter(
+    (entry) => !runFirst.includes(entry),
+  );
+  if (missingRunFirst.length > 0) {
+    errors.push(
+      `\`assets.run_worker_first\` must include ${missingRunFirst.map((p) => `\`"${p}"\``).join(', ')}.`,
+    );
   }
 
   return errors;

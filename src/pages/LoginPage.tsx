@@ -79,6 +79,8 @@ export function LoginPage() {
   const {
     isDemoMode,
     session,
+    authError,
+    clearAuthError,
     signInDemo,
     signInWithGoogle,
     bootstrapOwner,
@@ -90,6 +92,7 @@ export function LoginPage() {
 
   const [customEmail, setCustomEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const displayedError = error ?? authError;
   const [busyEmail, setBusyEmail] = useState<string | null>(null);
   const [busyGoogle, setBusyGoogle] = useState(false);
   const [busyBootstrap, setBusyBootstrap] = useState(false);
@@ -141,9 +144,15 @@ export function LoginPage() {
 
   const handleGoogleSignIn = async () => {
     setError(null);
+    clearAuthError();
+    let redirecting = false;
     try {
       setBusyGoogle(true);
       const nextSession = await signInWithGoogle();
+      if (!nextSession) {
+        redirecting = true;
+        return;
+      }
       const landing = getLandingPath(nextSession);
       if (landing) {
         navigate(landing, { replace: true });
@@ -155,7 +164,9 @@ export function LoginPage() {
           : 'Không thể đăng nhập bằng Google. Vui lòng thử lại.',
       );
     } finally {
-      setBusyGoogle(false);
+      if (!redirecting) {
+        setBusyGoogle(false);
+      }
     }
   };
 
@@ -312,13 +323,13 @@ export function LoginPage() {
                     </p>
                   </header>
 
-                  {error ? (
+                  {displayedError ? (
                     <div
                       className="flex items-start gap-2 rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6]/45 px-4 py-3 text-xs text-[#93000A]"
                       role="alert"
                     >
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{error}</span>
+                      <span>{displayedError}</span>
                     </div>
                   ) : null}
 

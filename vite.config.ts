@@ -114,6 +114,31 @@ function validateProductionBuildEnv(
       );
     }
   }
+
+  const authDomain = (env.VITE_FIREBASE_AUTH_DOMAIN ?? '').trim().toLowerCase();
+  const validAuthDomainRegex =
+    /^(?:localhost|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)$/;
+  if (
+    authDomain.includes('://') ||
+    authDomain.includes('/') ||
+    authDomain.includes('?') ||
+    authDomain.includes('#') ||
+    authDomain.includes(':') ||
+    /\s/.test(authDomain) ||
+    !validAuthDomainRegex.test(authDomain)
+  ) {
+    throw new Error(
+      '[TdyQuiz Build Config Error] VITE_FIREBASE_AUTH_DOMAIN phải là tên miền thuần hợp lệ (ví dụ quiz.tdy.io.vn hoặc <project-id>.firebaseapp.com, không gồm https:// hoặc dấu /).',
+    );
+  }
+
+  const projectId = (env.VITE_FIREBASE_PROJECT_ID ?? '').trim();
+  const validProjectIdRegex = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  if (!validProjectIdRegex.test(projectId)) {
+    throw new Error(
+      '[TdyQuiz Build Config Error] VITE_FIREBASE_PROJECT_ID không hợp lệ (chỉ gồm chữ thường, chữ số và dấu gạch ngang).',
+    );
+  }
 }
 
 function loadFirebaseAppletFallbackEnv(rootDir: string): Record<string, string> {
