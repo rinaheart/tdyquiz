@@ -2,8 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  CheckCircle2,
-  Lock,
   LogOut,
   Mail,
   RotateCcw,
@@ -50,7 +48,7 @@ function getStatusAccent(
 function GoogleMarkIcon() {
   return (
     <span
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white shadow-xs"
+      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white md:h-8 md:w-8"
       aria-hidden="true"
     >
       <svg className="h-4 w-4" viewBox="0 0 24 24">
@@ -75,32 +73,6 @@ function GoogleMarkIcon() {
   );
 }
 
-function QuizMotifBadge() {
-  return (
-    <div
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#CAE5E0]/60 text-[#00443E]"
-      aria-hidden="true"
-    >
-      <svg
-        className="h-5 w-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <circle cx="6.5" cy="7.5" r="2" />
-        <line x1="11.5" y1="7.5" x2="19.5" y2="7.5" />
-        <circle cx="6.5" cy="12.5" r="2" fill="currentColor" />
-        <line x1="11.5" y1="12.5" x2="19.5" y2="12.5" />
-        <circle cx="6.5" cy="17.5" r="2" />
-        <line x1="11.5" y1="17.5" x2="17" y2="17.5" />
-      </svg>
-    </div>
-  );
-}
-
 const IS_PRODUCTION_BUILD = import.meta.env.VITE_APP_MODE === 'production';
 
 export function LoginPage() {
@@ -121,6 +93,7 @@ export function LoginPage() {
   const [busyEmail, setBusyEmail] = useState<string | null>(null);
   const [busyGoogle, setBusyGoogle] = useState(false);
   const [busyBootstrap, setBusyBootstrap] = useState(false);
+  const [ownerBootstrapConfirmed, setOwnerBootstrapConfirmed] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
@@ -228,24 +201,27 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-[#F8FAF8] text-[#191C1C]">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-[#F8FAF8] text-[#191C1C] antialiased">
       {!showDemoUi ? (
-        /* Production Layout: Stitch Logo-First Focal Sign-In (chung_01) & Owner Bootstrap (chung_03) */
-        <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-8 px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-12">
+        /* Production Layout: Stitch Logo-First Brand Focal Point (mobile_chung_01 & desktop_chung_01) */
+        <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-8 px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] md:max-w-lg md:px-8 md:py-12">
+          {/* Logo-First Brand Focal Point */}
           <header className="flex flex-col items-center gap-4 text-center">
-            <TdyQuizLogo className="h-20 w-20 shrink-0 sm:h-24 sm:w-24" />
+            <TdyQuizLogo className="h-20 w-20 shrink-0 object-cover md:h-24 md:w-24" />
+
             <div className="flex flex-col items-center gap-1 pt-1">
-              <h1 className="font-display text-[30px] font-bold leading-tight tracking-[-0.025em] text-[#191C1C] sm:text-[40px]">
+              <h1 className="font-display text-[30px] font-bold leading-[36px] tracking-[-0.5px] text-[#191C1C] md:text-[40px] md:leading-[48px] md:tracking-[-0.75px]">
                 TdyQuiz
               </h1>
-              <p className="text-base text-[#3F4947]">
+              <p className="text-base leading-6 text-[#3F4947] text-pretty">
                 Ôn tập và kiểm tra trắc nghiệm
               </p>
             </div>
           </header>
 
-          <section className="flex flex-col gap-6">
-            <article className="rounded-xl border border-[#BEC9C6]/70 bg-white p-6 shadow-xs sm:p-8">
+          {/* Focused Sign-In Card & Quiet PWA Action */}
+          <main className="flex flex-col gap-6">
+            <article className="flex flex-col gap-6 rounded-xl border border-[#BEC9C6]/70 bg-white p-6 shadow-sm md:p-8">
               {session?.status === 'owner_bootstrap_required' ? (
                 <div className="flex flex-col gap-5">
                   <div className="flex items-start gap-3.5">
@@ -278,12 +254,25 @@ export function LoginPage() {
                     Tài khoản này được cấu hình làm quản trị cao nhất. Xác nhận để kích hoạt quyền Owner duy nhất.
                   </p>
 
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 select-none">
+                    <input
+                      id="owner-confirm-checkbox"
+                      type="checkbox"
+                      checked={ownerBootstrapConfirmed}
+                      onChange={(e) => setOwnerBootstrapConfirmed(e.target.checked)}
+                      className="h-5 w-5 shrink-0 rounded border-[#BEC9C6] text-[#00443E]"
+                    />
+                    <span className="text-sm font-medium text-[#191C1C] text-pretty">
+                      Tôi xác nhận khởi tạo tài khoản Owner duy nhất
+                    </span>
+                  </label>
+
                   {error ? (
                     <div
                       className="flex items-start gap-2 rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6]/45 px-4 py-3 text-xs text-[#93000A]"
                       role="alert"
                     >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>{error}</span>
                     </div>
                   ) : null}
@@ -291,21 +280,21 @@ export function LoginPage() {
                   <div className="flex flex-col gap-2.5 pt-1">
                     <button
                       type="button"
-                      disabled={busyBootstrap}
+                      disabled={busyBootstrap || !ownerBootstrapConfirmed}
                       onClick={() => void handleConfirmBootstrapOwner()}
-                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-5 py-2.5 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] disabled:opacity-60"
+                      className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#00443E] px-6 py-2.5 text-[15px] font-semibold text-white shadow-sm transition-colors duration-100 ease-out hover:bg-[#0B5D56] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] disabled:opacity-60"
                     >
                       <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>
                         {busyBootstrap
-                          ? 'Đang khởi tạo...'
+                          ? 'Đang khởi tạo…'
                           : 'Xác nhận khởi tạo quyền Owner'}
                       </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleSignOut()}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#BEC9C6] bg-white px-5 py-2.5 text-sm font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2]"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-[#BEC9C6]/70 bg-white px-6 py-2 text-sm font-semibold text-[#191C1C] transition-colors duration-100 ease-out hover:bg-[#F2F4F2]"
                     >
                       <LogOut className="h-4 w-4 shrink-0 text-[#3F4947]" aria-hidden="true" />
                       <span>Đăng xuất</span>
@@ -313,22 +302,22 @@ export function LoginPage() {
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col gap-6">
-                  <div className="flex flex-col gap-1.5 text-center">
-                    <h2 className="font-display text-[22px] font-semibold tracking-tight text-[#191C1C]">
+                <>
+                  <header className="flex flex-col gap-1 text-center">
+                    <h2 className="font-display text-[22px] font-semibold leading-[28px] tracking-[-0.2px] text-[#191C1C]">
                       Đăng nhập
                     </h2>
-                    <p className="text-sm leading-relaxed text-[#3F4947]">
+                    <p className="text-sm leading-[21px] text-[#3F4947] text-pretty">
                       Sử dụng Gmail hoặc Google Workspace của Nhà trường.
                     </p>
-                  </div>
+                  </header>
 
                   {error ? (
                     <div
                       className="flex items-start gap-2 rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6]/45 px-4 py-3 text-xs text-[#93000A]"
                       role="alert"
                     >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>{error}</span>
                     </div>
                   ) : null}
@@ -337,218 +326,180 @@ export function LoginPage() {
                     type="button"
                     disabled={busyGoogle}
                     onClick={() => void handleGoogleSignIn()}
-                    className="inline-flex min-h-[56px] w-full items-center justify-center gap-3.5 rounded-full bg-[#00443E] px-6 py-3 text-[15px] font-semibold text-white shadow-xs transition-colors duration-100 hover:bg-[#0B5D56] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] active:scale-[0.99] disabled:opacity-60 sm:min-h-[60px]"
+                    className="inline-flex min-h-[56px] w-full items-center justify-center gap-4 rounded-full bg-[#00443E] px-6 py-2 text-[15px] font-semibold leading-5 tracking-[0.1px] text-white shadow-sm transition-colors duration-100 ease-out hover:bg-[#0B5D56] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] active:scale-[0.99] disabled:opacity-60 md:min-h-[60px] md:px-8"
                   >
                     <GoogleMarkIcon />
                     <span>
                       {busyGoogle
-                        ? 'Đang mở cửa sổ đăng nhập Google...'
+                        ? 'Đang mở cửa sổ đăng nhập Google…'
                         : 'Đăng nhập bằng Google'}
                     </span>
                   </button>
-
-                  <div className="flex items-center justify-center gap-1.5 text-xs text-[#3F4947]">
-                    <Lock className="h-3.5 w-3.5 shrink-0 text-[#00443E]" aria-hidden="true" />
-                    <span>Chỉ dành cho tài khoản được giảng viên cấp quyền</span>
-                  </div>
-                </div>
+                </>
               )}
             </article>
 
             <div className="flex justify-center empty:hidden">
               <PWAInstallButton variant="outline" />
             </div>
-          </section>
-        </main>
+          </main>
+        </div>
       ) : (
-        /* Demo Mode Layout */
-        <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-5 pt-[max(1.75rem,env(safe-area-inset-top))] pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-10 lg:px-10 lg:py-14">
-          <div className="mb-6 sm:mb-8">
-            <DemoModeBanner />
-          </div>
+        /* Demo Mode Layout aligned with Stitch Logo-First Brand Focal Point */
+        <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-6 px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] md:max-w-lg md:px-8 md:py-10">
+          <DemoModeBanner compact />
 
-          <div className="grid min-w-0 gap-8 lg:grid-cols-12 lg:items-start lg:gap-10">
-            <section className="min-w-0 lg:col-span-5">
-              <div className="flex items-center gap-3.5">
-                <TdyQuizLogo className="h-12 w-12 shrink-0 sm:h-14 sm:w-14" />
-                <div className="min-w-0">
-                  <p className="font-display text-[24px] font-bold leading-none tracking-[-0.02em] text-[#191C1C] sm:text-[26px]">
-                    TdyQuiz
-                  </p>
-                  <p className="mt-1.5 text-sm font-medium leading-snug text-[#3F4947]">
-                    Ôn tập và kiểm tra trắc nghiệm
-                  </p>
-                </div>
-              </div>
+          {/* Logo-First Brand Focal Point */}
+          <header className="flex flex-col items-center gap-4 text-center">
+            <TdyQuizLogo className="h-20 w-20 shrink-0 object-cover md:h-24 md:w-24" />
 
-              <h1 className="mt-8 font-display text-[30px] font-bold leading-[1.2] tracking-[-0.025em] text-[#191C1C] sm:mt-10 sm:text-[40px] sm:leading-[1.15]">
-                <span className="block">Ôn tập chủ động.</span>
-                <span className="mt-1 block text-[#00443E]">Học tập theo lớp.</span>
+            <div className="flex flex-col items-center gap-1 pt-1">
+              <h1 className="font-display text-[30px] font-bold leading-[36px] tracking-[-0.5px] text-[#191C1C] md:text-[40px] md:leading-[48px] md:tracking-[-0.75px]">
+                TdyQuiz
               </h1>
-
-              <p className="mt-4 max-w-md text-[15px] leading-relaxed text-[#3F4947] sm:text-base">
-                Truy cập ngân hàng câu hỏi theo lớp học. Sử dụng tài khoản Google
-                được giảng viên cấp quyền.
+              <p className="text-base leading-6 text-[#3F4947] text-pretty">
+                Ôn tập và kiểm tra trắc nghiệm
               </p>
+            </div>
+          </header>
 
-              <div className="mt-5 flex items-center gap-2 text-[13px] font-medium text-[#3F4947]">
-                <ShieldCheck
-                  className="h-4 w-4 shrink-0 text-[#00443E]"
-                  aria-hidden="true"
-                />
-                <span>Truy cập được quản lý theo tài khoản lớp học</span>
+          {/* Focused Sign-In Card + Demo Controls */}
+          <main className="flex flex-col gap-5">
+            <article className="flex flex-col gap-5 rounded-xl border border-[#BEC9C6]/70 bg-white p-6 shadow-sm md:p-8">
+              <header className="flex flex-col gap-1 text-center">
+                <h2 className="font-display text-[22px] font-semibold leading-[28px] tracking-[-0.2px] text-[#191C1C]">
+                  Đăng nhập
+                </h2>
+                <p className="text-sm leading-[21px] text-[#3F4947] text-pretty">
+                  Sử dụng Gmail hoặc Google Workspace của Nhà trường.
+                </p>
+              </header>
+
+              <form onSubmit={handleSubmitCustom} className="flex flex-col gap-3" noValidate>
+                <div>
+                  <label
+                    htmlFor="demo-email-input"
+                    className="sr-only"
+                  >
+                    Email Google / Google Workspace
+                  </label>
+                  <input
+                    id="demo-email-input"
+                    name="email"
+                    type="email"
+                    spellCheck={false}
+                    value={customEmail}
+                    onChange={(e) => setCustomEmail(e.target.value)}
+                    placeholder="ten@gmail.com hoặc sv@campus.edu.vn"
+                    autoComplete="email"
+                    className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6]/85 bg-[#F8FAF8] px-3.5 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/25 md:text-sm"
+                  />
+                </div>
+
+                {error ? (
+                  <div
+                    className="flex items-start gap-2 rounded-lg border border-[#A30E0E]/25 bg-[#FFDAD6]/45 px-3.5 py-2.5 text-xs text-[#93000A]"
+                    role="alert"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{error}</span>
+                  </div>
+                ) : null}
+
+                <button
+                  type="submit"
+                  disabled={busyEmail !== null}
+                  className="inline-flex min-h-[56px] w-full items-center justify-center gap-4 rounded-full bg-[#00443E] px-6 py-2 text-[15px] font-semibold leading-5 tracking-[0.1px] text-white shadow-sm transition-colors duration-100 ease-out hover:bg-[#0B5D56] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] active:scale-[0.99] disabled:opacity-60 md:min-h-[60px] md:px-8"
+                >
+                  <GoogleMarkIcon />
+                  <span>Tiếp tục với Google (Demo)</span>
+                </button>
+              </form>
+            </article>
+
+            {/* Quick Demo Account Selection */}
+            <article className="rounded-xl border border-[#BEC9C6]/70 bg-white p-4 shadow-xs md:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#191C1C]">
+                  Tài khoản kiểm thử nhanh
+                </h3>
+                <span className="text-xs text-[#3F4947]">
+                  Chạm để đăng nhập ngay
+                </span>
               </div>
 
-              <div className="mt-6 space-y-2">
+              <div className="mt-3 divide-y divide-[#ECEEED] overflow-hidden rounded-xl border border-[#BEC9C6]/75">
+                {DEMO_QUICK_ACCOUNTS.map((account) => {
+                  const isBusy = busyEmail === account.email;
+                  return (
+                    <button
+                      key={account.email}
+                      type="button"
+                      disabled={busyEmail !== null}
+                      onClick={() => void performDemoSignIn(account.email)}
+                      className="flex min-h-[58px] w-full items-center justify-between gap-3 bg-white px-3.5 py-2.5 text-left transition-colors duration-100 hover:bg-[#F2F4F2] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#00443E] disabled:opacity-60 md:px-4"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-sm font-semibold text-[#191C1C]">
+                            {account.label}
+                          </span>
+                          <span className="break-all font-mono text-xs text-[#3F4947]">
+                            {account.email}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs leading-snug text-[#3F4947]">
+                          <span>{account.roleLabel}</span>
+                          <span aria-hidden="true"> · </span>
+                          <span
+                            className={`font-semibold ${getStatusAccent(
+                              account.statusType,
+                            )}`}
+                          >
+                            {account.statusLabel}
+                          </span>
+                          <span aria-hidden="true"> — </span>
+                          <span>{account.description}</span>
+                        </p>
+                      </div>
+                      <span
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F2F4F2] text-[#00443E]"
+                        aria-hidden="true"
+                      >
+                        <ArrowRight
+                          className={`h-4 w-4 ${isBusy ? 'opacity-30' : ''}`}
+                        />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 flex flex-col items-center gap-2 border-t border-[#ECEEED] pt-3.5">
                 <button
                   type="button"
                   onClick={() => setResetOpen(true)}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#BEC9C6]/85 bg-white px-4 py-2 text-xs font-semibold text-[#3F4947] transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F2F4F2] hover:text-[#191C1C] focus-visible:outline-2 focus-visible:outline-[#00443E]"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full border border-[#BEC9C6]/85 bg-white px-4 py-1.5 text-xs font-semibold text-[#3F4947] transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F2F4F2] hover:text-[#191C1C] focus-visible:outline-2 focus-visible:outline-[#00443E]"
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   Khôi phục dữ liệu Demo mặc định
                 </button>
                 {resetNotice ? (
                   <p
-                    className="text-xs font-medium text-[#00443E]"
+                    className="text-center text-xs font-medium text-[#00443E]"
                     role="status"
                   >
                     {resetNotice}
                   </p>
                 ) : null}
               </div>
-            </section>
+            </article>
 
-            <section className="min-w-0 lg:col-span-7">
-              <div className="rounded-xl border border-[#BEC9C6]/75 bg-white p-6 shadow-xs sm:p-7">
-                <div className="flex items-start justify-between gap-3 border-b border-[#ECEEED] pb-5">
-                  <div className="min-w-0">
-                    <h2 className="font-display text-[22px] font-bold tracking-[-0.015em] text-[#191C1C]">
-                      Đăng nhập TdyQuiz
-                    </h2>
-                    <p className="mt-1.5 text-sm leading-relaxed text-[#3F4947] sm:text-[15px]">
-                      Sử dụng Gmail hoặc Google Workspace của nhà trường. Chọn
-                      tài khoản mẫu hoặc nhập email bất kỳ để kiểm thử.
-                    </p>
-                  </div>
-                  <QuizMotifBadge />
-                </div>
-
-                {/* Custom Email Form */}
-                <form onSubmit={handleSubmitCustom} className="mt-5" noValidate>
-                  <label
-                    htmlFor="demo-email-input"
-                    className="block text-sm font-semibold text-[#191C1C]"
-                  >
-                    Email Google / Google Workspace
-                  </label>
-                  <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row">
-                    <input
-                      id="demo-email-input"
-                      type="email"
-                      value={customEmail}
-                      onChange={(e) => setCustomEmail(e.target.value)}
-                      placeholder="ten@gmail.com hoặc sv@campus.edu.vn"
-                      autoComplete="email"
-                      className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[#BEC9C6]/85 bg-[#F8FAF8] px-3.5 py-2 text-base text-[#191C1C] placeholder:text-[#3F4947]/70 focus:border-[#00443E] focus:bg-white focus:outline-none sm:text-sm"
-                    />
-                    <button
-                      type="submit"
-                      disabled={busyEmail !== null}
-                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-[#00443E] px-5 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] disabled:opacity-60 whitespace-nowrap"
-                    >
-                      <span>Tiếp tục với Google (Demo)</span>
-                      <ArrowRight
-                        className="h-4 w-4 shrink-0"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </div>
-
-                  {error ? (
-                    <div
-                      className="mt-3 flex items-start gap-2 rounded-lg border border-[#A30E0E]/25 bg-[#FFDAD6]/45 px-4 py-2.5 text-xs text-[#93000A]"
-                      role="alert"
-                    >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>{error}</span>
-                    </div>
-                  ) : null}
-                </form>
-
-                {/* Quick Demo Account Selection */}
-                <div className="mt-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-[#191C1C]">
-                      Tài khoản kiểm thử nhanh
-                    </h3>
-                    <span className="text-xs text-[#3F4947]">
-                      Chạm để đăng nhập ngay
-                    </span>
-                  </div>
-
-                  <div className="mt-3 divide-y divide-[#ECEEED] overflow-hidden rounded-xl border border-[#BEC9C6]/75">
-                    {DEMO_QUICK_ACCOUNTS.map((account) => {
-                      const isBusy = busyEmail === account.email;
-                      return (
-                        <button
-                          key={account.email}
-                          type="button"
-                          disabled={busyEmail !== null}
-                          onClick={() => void performDemoSignIn(account.email)}
-                          className="flex min-h-[60px] w-full items-center justify-between gap-3 bg-white px-4 py-3 text-left transition-colors duration-100 hover:bg-[#F2F4F2] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#00443E] disabled:opacity-60"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                              <span className="text-sm font-semibold text-[#191C1C]">
-                                {account.label}
-                              </span>
-                              <span className="break-all font-mono text-xs text-[#3F4947]">
-                                {account.email}
-                              </span>
-                            </div>
-                            <p className="mt-0.5 text-xs leading-snug text-[#3F4947]">
-                              <span>{account.roleLabel}</span>
-                              <span aria-hidden="true"> · </span>
-                              <span
-                                className={`font-semibold ${getStatusAccent(
-                                  account.statusType,
-                                )}`}
-                              >
-                                {account.statusLabel}
-                              </span>
-                              <span aria-hidden="true"> — </span>
-                              <span>{account.description}</span>
-                            </p>
-                          </div>
-                          <span
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F2F4F2] text-[#00443E]"
-                            aria-hidden="true"
-                          >
-                            <ArrowRight
-                              className={`h-4 w-4 ${isBusy ? 'opacity-30' : ''
-                                }`}
-                            />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-4 flex justify-center empty:hidden">
-                <PWAInstallButton variant="outline" />
-              </div>
-            </section>
-          </div>
-
-          <footer className="mt-10 text-center">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#3F4947]/75">
-              TdyQuiz · Learning Platform
-            </p>
-          </footer>
-        </main>
+            <div className="flex justify-center empty:hidden">
+              <PWAInstallButton variant="outline" />
+            </div>
+          </main>
+        </div>
       )}
 
       {showDemoUi ? (

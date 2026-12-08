@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
+import { PaginationControls } from '../../components/common/PaginationBar';
 import {
   EmptyState,
   ErrorState,
@@ -10,12 +11,16 @@ import {
 import { AppShell } from '../../components/layout/AppShell';
 import type { AttemptHistoryRow, AttemptStatus } from '../../types/domain';
 import { formatDateTimeVi, getAttemptStatusLabel } from '../../utils/format';
+import { paginateItems } from '../../utils/pagination';
+
+const HISTORY_PAGE_SIZE = 20;
 
 export function HistoryPage() {
   const { user, dataService } = useAppServices();
   const [rows, setRows] = useState<AttemptHistoryRow[]>([]);
   const [topicFilter, setTopicFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | AttemptStatus>('all');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,6 +64,15 @@ export function HistoryPage() {
       return true;
     });
   }, [rows, topicFilter, statusFilter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [topicFilter, statusFilter]);
+
+  const pagedHistory = useMemo(
+    () => paginateItems(filteredRows, page, HISTORY_PAGE_SIZE),
+    [filteredRows, page],
+  );
 
   return (
     <AppShell pageTitle="Lịch sử làm bài">
@@ -110,9 +124,10 @@ export function HistoryPage() {
             </label>
             <select
               id="history-topic-filter"
+              name="topicFilter"
               value={topicFilter}
               onChange={(e) => setTopicFilter(e.target.value)}
-              className="min-h-[42px] w-full appearance-none rounded-lg border border-[#BEC9C6]/75 bg-white pl-3.5 pr-10 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+              className="min-h-[42px] w-full appearance-none rounded-lg border border-[#BEC9C6]/75 bg-white pl-3.5 pr-10 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/25 sm:text-sm"
             >
               <option value="all">Tất cả chủ đề</option>
               {topicOptions.map(([id, title]) => (
@@ -129,7 +144,7 @@ export function HistoryPage() {
         </div>
 
         {loading ? (
-          <LoadingState label="Đang tải lịch sử bài làm..." />
+          <LoadingState label="Đang tải lịch sử bài làm…" />
         ) : error ? (
           <ErrorState message={error} />
         ) : filteredRows.length === 0 ? (
@@ -162,7 +177,7 @@ export function HistoryPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#ECEEED]">
-                    {filteredRows.map((row) => (
+                    {pagedHistory.items.map((row) => (
                       <tr
                         key={row.attemptId}
                         className="transition-colors duration-100 hover:bg-[#F2F4F2]/50"
@@ -253,7 +268,7 @@ export function HistoryPage() {
 
             {/* Mobile Individual Elevated Cards (Stitch sv_10) */}
             <div className="space-y-3 md:hidden">
-              {filteredRows.map((row) => {
+              {pagedHistory.items.map((row) => {
                 const progressPct = Math.min(
                   100,
                   Math.max(
@@ -346,6 +361,18 @@ export function HistoryPage() {
                 );
               })}
             </div>
+
+            {pagedHistory.totalPages > 1 ? (
+              <PaginationControls
+                page={pagedHistory.page}
+                totalPages={pagedHistory.totalPages}
+                totalItems={pagedHistory.totalItems}
+                startIndex={pagedHistory.startIndex}
+                endIndex={pagedHistory.endIndex}
+                onPageChange={setPage}
+                itemLabel="bài làm"
+              />
+            ) : null}
           </>
         )}
       </div>

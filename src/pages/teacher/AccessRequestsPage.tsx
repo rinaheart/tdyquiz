@@ -134,7 +134,7 @@ export function AccessRequestsPage() {
             className="flex items-center gap-2 rounded-lg border border-[#BEC9C6] bg-[#CAE5E0] px-4 py-3 text-sm text-[#00443E]"
             role="status"
           >
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{feedback}</span>
           </div>
         ) : null}
@@ -152,8 +152,8 @@ export function AccessRequestsPage() {
         </div>
 
         <div
-          className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-lg bg-[#F2F4F2] p-1 sm:inline-flex sm:w-auto"
-          role="group"
+          className="flex w-full items-center gap-1 rounded-lg bg-[#F2F4F2] p-1 sm:inline-flex sm:w-auto"
+          role="tablist"
           aria-label="Lọc trạng thái yêu cầu"
         >
           {(
@@ -167,9 +167,11 @@ export function AccessRequestsPage() {
             <button
               key={val}
               type="button"
+              role="tab"
+              aria-selected={statusFilter === val}
               onClick={() => setStatusFilter(val)}
-              className={`min-h-[40px] shrink-0 snap-start rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${statusFilter === val
-                  ? 'bg-[#00443E] text-white shadow-xs'
+              className={`min-h-[40px] flex-auto rounded-sm px-2 text-[11px] font-semibold tabular-nums transition-colors whitespace-nowrap sm:flex-initial sm:px-3.5 sm:text-xs ${statusFilter === val
+                  ? 'bg-white text-[#191C1C] shadow-xs'
                   : 'text-[#3F4947] hover:text-[#191C1C]'
                 }`}
             >
@@ -179,7 +181,7 @@ export function AccessRequestsPage() {
         </div>
 
         {loading ? (
-          <LoadingState label="Đang tải danh sách yêu cầu..." />
+          <LoadingState label="Đang tải danh sách yêu cầu…" />
         ) : filteredRequests.length === 0 ? (
           <EmptyState
             title="Không có yêu cầu nào trong mục này"
@@ -208,7 +210,7 @@ export function AccessRequestsPage() {
                         <h2 className="text-base font-bold text-[#191C1C]">
                           {req.displayName}
                         </h2>
-                        <span className="rounded-full bg-[#F2F4F2] px-2.5 py-0.5 font-mono text-xs text-[#3F4947]">
+                        <span className="max-w-full rounded-full bg-[#F2F4F2] px-2.5 py-0.5 font-mono text-xs text-[#3F4947] break-all sm:break-normal">
                           {req.email}
                         </span>
                         <span
@@ -216,7 +218,7 @@ export function AccessRequestsPage() {
                               ? 'bg-[#CAE5E0] text-[#00443E]'
                               : req.status === 'rejected'
                                 ? 'bg-[#FFDAD6] text-[#93000A]'
-                                : 'bg-[#FFF3E0] text-[#602E19]'
+                                : 'bg-[#FFF3EE] text-[#602E19]'
                             }`}
                         >
                           {req.status === 'pending'

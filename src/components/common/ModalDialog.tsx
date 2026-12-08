@@ -28,6 +28,7 @@ export function ModalDialog({
   children,
 }: ModalDialogProps) {
   const titleId = useId();
+  const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -91,10 +92,11 @@ export function ModalDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-[#191C1C]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto overscroll-contain bg-[#191C1C]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) {
           onClose();
@@ -104,7 +106,7 @@ export function ModalDialog({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`mt-auto max-h-[90dvh] w-full ${maxWidthClass} overflow-y-auto rounded-t-xl border-t border-[#BEC9C6]/70 bg-white px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xs outline-none sm:my-auto sm:max-h-[92vh] sm:rounded-xl sm:border sm:p-6`}
+        className={`mt-auto max-h-[90dvh] w-full ${maxWidthClass} overflow-y-auto overscroll-contain rounded-t-xl border-t border-[#BEC9C6]/70 bg-white px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xs outline-none sm:my-auto sm:max-h-[92vh] sm:rounded-xl sm:border sm:p-6`}
       >
         <div
           className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#BEC9C6] sm:hidden"
@@ -117,7 +119,7 @@ export function ModalDialog({
               {title}
             </h2>
             {description ? (
-              <p className="mt-1 text-xs leading-relaxed text-[#3F4947]">
+              <p id={descriptionId} className="mt-1 text-xs leading-relaxed text-[#3F4947]">
                 {description}
               </p>
             ) : null}

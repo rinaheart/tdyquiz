@@ -165,7 +165,7 @@ export function PaginationToolbar({
             onChange={handleInputChange}
             onBlur={() => commitDraft(draftValue)}
             aria-label="Số câu hỏi mỗi trang"
-            className="min-h-[42px] w-[68px] [appearance:textfield] rounded-md border border-[#BEC9C6]/80 bg-[#F8FAF8] px-3 text-center font-mono text-base font-semibold tabular-nums text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:min-h-[40px] sm:text-sm [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="min-h-[42px] w-[68px] [appearance:textfield] rounded-md border border-[#BEC9C6]/80 bg-[#F8FAF8] px-3 text-center font-mono text-base font-semibold tabular-nums text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/25 sm:min-h-[40px] sm:text-sm [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
         </form>
       </div>
@@ -228,7 +228,7 @@ export function PaginationControls({
             data-testid="mobile-page-select"
             value={page}
             onChange={(e) => onPageChange(Number(e.target.value))}
-            className="min-h-[44px] w-full appearance-none rounded-md border border-[#BEC9C6]/80 bg-[#F8FAF8] pl-4 pr-9 text-center text-sm font-semibold tabular-nums text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none"
+            className="min-h-[44px] w-full appearance-none rounded-md border border-[#BEC9C6]/80 bg-[#F8FAF8] pl-4 pr-9 text-center text-sm font-semibold tabular-nums text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/25"
           >
             {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
               (pageNum) => (

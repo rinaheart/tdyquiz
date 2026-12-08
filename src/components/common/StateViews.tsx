@@ -24,7 +24,7 @@ export function DemoModeBanner({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export function LoadingState({ label = 'Đang tải dữ liệu...' }: { label?: string }) {
+export function LoadingState({ label = 'Đang tải dữ liệu…' }: { label?: string }) {
   return (
     <div
       className="flex min-h-[220px] flex-col items-center justify-center rounded-xl border border-[#BEC9C6]/70 bg-white p-8 text-center"
@@ -52,7 +52,7 @@ export function ErrorState({
       role="alert"
     >
       <div className="flex items-start gap-3">
-        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#A30E0E]" />
+        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#A30E0E]" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold text-[#93000A]">{title}</h3>
           <p className="mt-1 text-sm leading-relaxed text-[#93000A]/90">
@@ -75,12 +75,14 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-[#BEC9C6]/70 bg-white px-6 py-12 text-center">
+    <div className="flex flex-col items-center justify-center rounded-xl border border-[#BEC9C6]/70 bg-white px-4 py-8 text-center sm:px-6 sm:py-12">
       <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#BEC9C6]/60 bg-[#F2F4F2] text-[#00443E]">
         <Inbox className="h-5 w-5" aria-hidden="true" />
       </div>
-      <h3 className="mt-4 text-base font-semibold text-[#191C1C]">{title}</h3>
-      <p className="mt-1.5 max-w-md text-sm leading-relaxed text-[#3F4947]">
+      <h3 className="mt-4 text-[14px] font-semibold leading-snug text-[#191C1C] text-balance sm:text-base">
+        {title}
+      </h3>
+      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#3F4947] text-pretty sm:text-sm">
         {description}
       </p>
       {action ? <div className="mt-5">{action}</div> : null}

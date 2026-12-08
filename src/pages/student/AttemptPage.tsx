@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   CloudCheck,
   Flag,
   Info,
@@ -44,6 +45,20 @@ import {
 import { DIFFICULTY_LABELS } from '../../utils/quiz';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+const SHEET_FOCUSABLE_SELECTOR =
+  'a[href], button:not(:disabled), textarea:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+function formatElapsedTime(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hours > 0) {
+    return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
 
 type SheetFilter = 'all' | 'unanswered' | 'flagged';
 
@@ -98,21 +113,76 @@ export function AttemptPage() {
 
   const coordinatorRef = useRef<AutosaveCoordinator | null>(null);
   const submittingRef = useRef<boolean>(false);
+  const sheetPanelRef = useRef<HTMLDivElement | null>(null);
+  const sheetPreviousFocusRef = useRef<HTMLElement | null>(null);
   const touchStartRef = useRef<{
     x: number;
     y: number;
     ignore: boolean;
   } | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!payload?.attempt.startedAt || submitting) return;
+    const startedMs = new Date(payload.attempt.startedAt).getTime();
+    if (!Number.isFinite(startedMs)) return;
+
+    const tick = () => {
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedMs) / 1000)));
+    };
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [payload?.attempt.startedAt, submitting]);
 
   useEffect(() => {
     if (!drawerOpen) return;
+    sheetPreviousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    const frame = window.requestAnimationFrame(() => {
+      const panel = sheetPanelRef.current;
+      if (!panel) return;
+      const firstFocusable = panel.querySelector<HTMLElement>(SHEET_FOCUSABLE_SELECTOR);
+      if (firstFocusable) {
+        firstFocusable.focus();
+      } else {
+        panel.focus();
+      }
+    });
+
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         setDrawerOpen(false);
+        return;
+      }
+
+      if (event.key === 'Tab' && sheetPanelRef.current) {
+        const focusables = Array.from(
+          sheetPanelRef.current.querySelectorAll<HTMLElement>(SHEET_FOCUSABLE_SELECTOR),
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', handleKey);
+      sheetPreviousFocusRef.current?.focus();
+    };
   }, [drawerOpen]);
 
   useEffect(() => {
@@ -527,12 +597,23 @@ export function AttemptPage() {
         </button>
 
         <div className="min-w-0 flex-1 text-center">
-          <h1 className="truncate text-xs font-semibold text-[#191C1C]">
-            {payload.topic.title}
-          </h1>
+          {!isDesktop ? (
+            <h1 className="truncate text-xs font-semibold text-[#191C1C]">
+              {payload.topic.title}
+            </h1>
+          ) : (
+            <p className="truncate text-xs font-semibold text-[#191C1C]">
+              {payload.topic.title}
+            </p>
+          )}
           <div className="mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-[#3F4947] tabular-nums">
             <span className="font-semibold text-[#191C1C]">
               Câu {currentIndex + 1}/{payload.questions.length}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-0.5 font-mono text-[#3F4947]">
+              <Clock className="h-3 w-3 text-[#00443E]" aria-hidden="true" />
+              {formatElapsedTime(elapsedSeconds)}
             </span>
             <span aria-hidden="true">·</span>
             <span
@@ -553,7 +634,7 @@ export function AttemptPage() {
                 <button
                   type="button"
                   onClick={() => void handleRetrySave()}
-                  className="inline-flex min-h-[32px] items-center gap-0.5 font-semibold text-[#A30E0E] underline"
+                  className="inline-flex min-h-[36px] items-center gap-0.5 rounded px-1.5 font-semibold text-[#A30E0E] underline"
                 >
                   <RefreshCw className="h-3 w-3" aria-hidden="true" />
                   <span>Lỗi lưu</span>
@@ -574,7 +655,7 @@ export function AttemptPage() {
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-[#BEC9C6]/85 bg-white px-3 text-xs font-semibold tabular-nums text-[#191C1C] active:bg-[#F2F4F2]"
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-[#BEC9C6]/85 bg-white px-3 text-xs font-semibold tabular-nums text-[#191C1C] active:bg-[#F2F4F2]"
         >
           <LayoutGrid className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
           <span className="sr-only">Mở danh sách câu hỏi </span>
@@ -593,7 +674,7 @@ export function AttemptPage() {
           aria-label="Tiến độ trả lời câu hỏi"
         >
           <div
-            className="h-full bg-[#00443E] transition-all duration-200"
+            className="h-full bg-[#00443E] transition-[width] duration-200"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
@@ -607,7 +688,7 @@ export function AttemptPage() {
       mobileTopBar={mobileQuizTopBar}
     >
       {loading ? (
-        <LoadingState label="Đang khôi phục bài làm..." />
+        <LoadingState label="Đang khôi phục bài làm…" />
       ) : error ? (
         <ErrorState
           message={error}
@@ -662,12 +743,27 @@ export function AttemptPage() {
                   </span>
                   <span>{payload.courseTitle}</span>
                 </div>
-                <h1 className="mt-1 text-xl font-bold tracking-tight text-[#191C1C]">
-                  {payload.topic.title}
-                </h1>
+                {isDesktop ? (
+                  <h1 className="mt-1 text-xl font-bold tracking-tight text-[#191C1C]">
+                    {payload.topic.title}
+                  </h1>
+                ) : (
+                  <p className="mt-1 text-xl font-bold tracking-tight text-[#191C1C]">
+                    {payload.topic.title}
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center gap-3">
+                {/* Elapsed timer chip (Stitch sv_06 / sv_07) */}
+                <div
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#BEC9C6]/70 bg-[#F2F4F2] px-2.5 py-1 font-mono text-xs font-medium text-[#191C1C] tabular-nums"
+                  aria-label="Thời gian làm bài đã trôi qua"
+                >
+                  <Clock className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
+                  <span>{formatElapsedTime(elapsedSeconds)}</span>
+                </div>
+
                 {/* Autosave status */}
                 <div
                   className="flex items-center gap-1.5 text-xs font-semibold"
@@ -681,7 +777,7 @@ export function AttemptPage() {
                         className="h-3.5 w-3.5 animate-spin text-[#602E19]"
                         aria-hidden="true"
                       />
-                      <span className="text-[#602E19]">Đang lưu...</span>
+                      <span className="text-[#602E19]">Đang lưu…</span>
                     </>
                   ) : autosave.status === 'error' ? (
                     <button
@@ -731,7 +827,7 @@ export function AttemptPage() {
                 aria-label="Tiến độ trả lời câu hỏi"
               >
                 <div
-                  className="h-full rounded-sm bg-[#00443E] transition-all duration-200"
+                  className="h-full rounded-sm bg-[#00443E] transition-[width] duration-200"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
@@ -787,7 +883,7 @@ export function AttemptPage() {
                   type="button"
                   onClick={() => void handleToggleFlag(currentQuestion.id)}
                   aria-pressed={flaggedIds.includes(currentQuestion.id)}
-                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors duration-100 ${flaggedIds.includes(currentQuestion.id)
+                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors duration-100 ${flaggedIds.includes(currentQuestion.id)
                       ? 'border-[#00443E]/40 bg-[#CAE5E0] text-[#00443E]'
                       : 'border-[#BEC9C6]/60 bg-[#F2F4F2] text-[#3F4947] hover:text-[#00443E]'
                     }`}
@@ -1057,7 +1153,7 @@ export function AttemptPage() {
           {/* Mobile Question Navigator Bottom Sheet */}
           {drawerOpen ? (
             <div
-              className="fixed inset-0 z-50 flex items-end bg-[#191C1C]/45 backdrop-blur-[2px] lg:hidden"
+              className="fixed inset-0 z-50 flex items-end overscroll-contain bg-[#191C1C]/45 backdrop-blur-[2px] lg:hidden"
               role="dialog"
               aria-modal="true"
               aria-label="Danh sách câu hỏi"
@@ -1067,7 +1163,11 @@ export function AttemptPage() {
                 }
               }}
             >
-              <div className="flex max-h-[82dvh] w-full flex-col rounded-t-xl border-t border-[#BEC9C6]/80 bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <div
+                ref={sheetPanelRef}
+                tabIndex={-1}
+                className="flex max-h-[82dvh] w-full flex-col overscroll-contain rounded-t-xl border-t border-[#BEC9C6]/80 bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] outline-none"
+              >
                 <div
                   className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-[#BEC9C6]"
                   aria-hidden="true"
@@ -1089,7 +1189,7 @@ export function AttemptPage() {
                     aria-label="Đóng danh sách câu hỏi"
                     className="flex h-10 w-10 items-center justify-center rounded-full text-[#3F4947] hover:bg-[#F2F4F2]"
                   >
-                    <X className="h-5 w-5" />
+                    <X className="h-5 w-5" aria-hidden="true" />
                   </button>
                 </div>
 
@@ -1102,7 +1202,7 @@ export function AttemptPage() {
                   <button
                     type="button"
                     onClick={() => setSheetFilter('all')}
-                    className={`min-h-[38px] rounded-md px-2 text-xs font-semibold tabular-nums transition-colors ${sheetFilter === 'all'
+                    className={`min-h-[40px] rounded-md px-2 text-xs font-semibold tabular-nums transition-colors ${sheetFilter === 'all'
                         ? 'bg-white text-[#00443E] shadow-xs'
                         : 'text-[#3F4947]'
                       }`}
@@ -1112,7 +1212,7 @@ export function AttemptPage() {
                   <button
                     type="button"
                     onClick={() => setSheetFilter('unanswered')}
-                    className={`min-h-[38px] rounded-md px-2 text-xs font-semibold tabular-nums transition-colors ${sheetFilter === 'unanswered'
+                    className={`min-h-[40px] rounded-md px-2 text-xs font-semibold tabular-nums transition-colors ${sheetFilter === 'unanswered'
                         ? 'bg-white text-[#00443E] shadow-xs'
                         : 'text-[#3F4947]'
                       }`}
@@ -1122,7 +1222,7 @@ export function AttemptPage() {
                   <button
                     type="button"
                     onClick={() => setSheetFilter('flagged')}
-                    className={`min-h-[38px] rounded-md px-2 text-xs font-semibold tabular-nums transition-colors ${sheetFilter === 'flagged'
+                    className={`min-h-[40px] rounded-md px-2 text-xs font-semibold tabular-nums transition-colors ${sheetFilter === 'flagged'
                         ? 'bg-white text-[#00443E] shadow-xs'
                         : 'text-[#3F4947]'
                       }`}
@@ -1132,7 +1232,7 @@ export function AttemptPage() {
                 </div>
 
                 {/* Scrollable Question Grid */}
-                <div className="mt-3 min-h-0 flex-1 overflow-y-auto py-1">
+                <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
                   {filteredSheetQuestions.length === 0 ? (
                     <p className="py-6 text-center text-xs text-[#3F4947]">
                       Không có câu hỏi nào trong mục này.
@@ -1177,19 +1277,19 @@ export function AttemptPage() {
                 <div className="mt-3 shrink-0 space-y-3 border-t border-[#ECEEED] pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#3F4947]">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-xs border-2 border-[#00443E] bg-[#CAE5E0]" />
+                      <span className="inline-block h-2.5 w-2.5 rounded-xs border-2 border-[#00443E] bg-[#CAE5E0]" aria-hidden="true" />
                       Đang xem
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#00443E]" />
+                      <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#00443E]" aria-hidden="true" />
                       Đã làm
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-xs border-2 border-[#00443E] bg-white" />
+                      <span className="inline-block h-2.5 w-2.5 rounded-xs border-2 border-[#00443E] bg-white" aria-hidden="true" />
                       Chưa làm
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#A30E0E]" />
+                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#A30E0E]" aria-hidden="true" />
                       Đánh dấu
                     </span>
                   </div>

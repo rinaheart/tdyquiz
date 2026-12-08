@@ -17,7 +17,6 @@ import {
   ErrorState,
   LoadingState,
 } from '../../components/common/StateViews';
-import { StudentWorkflowAuditPanel } from '../../components/common/StudentWorkflowAuditPanel';
 import { AppShell } from '../../components/layout/AppShell';
 import type { StudentDashboardSummary } from '../../types/domain';
 import { formatDateTimeVi } from '../../utils/format';
@@ -92,7 +91,7 @@ export function StudentDashboardPage() {
         </div>
 
         {loading ? (
-          <LoadingState label="Đang tải số liệu học tập..." />
+          <LoadingState label="Đang tải số liệu học tập…" />
         ) : error ? (
           <ErrorState message={error} />
         ) : summary ? (
@@ -101,11 +100,10 @@ export function StudentDashboardPage() {
             <div className="grid min-w-0 grid-cols-1 items-stretch gap-6 lg:grid-cols-[1.2fr_1fr]">
               {summary.inProgressAttempts.length > 0 ? (
                 <section
-                  aria-labelledby="resume-heading"
+                  aria-label="Bài làm đang dang dở"
                   className="flex min-w-0 flex-col justify-between gap-4 rounded-xl border border-[#00443E]/25 bg-white p-5 shadow-xs sm:p-6"
                 >
                   <p
-                    id="resume-heading"
                     className="self-start inline-flex items-center gap-1.5 rounded-full bg-[#CAE5E0] px-3 py-1 text-xs font-semibold text-[#223C39]"
                   >
                     <PlayCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -147,7 +145,7 @@ export function StudentDashboardPage() {
                                 aria-label={`Tiến độ ${item.topicTitle}`}
                               >
                                 <div
-                                  className="h-full rounded-full bg-[#00443E] transition-all duration-300"
+                                  className="h-full rounded-full bg-[#00443E] transition-[width] duration-300"
                                   style={{ width: `${progressPercent}%` }}
                                 />
                               </div>
@@ -170,12 +168,11 @@ export function StudentDashboardPage() {
                 </section>
               ) : recommendedTopic ? (
                 <section
-                  aria-labelledby="quick-start-heading"
+                  aria-label="Gợi ý bài học tiếp theo"
                   className="flex min-w-0 flex-col justify-between gap-4 rounded-xl border border-[#BEC9C6]/70 bg-white p-6 shadow-xs"
                 >
                   <div className="flex flex-col gap-2">
                     <span
-                      id="quick-start-heading"
                       className="self-start inline-flex items-center gap-1.5 rounded-full bg-[#CAE5E0] px-3 py-1 text-[13px] font-medium text-[#223C39]"
                     >
                       <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -259,15 +256,15 @@ export function StudentDashboardPage() {
             {/* Quick CTA: Tự tạo đề kiểm tra tổng hợp theo học phần (20 / 30 câu) */}
             <section className="flex flex-col gap-3 rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 flex-1">
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-[#CAE5E0] px-3 py-1 text-[11px] font-semibold text-[#223C39]">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-[#CAE5E0] px-3 py-1 text-xs font-semibold text-[#223C39]">
                   <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Kiểm tra tổng hợp (20 / 30 câu)</span>
                 </div>
                 <h2 className="mt-2 font-display text-base font-bold text-[#191C1C] sm:text-lg">
                   Tự tạo đề kiểm tra tổng hợp theo Học phần
                 </h2>
-                <p className="mt-0.5 text-xs leading-relaxed text-[#3F4947]">
-                  Tổng hợp ngẫu nhiên 20 hoặc 30 câu hỏi từ tất cả các bài học đã được giảng viên duyệt mở khóa trong học phần.
+                <p className="mt-0.5 text-xs leading-relaxed text-[#3F4947] text-pretty">
+                  Tổng hợp ngẫu nhiên 20 hoặc 30 câu hỏi từ các bài học đã được giảng viên mở khóa trong học phần.
                 </p>
               </div>
               <Link
@@ -278,8 +275,6 @@ export function StudentDashboardPage() {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </section>
-
-            <StudentWorkflowAuditPanel defaultExpanded={false} compact />
 
             {/* Two-column content: Learning Topics + Recent Attempts */}
             <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[1.4fr_1fr]">

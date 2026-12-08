@@ -76,7 +76,7 @@ function isTeacherOrOwner(role: UserRole): boolean {
 
 function UnauthorizedView({ role }: { role: UserRole }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#F8FAF8] px-5 text-[#191C1C]">
+    <main className="flex min-h-screen items-center justify-center overflow-x-clip bg-[#F8FAF8] px-5 text-[#191C1C]">
       <div className="w-full max-w-md rounded-xl border border-[#BEC9C6]/70 bg-white p-8 shadow-xs">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center rounded-full bg-[#FFDAD6] px-3.5 py-1 font-mono text-[13px] font-semibold tabular-nums text-[#93000A]">
@@ -120,7 +120,7 @@ function ProtectedRoute({
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8FAF8] p-6">
         <div className="w-full max-w-md">
-          <LoadingState label="Đang kiểm tra phiên đăng nhập..." />
+          <LoadingState label="Đang kiểm tra phiên đăng nhập…" />
         </div>
       </div>
     );

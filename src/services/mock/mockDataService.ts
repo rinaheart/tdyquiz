@@ -319,6 +319,7 @@ export class MockDataService implements IDataService {
       topicId,
       isCourseLocked,
       isStaff,
+      hasActiveSections: activeCourseSections.length > 0,
       enrollments: userEnrollments.map((enr) => {
         const sec = activeCourseSections.find((s) => s.id === enr.sectionId);
         return {

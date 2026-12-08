@@ -125,13 +125,15 @@ function validateImportRecord(params: {
   if (params.missingLessonError) {
     errors.push(
       params.rawTopicCode
-        ? `Học phần chưa khai báo bài học mã "${params.rawTopicCode}".`
+        ? `Học phần chưa khai báo bài học mã "${params.rawTopicCode.slice(0, MAX_IMPORT_TOPIC_ID_LENGTH)}".`
         : 'Thiếu mã bài học (cột topic, ví dụ: B01).',
     );
   } else if (!params.topicId) {
     errors.push('Thiếu topic_id.');
+  } else if (params.topicId.length > MAX_IMPORT_TOPIC_ID_LENGTH) {
+    errors.push(`Mã chủ đề (topic_id) không được vượt quá ${MAX_IMPORT_TOPIC_ID_LENGTH} ký tự.`);
   } else if (!params.topicsById.has(params.topicId)) {
-    errors.push(`Không tìm thấy chủ đề "${params.topicId}".`);
+    errors.push(`Không tìm thấy chủ đề "${params.topicId.slice(0, MAX_IMPORT_TOPIC_ID_LENGTH)}".`);
   }
 
   const difficulty = normalizeDifficulty(params.rawDifficulty);
@@ -199,11 +201,16 @@ function validateImportRecord(params: {
 
   const cleanTags = params.tags && params.tags.length > 0 ? params.tags : undefined;
 
+  const safeTopicId = params.topicId
+    ? params.topicId.slice(0, MAX_IMPORT_TOPIC_ID_LENGTH)
+    : undefined;
+  const rawCodePreview = params.rawTopicCode?.slice(0, MAX_IMPORT_TOPIC_ID_LENGTH);
+
   return {
     rowNumber: params.rowNumber,
     ...(params.externalCode ? { externalCode: params.externalCode } : {}),
-    ...(params.topicId ? { topicId: params.topicId } : {}),
-    ...(params.lessonCode ? { topicCode: params.lessonCode } : params.rawTopicCode ? { topicCode: params.rawTopicCode } : {}),
+    ...(safeTopicId ? { topicId: safeTopicId } : {}),
+    ...(params.lessonCode ? { topicCode: params.lessonCode } : rawCodePreview ? { topicCode: rawCodePreview } : {}),
     ...(params.rawDifficulty ? { difficulty: params.rawDifficulty } : {}),
     stemPreview: params.stem.replace(/\s+/g, ' ').trim().slice(0, 100),
     ...(cleanTags ? { tags: cleanTags } : {}),
@@ -235,6 +242,7 @@ function validateImportRecord(params: {
 
 export const DEFAULT_MAX_IMPORT_PREVIEW_ROWS = 500;
 export const DEFAULT_MAX_IMPORT_CSV_COLUMNS = 50;
+export const MAX_IMPORT_TOPIC_ID_LENGTH = 128;
 
 export function validateAndBuildQuestionImportPreview(params: {
   format: 'csv' | 'json';
@@ -249,6 +257,22 @@ export function validateAndBuildQuestionImportPreview(params: {
   maxRows?: number;
 }): QuestionImportValidationResult {
   const maxRows = params.maxRows ?? DEFAULT_MAX_IMPORT_PREVIEW_ROWS;
+  if (params.defaultTopicId !== undefined) {
+    if (typeof params.defaultTopicId !== 'string') {
+      throw new ApiHttpError(
+        400,
+        'VALIDATION_ERROR',
+        'Mã chủ đề mặc định (defaultTopicId) phải là chuỗi hợp lệ.',
+      );
+    }
+    if (params.defaultTopicId.trim().length > MAX_IMPORT_TOPIC_ID_LENGTH) {
+      throw new ApiHttpError(
+        400,
+        'VALIDATION_ERROR',
+        `Mã chủ đề mặc định (defaultTopicId) không được vượt quá ${MAX_IMPORT_TOPIC_ID_LENGTH} ký tự.`,
+      );
+    }
+  }
   const trimmedContent = (params.content ?? '').trim();
   if (!trimmedContent) {
     throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Nội dung tệp nhập câu hỏi đang bị trống.');

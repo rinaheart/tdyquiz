@@ -284,7 +284,7 @@ export function AppShell({
             }`}
           >
             <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#00443E] text-xs font-bold text-white"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-[#00443E] bg-transparent text-xs font-bold text-[#00443E]"
               aria-hidden="true"
             >
               {avatarInitial}
@@ -365,7 +365,7 @@ export function AppShell({
                   <Link
                     to="/account"
                     aria-label="Tài khoản cá nhân"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00443E] font-display text-[13px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#00443E] bg-transparent font-display text-[13px] font-bold text-[#00443E] transition-colors duration-100 hover:bg-[#CAE5E0]/45"
                   >
                     {avatarInitial}
                   </Link>
@@ -417,7 +417,7 @@ export function AppShell({
                   onClick={() => void handleSyncEmail()}
                   className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-md bg-[#602E19] px-4 py-2 text-xs font-semibold text-white hover:bg-[#602E19] disabled:opacity-60"
                 >
-                  {syncingEmail ? 'Đang đồng bộ...' : 'Đồng bộ email Google mới'}
+                  {syncingEmail ? 'Đang đồng bộ…' : 'Đồng bộ email Google mới'}
                 </button>
               </div>
               {syncError ? (
@@ -466,11 +466,7 @@ export function AppShell({
                   key={item.id}
                   to={item.to}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`flex h-full min-h-[48px] min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 transition-colors duration-100 ease-out focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#00443E] ${
-                    isCompact
-                      ? 'text-[10px] leading-tight sm:text-[11px]'
-                      : 'text-[11px] leading-tight'
-                  } ${
+                  className={`flex h-full min-h-[48px] min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 transition-colors duration-100 ease-out focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#00443E] text-[11px] leading-tight ${
                     isActive
                       ? 'font-semibold text-[#00443E]'
                       : 'font-medium text-[#3F4947]'

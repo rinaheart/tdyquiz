@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
   STUDENT_NAV,
   TEACHER_NAV,
   isNavItemActive,
 } from '../../src/components/layout/AppShell';
+import { isWorkflowAuditPanelVisibleRole } from '../../src/components/common/StudentWorkflowAuditPanel';
 
 test('STUDENT_NAV separates Ôn tập and Kiểm tra as independent top-level items without Khóa học parent', () => {
   assert.equal(STUDENT_NAV.length, 4);
@@ -139,4 +142,54 @@ test('isNavItemActive activates strictly one matching Student tab based on pathn
 
   assert.deepEqual(activeIdsFor('/account'), []);
   assert.deepEqual(activeIdsFor('/attempt/att-123'), []);
+});
+
+test('StudentWorkflowAuditPanel is restricted strictly to owner and teacher and excluded from student pages', () => {
+  assert.equal(isWorkflowAuditPanelVisibleRole('owner'), true);
+  assert.equal(isWorkflowAuditPanelVisibleRole('teacher'), true);
+  assert.equal(isWorkflowAuditPanelVisibleRole('student'), false);
+  assert.equal(isWorkflowAuditPanelVisibleRole(null), false);
+  assert.equal(isWorkflowAuditPanelVisibleRole(undefined), false);
+
+  const pendingSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/PendingAccessPage.tsx'),
+    'utf8',
+  );
+  const studentDashSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/student/StudentDashboardPage.tsx'),
+    'utf8',
+  );
+  const ownerSetupSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/teacher/OwnerSetupPage.tsx'),
+    'utf8',
+  );
+
+  assert.equal(pendingSource.includes('StudentWorkflowAuditPanel'), false);
+  assert.equal(studentDashSource.includes('StudentWorkflowAuditPanel'), false);
+  assert.equal(ownerSetupSource.includes('StudentWorkflowAuditPanel'), true);
+});
+
+test('CatalogPage omits top-of-content Ôn tập | Kiểm tra mode switcher bar', () => {
+  const catalogSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/student/CatalogPage.tsx'),
+    'utf8',
+  );
+  assert.equal(catalogSource.includes('catalog-tab-practice'), false);
+  assert.equal(catalogSource.includes('catalog-tab-exam'), false);
+  assert.equal(catalogSource.includes('Phân mục Khóa học'), false);
+});
+
+test('LoginPage aligns with Stitch mobile_chung_01 & desktop_chung_01 sign-in layout', () => {
+  const loginSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/LoginPage.tsx'),
+    'utf8',
+  );
+  assert.equal(loginSource.includes('max-w-md'), true);
+  assert.equal(loginSource.includes('md:max-w-lg'), true);
+  assert.equal(loginSource.includes('h-20 w-20'), true);
+  assert.equal(loginSource.includes('md:h-24 md:w-24'), true);
+  assert.equal(
+    loginSource.includes('Chỉ dành cho tài khoản được giảng viên cấp quyền'),
+    false,
+  );
 });

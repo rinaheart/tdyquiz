@@ -180,6 +180,30 @@ describe('evaluateThreeLevelTopicAccess', () => {
       }).isLocked,
       false,
     );
+
+    // Legacy course without active LHP sections allows empty enrollments unless course-locked
+    assert.equal(
+      evaluateThreeLevelTopicAccess({
+        topicId: 't1',
+        isCourseLocked: false,
+        isStaff: false,
+        enrollments: [],
+        hasActiveSections: false,
+      }).isLocked,
+      false,
+    );
+
+    // Course governed by active LHP sections fails closed when student has 0 active enrollments
+    assert.equal(
+      evaluateThreeLevelTopicAccess({
+        topicId: 't1',
+        isCourseLocked: false,
+        isStaff: false,
+        enrollments: [],
+        hasActiveSections: true,
+      }).isLocked,
+      true,
+    );
   });
 });
 

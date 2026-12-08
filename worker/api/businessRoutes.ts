@@ -903,6 +903,13 @@ export async function dispatchBusinessApiRoute(
       }
       const db = requireConfiguredDb(ctx.db);
       const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      if (principal.role !== 'owner') {
+        throw new ApiHttpError(
+          403,
+          'FORBIDDEN',
+          'Chỉ quản trị viên hệ thống (Owner) mới có quyền tạo Học phần mới.',
+        );
+      }
       await enforceRateLimit(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
@@ -1355,11 +1362,20 @@ export async function dispatchBusinessApiRoute(
         courseId?: string;
         defaultTopicId?: string;
       }>(request, IMPORT_MAX_JSON_BODY_BYTES);
+      if (body.defaultTopicId !== undefined) {
+        if (typeof body.defaultTopicId !== 'string' || body.defaultTopicId.trim().length > 128) {
+          throw new ApiHttpError(
+            400,
+            'VALIDATION_ERROR',
+            'Mã chủ đề mặc định (defaultTopicId) phải là chuỗi không vượt quá 128 ký tự.',
+          );
+        }
+      }
       const preview = await previewQuestionsImport(db, principal, {
         format: body.format === 'json' ? 'json' : 'csv',
         content: String(body.content ?? ''),
         courseId: typeof body.courseId === 'string' ? body.courseId : undefined,
-        defaultTopicId: body.defaultTopicId,
+        defaultTopicId: typeof body.defaultTopicId === 'string' ? body.defaultTopicId : undefined,
       });
       return jsonApiResponse(preview, 200);
     }
@@ -1384,11 +1400,20 @@ export async function dispatchBusinessApiRoute(
         totalChunks?: number;
         totalRows?: number;
       }>(request, IMPORT_MAX_JSON_BODY_BYTES);
+      if (body.defaultTopicId !== undefined) {
+        if (typeof body.defaultTopicId !== 'string' || body.defaultTopicId.trim().length > 128) {
+          throw new ApiHttpError(
+            400,
+            'VALIDATION_ERROR',
+            'Mã chủ đề mặc định (defaultTopicId) phải là chuỗi không vượt quá 128 ký tự.',
+          );
+        }
+      }
       const result = await commitQuestionsImport(db, principal, {
         format: body.format === 'json' ? 'json' : 'csv',
         content: String(body.content ?? ''),
         courseId: typeof body.courseId === 'string' ? body.courseId : undefined,
-        defaultTopicId: body.defaultTopicId,
+        defaultTopicId: typeof body.defaultTopicId === 'string' ? body.defaultTopicId : undefined,
         idempotencyKey:
           typeof body.idempotencyKey === 'string'
             ? body.idempotencyKey

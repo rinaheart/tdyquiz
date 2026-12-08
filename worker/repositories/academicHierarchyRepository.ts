@@ -41,6 +41,7 @@ import {
   readCourseLockedTopicIdsMap,
   readEnrollmentUnlockedTopicIdsMap,
   readSectionUnlockedTopicIdsMap,
+  resolveTeacherManagedCourseIds,
   writeCourseLessonLock,
   writeEnrollmentUnlockedTopicIds,
   writeSectionUnlockedTopicIds,
@@ -259,6 +260,8 @@ async function ensureLinkedAllowlistClassForStudentClass(
   },
   nowIso: string,
 ): Promise<string> {
+  await assertStudentClassAccessPermission(db, principal, studentClass);
+
   if (studentClass.linked_class_id) {
     const existingById = await db
       .prepare(`SELECT id FROM classes WHERE id = ?1 LIMIT 1`)
@@ -489,6 +492,7 @@ export async function listStudentClasses(
   principal: VerifiedPrincipal,
 ): Promise<StudentClass[]> {
   assertTeacherOrOwner(principal);
+  const teacherUserIdFilter = principal.role === 'teacher' ? principal.userId : null;
   const res = await db
     .prepare(
       `SELECT
@@ -503,9 +507,22 @@ export async function listStudentClasses(
          sc.updated_at
        FROM student_classes sc
        LEFT JOIN student_class_members m ON m.student_class_id = sc.id
+       LEFT JOIN classes cl ON cl.id = COALESCE(
+         sc.linked_class_id,
+         (SELECT c2.id FROM classes c2 WHERE upper(trim(c2.code)) = upper(trim(sc.code)) LIMIT 1)
+       )
+       LEFT JOIN app_users au ON au.id = cl.owner_teacher_id
+       WHERE (
+         ?1 IS NULL
+         OR cl.id IS NULL
+         OR cl.owner_teacher_id IS NULL
+         OR cl.owner_teacher_id = ?1
+         OR au.system_role = 'owner'
+       )
        GROUP BY sc.id
        ORDER BY sc.created_at DESC, sc.code ASC`,
     )
+    .bind(teacherUserIdFilter)
     .all<{
       id: string;
       code: string;
@@ -756,13 +773,70 @@ async function assertStudentClassExists(
   return row;
 }
 
+async function assertStudentClassAccessPermission(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  scRow: { id: string; code: string; linked_class_id: string | null },
+): Promise<void> {
+  if (principal.role === 'owner') {
+    return;
+  }
+  assertTeacherOrOwner(principal);
+
+  const targetClassId =
+    scRow.linked_class_id ??
+    (
+      await db
+        .prepare(`SELECT id FROM classes WHERE upper(trim(code)) = upper(trim(?1)) LIMIT 1`)
+        .bind(scRow.code)
+        .first<{ id: string }>()
+    )?.id ??
+    null;
+
+  if (!targetClassId) {
+    return;
+  }
+
+  const clsRow = await db
+    .prepare(
+      `SELECT c.id, c.owner_teacher_id, au.system_role AS owner_role
+       FROM classes c
+       LEFT JOIN app_users au ON au.id = c.owner_teacher_id
+       WHERE c.id = ?1
+       LIMIT 1`,
+    )
+    .bind(targetClassId)
+    .first<{
+      id: string;
+      owner_teacher_id: string | null;
+      owner_role: string | null;
+    }>();
+
+  if (!clsRow) {
+    return;
+  }
+
+  if (
+    clsRow.owner_teacher_id !== null &&
+    clsRow.owner_role !== 'owner' &&
+    clsRow.owner_teacher_id !== principal.userId
+  ) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Bạn chỉ có quyền quản lý các lớp học được phân công phụ trách.',
+    );
+  }
+}
+
 export async function listStudentClassMembers(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
   studentClassId: string,
 ): Promise<StudentClassMember[]> {
   assertTeacherOrOwner(principal);
-  await assertStudentClassExists(db, studentClassId);
+  const scRow = await assertStudentClassExists(db, studentClassId);
+  await assertStudentClassAccessPermission(db, principal, scRow);
 
   const res = await db
     .prepare(
@@ -1353,6 +1427,7 @@ export async function acceptAllPendingStudentClassMembers(
 ): Promise<AcceptStudentClassMembersResult> {
   assertTeacherOrOwner(principal);
   const scRow = await assertStudentClassExists(db, studentClassId);
+  await assertStudentClassAccessPermission(db, principal, scRow);
 
   const pendingRes = await db
     .prepare(
@@ -1449,6 +1524,7 @@ export async function updateStudentClassMember(
   }
 
   const scRow = await assertStudentClassExists(db, studentClassId);
+  await assertStudentClassAccessPermission(db, principal, scRow);
   const existing = await db
     .prepare(
       `SELECT id, student_class_id, student_code, last_name, first_name, full_name, email, status, created_at
@@ -1596,6 +1672,7 @@ export async function deleteStudentClassMember(
 ): Promise<void> {
   assertOwnerOnly(principal);
   const scRow = await assertStudentClassExists(db, studentClassId);
+  await assertStudentClassAccessPermission(db, principal, scRow);
   const existing = await db
     .prepare(
       `SELECT id, email FROM student_class_members WHERE id = ?1 AND student_class_id = ?2 LIMIT 1`,
@@ -1653,8 +1730,10 @@ export async function listTeacherCourses(
 ): Promise<Course[]> {
   assertTeacherOrOwner(principal);
 
-  const [coursesRes, lessonsRes, questionCountsRes, courseLocksMap] = await Promise.all([
-    db
+  const [managedCourseIds, coursesRes, lessonsRes, questionCountsRes, courseLocksMap] =
+    await Promise.all([
+      resolveTeacherManagedCourseIds(db, principal),
+      db
       .prepare(
         `SELECT
            c.id, c.code, c.title, c.description, c.instructor_name, c.planned_lesson_count,
@@ -1729,7 +1808,9 @@ export async function listTeacherCourses(
     lessonsByCourse.set(row.course_id, arr);
   }
 
-  return (coursesRes.results ?? []).map((c) => {
+  return (coursesRes.results ?? [])
+    .filter((c) => managedCourseIds === null || managedCourseIds.has(c.id))
+    .map((c) => {
     const lockedSet = courseLocksMap.get(c.id);
     return {
       id: c.id,
@@ -1835,14 +1916,7 @@ export async function getCourseLessons(
   principal: VerifiedPrincipal,
   courseId: string,
 ): Promise<CourseLesson[]> {
-  assertTeacherOrOwner(principal);
-  const course = await db
-    .prepare(`SELECT id FROM courses WHERE id = ?1 AND is_archived = 0 LIMIT 1`)
-    .bind(courseId)
-    .first<{ id: string }>();
-  if (!course) {
-    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Học phần.');
-  }
+  await assertTeacherCourseManagePermission(db, principal, courseId);
 
   const [res, courseLocksMap] = await Promise.all([
     db
@@ -2146,7 +2220,8 @@ export async function listCourseSections(
   principal: VerifiedPrincipal,
 ): Promise<CourseSection[]> {
   assertTeacherOrOwner(principal);
-  const [res, sectionUnlocksMap] = await Promise.all([
+  const [managedCourseIds, res, sectionUnlocksMap] = await Promise.all([
+    resolveTeacherManagedCourseIds(db, principal),
     db
       .prepare(
         `SELECT
@@ -2177,7 +2252,9 @@ export async function listCourseSections(
     readSectionUnlockedTopicIdsMap(db),
   ]);
 
-  return (res.results ?? []).map((row) => ({
+  return (res.results ?? [])
+    .filter((row) => managedCourseIds === null || managedCourseIds.has(row.course_id))
+    .map((row) => ({
     id: row.id,
     code: row.code,
     name: row.name,
@@ -2470,12 +2547,13 @@ export async function listSectionEnrollments(
 ): Promise<SectionEnrollment[]> {
   assertTeacherOrOwner(principal);
   const sec = await db
-    .prepare(`SELECT id FROM course_sections WHERE id = ?1 LIMIT 1`)
+    .prepare(`SELECT id, course_id FROM course_sections WHERE id = ?1 LIMIT 1`)
     .bind(sectionId)
-    .first<{ id: string }>();
+    .first<{ id: string; course_id: string }>();
   if (!sec) {
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
   }
+  await assertTeacherCourseManagePermission(db, principal, sec.course_id);
 
   const [res, enrollmentUnlocksMap] = await Promise.all([
     db

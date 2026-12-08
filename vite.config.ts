@@ -155,13 +155,11 @@ function loadFirebaseAppletFallbackEnv(rootDir: string): Record<string, string> 
 }
 
 export default defineConfig(({command, mode}) => {
-  const appletFallbackEnv = loadFirebaseAppletFallbackEnv(__dirname);
-  const productionAppEnv =
-    mode === 'production-app' ? {} : loadEnv('production-app', __dirname, 'VITE_FIREBASE_');
+  const isProductionAppMode = mode === 'production-app' || mode === 'production';
+  const appletFallbackEnv = isProductionAppMode ? loadFirebaseAppletFallbackEnv(__dirname) : {};
   const loadedEnv = loadEnv(mode, __dirname, '');
   const mergedEnv: Record<string, string | undefined> = {
     ...appletFallbackEnv,
-    ...productionAppEnv,
     ...loadedEnv,
     ...process.env,
   };

@@ -1,22 +1,17 @@
 # TdyQuiz Design System (`DESIGN.md`)
 
-Tài liệu đặc tả hệ thống thiết kế (**Design System**) chính thức của **TdyQuiz** (`https://quiz.tdy.io.vn`), đồng bộ trực tiếp từ Stitch project `TdyQuiz UIUX Redesign` (`projects/3918464095229248581`, `14` màn hình gốc) và project bổ sung `TdyQuiz UIUX — Màn hình Bổ sung & Desktop` (`projects/17794335924667815702`, `11` màn hình mới, tổng cộng **25 màn hình**) theo định hướng **Clean · Academic · Professional · Minimal · Mobile-first**.
+Tài liệu đặc tả hệ thống thiết kế (**Design System**) chính thức của **TdyQuiz** (`https://quiz.tdy.io.vn`), đồng bộ trực tiếp từ [tdyquiz_design_system.md](docs/stitch_tdyquiz_uiux_redesign/tdyquiz_design_system.md) và kho **48 màn hình Stitch** (`24` Desktop `1280px` + `24` Mobile `390px`) trong [docs/stitch_tdyquiz_uiux_redesign/README.md](docs/stitch_tdyquiz_uiux_redesign/README.md) theo định hướng **Minimalist · Modern Academic · Mobile-first**.
 
 ---
 
 ## 1. Triết lý & Nguyên tắc Thiết kế
 
-1. **Academic & Clean:** Ưu tiên độ rõ ràng của nội dung học thuật (câu hỏi trắc nghiệm, bảng số liệu GFM Markdown, giải thích chuyên môn) hơn trang trí.
-2. **Minimal & Flat-Crisp:** Dùng đường viền `1px` sắc nét (`#BEC9C6`) và phân tầng bề mặt tinh tế (`#F8FAF8` ⟶ `#FFFFFF` ⟶ `#F2F4F2`) thay vì gradient trang trí hay đổ bóng đậm.
-3. **Reduced Radius (Giảm bo cong):**
-   - Khung thẻ / Panel / Modal: `rounded-lg` (`8px`–`10px`).
-   - Nút bấm / Ô nhập / Nhóm tab / Thẻ phụ: `rounded-md` (`6px`–`8px`).
-   - Nhãn mã học phần / Mã bài (`B01`..`Bxx`): `rounded` (`4px`).
-   - Tránh `rounded-2xl` / `rounded-3xl` trên card; chỉ dùng `rounded-full` cho avatar đại diện hoặc chấm trạng thái nhỏ.
-4. **Mobile-first (`360px`–`430px`):**
-   - Mọi màn hình phải hiển thị không tràn khung ngang (`scrollWidth <= clientWidth`) tại `360px`, `390px`, `430px` và Desktop `1280px+`.
-   - Lề ngang tối thiểu `20px` trên mobile (`page-margin: 20px`), mở rộng vào container `max-w-5xl` trên desktop.
-   - Kích thước chạm tối thiểu `44px`–`48px` cho primary actions trên mobile, chữ ô nhập trên mobile `16px` (`sm:text-sm`) để tránh iOS Safari auto-zoom.
+1. **Academic Focus & Clarity:** Ưu tiên sự tập trung và khả năng đọc học thuật (câu hỏi trắc nghiệm, bảng số liệu GFM Markdown, giải thích chuyên môn), loại bỏ chi tiết trang trí gây nhiễu.
+2. **Tonal Layers & Crisp Borders:** Phân tầng bề mặt bằng các sắc độ nhẹ (`surface` `#F8FAF8` ⟶ `surface-container-low` `#F2F4F2` ⟶ `surface-container-lowest` `#FFFFFF`) kết hợp đường viền mảnh `1px` (`outline-variant` `#BEC9C6`); chỉ dùng đổ bóng cực nhẹ (`shadow-xs` / `shadow-sm`) cho thẻ hành động trọng tâm.
+3. **Typography & Line Balancing:** Cỡ chữ cân đối dấu tiếng Việt với `Instrument Sans` (tiêu đề), `Plus Jakarta Sans` (nội dung, nhãn nút) và `Red Hat Mono` (mã lớp/học phần, đồng hồ, chỉ số `.tabular-nums`). Dùng `text-balance` cho tiêu đề/thông số ngắn và `text-pretty` cho đoạn mô tả để tránh rớt chữ đơn lẻ trên mobile `390px`.
+4. **Mobile-first Fluid Grid (`360px`–`430px` ⟶ Desktop `1280px+`):**
+   - Lề ngang an toàn `20px` trên mobile (`page-margin: 20px`), mở rộng vào container `max-w-5xl` (hoặc `max-w-md md:max-w-lg` cho trang Đăng nhập / Chờ duyệt) trên desktop.
+   - Đảm bảo không tràn ngang (`scrollWidth <= clientWidth`), kích thước vùng chạm tối thiểu `44px`–`48px` (nút Google Sign-In `56px`–`60px`), chữ ô nhập trên mobile `16px` (`sm:text-sm`) để tránh iOS Safari auto-zoom.
 
 ---
 
@@ -119,7 +114,7 @@ colors:
 | `--color-secondary` | `#4A635F` | Hành động/nhãn phụ (`light-secondary`) |
 | `--color-primary-soft` / `--color-secondary-container` | `#CAE5E0` | Nền badge/pill active (`light-secondary-container`) |
 | `--color-on-secondary-container` | `#223C39` | Chữ trên nền `secondary-container` |
-| `--color-tertiary` | `#602E19` | Điểm nhấn terracotta cho streak / đánh dấu xem lại |
+| `--color-tertiary` | `#602E19` | Điểm nhấn terracotta cho streak / đánh dấu xem lại / chờ duyệt |
 | `--color-tertiary-container` | `#7C442E` | Nền điểm nhấn terracotta đậm |
 | `--color-on-tertiary-container` | `#FFB69B` | Chữ trên nền `tertiary-container` |
 | `--color-ink` | `#191C1C` | Chữ chính, tiêu đề (`light-on-surface`) |
@@ -134,9 +129,9 @@ colors:
 
 ## 3. Hệ thống Chữ (Typography Scale)
 
-- **Display & Headings (`--font-display`):** `Instrument Sans`, `Plus Jakarta Sans`, sans-serif — cân đối dấu tiếng Việt.
-- **Body & UI (`--font-sans`):** `Plus Jakarta Sans`, sans-serif — rõ nét trên màn hình di động nhỏ.
-- **Code, Timer, Scores (`--font-mono`):** `Red Hat Mono`, monospace — luôn kèm `.tabular-nums`.
+- **Display & Headings:** `Instrument Sans`, sans-serif — cân đối dấu tiếng Việt.
+- **Body & Labels:** `Plus Jakarta Sans`, sans-serif — rõ nét trên màn hình di động nhỏ.
+- **Mono:** `Red Hat Mono`, monospace — dùng cho bộ đếm, số câu, điểm số, mã lớp/học phần (`.tabular-nums`).
 
 ```yaml
 typography:
@@ -257,65 +252,80 @@ motion:
     timingFunction: cubic-bezier(0.3, 0, 1, 1)
 ```
 
-- **Elevation:** Mặc định phẳng với viền `1px` (`border-[#BEC9C6]/75`). Chỉ dùng `shadow-xs` cho card chính hoặc modal; tuyệt đối không dùng `bg-gradient-*` trang trí hoặc `shadow-md`/`lg`/`xl`.
+- **Elevation & Depth:** Mặc định phẳng với viền `1px` (`outline-variant` `#BEC9C6`); chỉ dùng `shadow-xs` / `shadow-sm` trên thẻ hành động trọng tâm và modal; tuyệt đối không dùng `bg-gradient-*` trang trí.
+- **Shapes & Pills:** Cards, inputs, và nút thao tác chuẩn dùng bo góc `8px`–`12px` (`md`/`lg`/`xl`); riêng `rounded-full` dùng cho avatar đại diện, nút icon, status badges, thanh tiến độ và cặp nút pill trên màn Đăng nhập (`Đăng nhập bằng Google`, `Cài đặt ứng dụng (PWA)`).
+- **Mobile Bento & Metrics Rules:**
+  - Thông tin giảng viên và ngưỡng đạt chuẩn / tiến độ trên thẻ Học phần di động (`sv_02`, `sv_04`) tách thành **2 dòng rõ ràng** (`flex flex-col gap-0.5`), tránh ghép nối ký tự `·` gây tràn hoặc gãy dòng chữ đơn lẻ.
+  - Khối thông số Kiểm tra tổng hợp (`sv_04`) dùng lưới **2×2 tách rời** (`grid-cols-2 gap-2`) với đệm gọn (`p-2.5`) và dãy phân bố độ khó (`25D · 42TB · 18K`) ở cỡ `11px` mono `whitespace-nowrap` để luôn nằm trọn trên một dòng.
+  - Header thẻ có nút thao tác bên phải (`TopicPage`, `CourseSectionsTab`, `TeacherDashboardPage`) luôn dùng `flex items-start justify-between` với `min-w-0 flex-1` bên trái và `shrink-0 whitespace-nowrap` bên phải để giữ cân đối ở `390px`.
 - **Accessibility Motion:** Tôn trọng `@media (prefers-reduced-motion: reduce)`, chỉ animate `transform` và `opacity`.
 
 ---
 
-## 5. Danh mục 25 Màn hình Stitch & Ánh xạ Web App
+## 5. Brand Logo, Lucide Iconography & App Shell
 
-### 5.1. Bộ 14 Màn hình Gốc (`projects/3918464095229248581`)
-
-| # | Màn hình Stitch (`docs/stitch_tdyquiz_uiux_redesign/`) | Stitch Screen ID (`node_*`) | Route / Thành phần Web App | Ghi chú đồng bộ |
-|---|---|---|---|---|
-| 1 | `00_ng_nh_p_tdyquiz` (`Đăng nhập TdyQuiz`) | `node_6197494092437363342` | `/login` (`LoginPage.tsx`) | Google Sign-In + Demo quick login |
-| 2 | `01_t_ng_quan` (`01 - Tổng quan`) | `node_1777243752208243416` | `/student` (`StudentDashboardPage.tsx`) | Tổng quan học tập & streak cá nhân |
-| 3 | `02_kh_a_h_c` (`02 - Khóa học`) | `node_7937969029098169826` | `/catalog` (`CatalogPage.tsx`) | Danh mục tổng quát ban đầu (được nâng cấp ở `02a` & `02b`) |
-| 4 | `03_l_m_b_i` (`03 - Làm bài`) | `node_14765476971531824383` | `/topic/:topicId` (`TopicPage.tsx`) | Cấu hình câu hỏi & ngưỡng đạt |
-| 5 | `03b_lam_bai_truc_tiep` (`03b - Làm bài trực tiếp`) | `node_14125479047323476407` | `/attempt/:attemptId` (`AttemptPage.tsx`) | Câu hỏi + thanh tiến độ + đánh dấu terracotta `#602E19` |
-| 6 | `03c_bang_cau_hoi_nop_bai` (`03c - Bảng câu hỏi & Nộp bài`) | `node_17026011612309457427` | `/attempt/:attemptId` (Navigator / Sheet) | Thống kê `Đã làm / Chưa làm / Đánh dấu` + callout câu bỏ trống |
-| 7 | `03d_ket_qua_giai_thich` (`03d - Kết quả & Giải thích`) | `node_14023848243157892862` | `/result/:attemptId` (`ResultPage.tsx`) | Điểm đạt + strip `Dễ / Trung bình / Khó` + giải thích (`full_review`) |
-| 8 | `04_l_ch_s` (`04 - Lịch sử`) | `node_10597449971910885276` | `/history` (`HistoryPage.tsx`) | Lịch sử làm bài phân biệt badge `Ôn tập` / `Kiểm tra` |
-| 9 | `05_t_i_kho_n` (`05 - Tài khoản`) | `node_8202870999441276725` | `/account` (`AccountPage.tsx`) | Hồ sơ, streak, thống kê học tập |
-| 10 | `owner_01_tong_quan` (`Owner 01 - Tổng quan`) | `node_4101795782512489323` | `/teacher` (`TeacherDashboardPage.tsx`) | Số liệu lớp & điều hướng nhanh quản trị |
-| 11 | `owner_02_accept_list` (`Owner 02 - Accept List`) | `node_8983630004754249891` | `/teacher/allowlist` (`AllowlistPage.tsx`) | Quản lý danh sách email được cấp quyền |
-| 12 | `owner_03_cho_duyet` (`Owner 03 - Chờ duyệt`) | `node_14288659121784043748` | `/teacher/requests` (`AccessRequestsPage.tsx`) | Trạng thái rỗng ban đầu (được bổ sung list ở `Owner 03b`) |
-| 13 | `owner_04_cau_hoi` (`Owner 04 - Câu hỏi`) | `node_3199557349895477728` | `/teacher/questions` (`QuestionBankPage.tsx`) | Ngân hàng câu hỏi & bộ lọc |
-| 14 | `owner_05_thiet_lap` (`Owner 05 - Thiết lập`) | `node_3698915847271594873` | `/teacher/setup` (`OwnerSetupPage.tsx`) | Tab 1 (`Lớp SV` & Import UMS) |
-
-### 5.2. Bộ 11 Màn hình Bổ sung & Desktop (`projects/17794335924667815702`)
-
-| # | Màn hình Stitch (`docs/stitch_tdyquiz_uiux_redesign/`) | Device | Stitch Screen ID | Route / Thành phần Web App |
-|---|---|---|---|---|
-| 15 | `00b_dang_ky_cho_duyet` (`00b - Đăng ký Lớp SV & Trạng thái Chờ duyệt`) | `MOBILE` | `8c20854aec2a449da6dc6af5a86e25c1` | `/pending` (`PendingAccessPage.tsx` — Chọn Lớp SV, Pending, Blocked) |
-| 16 | `02a_khoa_hoc_on_tap` (`02a - Khóa học: Ôn tập (B01–Bxx & Khóa 3 cấp)`) | `MOBILE` | `3fdae61e472349e5b25ef73c5214659b` | `/catalog?mode=practice` (`CatalogPage.tsx` — tách Ôn tập + badge khóa) |
-| 17 | `02b_kiem_tra_tong_hop` (`02b - Kiểm tra tổng hợp (20 / 30 câu)`) | `MOBILE` | `8f604466b32e43369f0dda51bac0a8c0` | `/catalog?mode=exam` (`CatalogPage.tsx` — chọn 20/30 câu & trạng thái thiếu câu) |
-| 18 | `03e_ket_qua_kiem_tra` (`03e - Kết quả Kiểm tra (Chính sách ẩn đáp án)`) | `MOBILE` | `a5603bd26126445b8af9016c83736231` | `/result/:attemptId` (`ResultPage.tsx` — `exam_summary_only`) |
-| 19 | `06_trang_thai_he_thong` (`06 - Trạng thái Hệ thống & Bảo mật`) | `MOBILE` | `f64ef99649da4c52a1052c4fc91b35d6` | Owner Bootstrap (`/login`), `OfflineIndicator`, lỗi `403`/`404` |
-| 20 | `owner_03b_phe_duyet` (`Owner 03b - Phê duyệt Yêu cầu Truy cập`) | `MOBILE` | `60cf98fe51764035813092d6103f2504` | `/teacher/requests` (`AccessRequestsPage.tsx` — danh sách Pending + chọn Lớp SV) |
-| 21 | `owner_04b_nhap_cau_hoi` (`Owner 04b - Nhập Câu hỏi CSV/JSON & Xem trước`) | `MOBILE` | `4c3fdd09cb59424da64e6596460675e2` | `/teacher/questions` (Modal Import + bảng GFM 2×2 + báo lỗi dòng) |
-| 22 | `owner_05b_hoc_phan_bai_hoc` (`Owner 05b - Thiết lập: Học phần & Bài học`) | `MOBILE` | `64e23d1c84fb49f9b2e3c3a4c0ba6aa9` | `/teacher/setup` Tab 2 (`CoursesLessonsTab.tsx` — khóa nguyên tử cấp HP) |
-| 23 | `owner_05c_lhp_phan_quyen_3_cap` (`Owner 05c - Thiết lập: LHP & Phân quyền 3 cấp`) | `MOBILE` | `9911e71afedd4fc0b9f184f780613384` | `/teacher/setup` Tab 3 (`CourseSectionsTab.tsx` — Section & Enrollment) |
-| 24 | `desktop_01_sv_on_tap_kiem_tra` (`Desktop 01 - Sinh viên: Ôn tập & Kiểm tra (1280px)`) | `DESKTOP` | `383c0655040042239d04a350b4a1eaeb` | Desktop `AppShell` + `CatalogPage` (`/catalog?mode=exam`) |
-| 25 | `desktop_02_gv_lhp_3_cap` (`Desktop 02 - Giảng viên: LHP & Phân quyền 3 cấp (1280px)`) | `DESKTOP` | `10e4b48e225647c981fc334a1528d1ef` | Desktop `AppShell` + `OwnerSetupPage` (`LHP & SV` + `Legacy` tabs) |
+- **Brand Logo:** Sử dụng biểu trưng vector chữ `Q` tròn chính thức ([favicon_tdyquiz.svg](docs/stitch_tdyquiz_uiux_redesign/favicon_tdyquiz.svg) ⟶ [TdyQuizLogo.tsx](src/components/common/TdyQuizLogo.tsx), [public/favicon.svg](public/favicon.svg)). Kích thước chuẩn: `w-9 h-9` trên Mobile Top App Bar, `h-20 w-20 md:h-24 md:w-24` ở tâm màn hình Đăng nhập. Không thay bằng icon trường học/mũ cử nhân chung.
+- **Icon System (Lucide Icons):** Toàn hệ thống dùng thống nhất bộ **Lucide Icons** (`lucide-react`, `1em`, `stroke-width: 2`, trạng thái active `stroke-width: 2.25`).
+- **Top App Bar (Mobile):** `sticky top-0 z-30 bg-[#F8FAF8] border-b border-[#BEC9C6]/50 px-5 h-16 flex items-center justify-between` — Logo + `TdyQuiz` (kèm badge vai trò `Owner`/`Teacher` khi quản trị) bên trái, avatar chữ cái đầu (`w-10 h-10 rounded-full bg-[#00443E] text-white`) dẫn tới `/account` bên phải. Màn hình con (`/topic/:topicId`, `/attempt/:attemptId`, `/result/:attemptId`) dùng header ngữ cảnh có nút quay lại `ArrowLeft`.
+- **Bottom Navigation (Mobile) & Sidebar (Desktop `lg:`):**
+  - **Sinh viên (`STUDENT_NAV` — 4 mục độc lập):**
+    1. **Tổng quan** (`/student` — `LayoutGrid`)
+    2. **Ôn tập** (`/catalog?mode=practice` — `BookOpen`)
+    3. **Kiểm tra** (`/catalog?mode=exam` — `ClipboardCheck`)
+    4. **Lịch sử** (`/history` — `History`)
+  - **Giảng viên / Owner (`TEACHER_NAV` — 5 mục mobile + 1 mục `desktopOnly`):**
+    1. **Tổng quan** (`/teacher` — `LayoutGrid`)
+    2. **Accept List** (`/teacher/allowlist` — `ShieldCheck`)
+    3. **Chờ duyệt** (`/teacher/requests` — `UserCheck`)
+    4. **Câu hỏi** (`/teacher/questions` — `HelpCircle`)
+    5. **Thiết lập** (`/teacher/setup` — `SlidersHorizontal`)
+    6. **Xem khóa học** (`/catalog?mode=practice` — `BookOpen`, `desktopOnly: true`)
 
 ---
 
-## 6. Phân tách Ngữ nghĩa UI: Ôn tập vs Kiểm tra
+## 6. Danh mục 48 Màn hình Stitch (`24` Desktop & `24` Mobile) & Ánh xạ Web App
 
-Menu **Khóa học** của sinh viên tách thành 2 mục con rõ ràng nhưng dùng chung 1 nguồn dữ liệu Học phần & Ngân hàng câu hỏi:
-
-1. **Ôn tập (`/catalog?mode=practice`):**
-   - Liệt kê học phần ⟶ bài học (`B01..Bxx`) đã được mở quyền (`CourseAllowed AND SectionAllowed AND EnrollmentAllowed`).
-   - Sau khi nộp bài (`mode = 'practice'`): hiển thị **Đáp án đúng + Giải thích chi tiết** (`reviewPolicy: 'full_review'`).
-2. **Kiểm tra (`/catalog?mode=exam`):**
-   - Liệt kê học phần kèm cấu hình **Đề kiểm tra tổng hợp 20 câu hoặc 30 câu** (chỉ rút từ các bài đã mở khóa, phân bổ cân bằng giữa các bài).
-   - Sau khi nộp bài (`mode = 'exam'`): hiển thị điểm tổng hợp, phân bố độ khó `Dễ / Trung bình / Khó` và trạng thái Đúng/Sai/Bỏ trống từng câu nhưng **ẩn đáp án đúng và giải thích** đối với sinh viên (`reviewPolicy: 'exam_summary_only'`). Giảng viên/Owner vẫn có quyền xem đầy đủ.
+| # | Mã màn hình | Desktop (`1280px`) | Mobile (`390px`) | Route / Thành phần Web App |
+|---:|---|---|---|---|
+| 1 | `chung_01` — Đăng nhập TdyQuiz | `desktop_chung_01_dang_nhap` | `mobile_chung_01_dang_nhap` | `/login` (`LoginPage.tsx`) |
+| 2 | `chung_02` — Đăng ký Lớp SV & Chờ duyệt | `desktop_chung_02_dang_ky_lop_va_cho_duyet` | `mobile_chung_02_dang_ky_lop_va_cho_duyet` | `/pending` (`PendingAccessPage.tsx`) |
+| 3 | `chung_03` — Trạng thái Hệ thống & Bảo mật | `desktop_chung_03_trang_thai_he_thong_va_bao_mat` | `mobile_chung_03_trang_thai_he_thong_va_bao_mat` | Owner Bootstrap (`/login`), `OfflineIndicator`, lỗi `403`/`404` |
+| 4 | `sv_01` — Tổng quan học tập | `desktop_sv_01_tong_quan` | `mobile_sv_01_tong_quan` | `/student` (`StudentDashboardPage.tsx`) |
+| 5 | `sv_02` — Danh mục khóa học | `desktop_sv_02_khoa_hoc` | `mobile_sv_02_khoa_hoc` | `/catalog` (`CatalogPage.tsx`) |
+| 6 | `sv_03` — Ôn tập theo bài (`B01–Bxx`) | `desktop_sv_03_on_tap_theo_bai` | `mobile_sv_03_on_tap_theo_bai` | `/catalog?mode=practice` (`CatalogPage.tsx`) |
+| 7 | `sv_04` — Kiểm tra tổng hợp (`20` / `30` câu) | `desktop_sv_04_kiem_tra_tong_hop` | `mobile_sv_04_kiem_tra_tong_hop` | `/catalog?mode=exam` (`CatalogPage.tsx`) |
+| 8 | `sv_05` — Thiết lập bài làm | `desktop_sv_05_thiet_lap_bai_lam` | `mobile_sv_05_thiet_lap_bai_lam` | `/topic/:topicId` (`TopicPage.tsx`) |
+| 9 | `sv_06` — Làm bài trực tiếp | `desktop_sv_06_lam_bai_truc_tiep` | `mobile_sv_06_lam_bai_truc_tiep` | `/attempt/:attemptId` (`AttemptPage.tsx`) |
+| 10 | `sv_07` — Bảng câu hỏi & Nộp bài | `desktop_sv_07_bang_cau_hoi_va_nop_bai` | `mobile_sv_07_bang_cau_hoi_va_nop_bai` | `/attempt/:attemptId` (Navigator Grid / Sheet) |
+| 11 | `sv_08` — Kết quả & Giải thích (`full_review`) | `desktop_sv_08_ket_qua_va_giai_thich` | `mobile_sv_08_ket_qua_va_giai_thich` | `/result/:attemptId` (`ResultPage.tsx`) |
+| 12 | `sv_09` — Kết quả Kiểm tra (`exam_summary_only`) | `desktop_sv_09_ket_qua_chinh_sach_dap_an` | `mobile_sv_09_ket_qua_chinh_sach_dap_an` | `/result/:attemptId` (`ResultPage.tsx`) |
+| 13 | `sv_10` — Lịch sử làm bài | `desktop_sv_10_lich_su_lam_bai` | `mobile_sv_10_lich_su_lam_bai` | `/history` (`HistoryPage.tsx`) |
+| 14 | `sv_11` — Tài khoản Sinh viên | `desktop_sv_11_tai_khoan` | `mobile_sv_11_tai_khoan` | `/account` (`AccountPage.tsx`) |
+| 15 | `gv_01` — Tổng quan quản trị | `desktop_gv_01_tong_quan` | `mobile_gv_01_tong_quan` | `/teacher` (`TeacherDashboardPage.tsx`) |
+| 16 | `gv_02` — Quản lý Accept List | `desktop_gv_02_danh_sach_duoc_phep` | `mobile_gv_02_danh_sach_duoc_phep` | `/teacher/allowlist` (`AllowlistPage.tsx`) |
+| 17 | `gv_03` — Yêu cầu chờ duyệt (Rỗng) | `desktop_gv_03_sinh_vien_cho_duyet` | `mobile_gv_03_sinh_vien_cho_duyet` | `/teacher/requests` (`AccessRequestsPage.tsx`) |
+| 18 | `gv_04` — Phê duyệt yêu cầu truy cập | `desktop_gv_04_phe_duyet_truy_cap` | `mobile_gv_04_phe_duyet_truy_cap` | `/teacher/requests` (`AccessRequestsPage.tsx`) |
+| 19 | `gv_05` — Ngân hàng câu hỏi | `desktop_gv_05_ngan_hang_cau_hoi` | `mobile_gv_05_ngan_hang_cau_hoi` | `/teacher/questions` (`QuestionBankPage.tsx`) |
+| 20 | `gv_06` — Nhập câu hỏi CSV / JSON | `desktop_gv_06_nhap_cau_hoi_csv_json` | `mobile_gv_06_nhap_cau_hoi_csv_json` | `/teacher/questions` (Bulk Import Modal) |
+| 21 | `gv_07` — Thiết lập Lớp SV & UMS | `desktop_gv_07_thiet_lap_he_thong` | `mobile_gv_07_thiet_lap_he_thong` | `/teacher/setup` (`OwnerSetupPage.tsx` + `StudentClassesTab.tsx`) |
+| 22 | `gv_08` — Thiết lập Học phần & Bài | `desktop_gv_08_thiet_lap_hoc_phan` | `mobile_gv_08_thiet_lap_hoc_phan` | `/teacher/setup` Tab 2 (`CoursesLessonsTab.tsx`) |
+| 23 | `gv_09` — LHP & Phân quyền 3 cấp | `desktop_gv_09_lhp_va_phan_quyen_3_cap` | `mobile_gv_09_lhp_va_phan_quyen_3_cap` | `/teacher/setup` Tab 3 (`CourseSectionsTab.tsx`) |
+| 24 | `gv_10` — Tài khoản Giảng viên / Owner | `desktop_gv_10_tai_khoan` | `mobile_gv_10_tai_khoan` | `/account` (`AccountPage.tsx`) |
 
 ---
 
-## 7. Voice, Nội dung & Khả năng tiếp cận (WCAG AA)
+## 7. Phân tách Ngữ nghĩa UI: Ôn tập vs Kiểm tra & Phân quyền hiển thị
 
-- **Ngôn ngữ & Giọng điệu:** Rõ ràng, chuẩn học thuật, câu chữ ngắn gọn hướng hành động (`Đăng nhập bằng Google`, `Tạo đề kiểm tra`, `Nộp bài`).
+- Việc chuyển đổi giữa **Ôn tập** và **Kiểm tra** đi qua **hai mục điều hướng độc lập trên thanh điều hướng chính** (`STUDENT_NAV`: `Ôn tập` `/catalog?mode=practice` và `Kiểm tra` `/catalog?mode=exam`); không đặt thanh chuyển tab `Ôn tập | Kiểm tra` trùng lặp ở đầu vùng nội dung `CatalogPage`.
+- **Ôn tập (`/catalog?mode=practice`):** Liệt kê học phần ⟶ bài học (`B01..Bxx`) đã được mở quyền 3 cấp (`CourseAllowed AND SectionAllowed AND EnrollmentAllowed`). Sau khi nộp (`mode = 'practice'`): hiển thị đầy đủ đáp án đúng & giải thích chi tiết (`reviewPolicy: 'full_review'`).
+- **Kiểm tra (`/catalog?mode=exam`):** Liệt kê học phần kèm cấu hình **Đề kiểm tra tổng hợp `20` câu hoặc `30` câu** rút từ các bài đã mở khóa. Sau khi nộp (`mode = 'exam'`): hiển thị điểm tổng hợp, phân bố độ khó & đúng/sai nhưng **ẩn đáp án đúng và giải thích** với sinh viên (`reviewPolicy: 'exam_summary_only'`).
+- **Sơ đồ Workflow 6 bước (`StudentWorkflowAuditPanel`):** Chỉ hiển thị tại không gian quản trị (`/teacher/setup`) cho vai trò `owner` và `teacher`, thu gọn mặc định trên mobile, không hiển thị trên bất kỳ màn hình sinh viên nào.
+
+---
+
+## 8. Voice, Nội dung & Khả năng tiếp cận (WCAG AA)
+
+- **Giọng điệu & Ngôn từ:** Rõ ràng, chuẩn học thuật, ưu tiên cụm động từ súc tích (`Đăng nhập bằng Google`, `Tạo đề kiểm tra`, `Nộp bài`, `Cài đặt ứng dụng (PWA)`). Sentence case cho tiêu đề, nút và văn bản hướng dẫn; uppercase tracking chỉ dùng cho nhãn phụ/micro-label.
+- **Thuật ngữ nhất quán:** Sử dụng đồng bộ `Lớp học` / `Lớp SV` / `Lớp học phần (LHP)`, `Bộ đề` / `Ngân hàng câu hỏi`, `Tài khoản Google được cấp quyền`.
 - **Focus & Semantic HTML:** `:focus-visible` (`outline: 2px solid #00443E; outline-offset: 2px`), `<label htmlFor>` đầy đủ, modal dùng chung `ModalDialog` (`role="dialog"`, `aria-modal="true"`, `Escape`).
 - **Bảng dữ liệu GFM Markdown:** Bọc trong container `overflow-x-auto` (`touch-pan-x`) để không gây tràn khung di động `360–430px`.

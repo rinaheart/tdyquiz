@@ -13,6 +13,7 @@ import {
 import { useAppServices } from '../../app/providers';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { ModalDialog } from '../../components/common/ModalDialog';
+import { PaginationControls } from '../../components/common/PaginationBar';
 import {
   EmptyState,
   ErrorState,
@@ -26,8 +27,10 @@ import type {
 } from '../../types/domain';
 import { parseBulkEmails } from '../../utils/email';
 import { formatDateTimeVi, getAccessStatusLabel } from '../../utils/format';
+import { paginateItems } from '../../utils/pagination';
 
 const MAX_BULK_ALLOWLIST_EMAILS = 500;
+const ALLOWLIST_PAGE_SIZE = 20;
 
 export function AllowlistPage() {
   const { user, dataService } = useAppServices();
@@ -40,6 +43,7 @@ export function AllowlistPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [classFilter, setClassFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | AccessStatus>('all');
+  const [page, setPage] = useState(1);
 
   // Single Add / Edit Modal state
   const [formOpen, setFormOpen] = useState(false);
@@ -105,6 +109,15 @@ export function AllowlistPage() {
       );
     });
   }, [entries, searchQuery, classFilter, statusFilter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, classFilter, statusFilter]);
+
+  const pagedAllowlist = useMemo(
+    () => paginateItems(filteredEntries, page, ALLOWLIST_PAGE_SIZE),
+    [filteredEntries, page],
+  );
 
   const bulkPreview = useMemo(
     () =>
@@ -317,11 +330,13 @@ export function AllowlistPage() {
             </label>
             <input
               id="allowlist-search"
+              name="search"
               type="search"
+              spellCheck={false}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm email, họ tên, mã sinh viên..."
-              className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white pl-9 pr-3 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+              placeholder="Tìm email, họ tên, mã sinh viên…"
+              className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white pl-9 pr-3 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/25 sm:text-sm"
             />
           </div>
 
@@ -373,13 +388,14 @@ export function AllowlistPage() {
         </div>
 
         {loading ? (
-          <LoadingState label="Đang tải danh sách Accept List..." />
+          <LoadingState label="Đang tải danh sách Accept List…" />
         ) : filteredEntries.length === 0 ? (
           <EmptyState
             title="Không có tài khoản nào khớp bộ lọc"
             description="Thử xóa từ khóa tìm kiếm hoặc thêm email sinh viên mới vào danh sách."
           />
         ) : (
+          <>
           <div className="overflow-hidden rounded-xl border border-[#BEC9C6]/70 bg-white">
             {/* Desktop Table */}
             <div className="hidden overflow-x-auto md:block">
@@ -395,7 +411,7 @@ export function AllowlistPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECEEED]">
-                  {filteredEntries.map((entry) => {
+                  {pagedAllowlist.items.map((entry) => {
                     const isSelf = entry.email === user?.email;
                     const cls = classMap.get(entry.classId);
                     return (
@@ -431,7 +447,7 @@ export function AllowlistPage() {
                             className={`inline-flex rounded-full px-2.5 py-0.5 ${entry.status === 'active'
                                 ? 'bg-[#CAE5E0] text-[#00443E]'
                                 : entry.status === 'pending'
-                                  ? 'bg-[#FFF3E0] text-[#602E19]'
+                                  ? 'bg-[#FFF3EE] text-[#602E19]'
                                   : 'bg-[#FFDAD6] text-[#93000A]'
                               }`}
                           >
@@ -454,7 +470,7 @@ export function AllowlistPage() {
                               aria-label={`Sửa ${entry.email}`}
                               className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#3F4947] hover:bg-[#ECEEED] hover:text-[#191C1C]"
                             >
-                              <Pencil className="h-4 w-4" />
+                              <Pencil className="h-4 w-4" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
@@ -470,9 +486,9 @@ export function AllowlistPage() {
                               className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#3F4947] hover:bg-[#ECEEED] hover:text-[#191C1C] disabled:opacity-30"
                             >
                               {entry.status === 'active' ? (
-                                <Lock className="h-4 w-4 text-[#602E19]" />
+                                <Lock className="h-4 w-4 text-[#602E19]" aria-hidden="true" />
                               ) : (
-                                <LockOpen className="h-4 w-4 text-[#00443E]" />
+                                <LockOpen className="h-4 w-4 text-[#00443E]" aria-hidden="true" />
                               )}
                             </button>
                             <button
@@ -482,7 +498,7 @@ export function AllowlistPage() {
                               aria-label={`Xóa ${entry.email}`}
                               className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#3F4947] hover:bg-[#FFDAD6] hover:text-[#A30E0E] disabled:opacity-30"
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>
                           </div>
                         </td>
@@ -495,7 +511,7 @@ export function AllowlistPage() {
 
             {/* Mobile List */}
             <div className="divide-y divide-[#ECEEED] md:hidden">
-              {filteredEntries.map((entry) => {
+              {pagedAllowlist.items.map((entry) => {
                 const isSelf = entry.email === user?.email;
                 const cls = classMap.get(entry.classId);
                 return (
@@ -565,6 +581,18 @@ export function AllowlistPage() {
               })}
             </div>
           </div>
+          {pagedAllowlist.totalPages > 1 ? (
+            <PaginationControls
+              page={pagedAllowlist.page}
+              totalPages={pagedAllowlist.totalPages}
+              totalItems={pagedAllowlist.totalItems}
+              startIndex={pagedAllowlist.startIndex}
+              endIndex={pagedAllowlist.endIndex}
+              onPageChange={setPage}
+              itemLabel="tài khoản"
+            />
+          ) : null}
+        </>
         )}
       </div>
 
@@ -591,7 +619,10 @@ export function AllowlistPage() {
             </label>
             <input
               id="al-email"
+              name="email"
               type="email"
+              autoComplete="email"
+              spellCheck={false}
               required
               value={formEmail}
               onChange={(e) => setFormEmail(e.target.value)}
@@ -609,7 +640,9 @@ export function AllowlistPage() {
             </label>
             <input
               id="al-name"
+              name="displayName"
               type="text"
+              autoComplete="name"
               required
               value={formName}
               onChange={(e) => setFormName(e.target.value)}
@@ -628,6 +661,7 @@ export function AllowlistPage() {
               </label>
               <select
                 id="al-class"
+                name="classId"
                 value={formClassId}
                 onChange={(e) => setFormClassId(e.target.value)}
                 className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] sm:text-sm"
@@ -649,7 +683,9 @@ export function AllowlistPage() {
               </label>
               <input
                 id="al-code"
+                name="studentCode"
                 type="text"
+                spellCheck={false}
                 value={formCode}
                 onChange={(e) => setFormCode(e.target.value)}
                 placeholder="YK24088"
@@ -667,6 +703,7 @@ export function AllowlistPage() {
             </label>
             <select
               id="al-status"
+              name="status"
               value={formStatus}
               onChange={(e) => setFormStatus(e.target.value as AccessStatus)}
               className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] sm:text-sm"
@@ -682,7 +719,7 @@ export function AllowlistPage() {
               className="flex items-start gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-3 py-2 text-xs text-[#93000A]"
               role="alert"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{formError}</span>
             </div>
           ) : null}
@@ -700,7 +737,7 @@ export function AllowlistPage() {
               disabled={savingForm}
               className="min-h-[44px] w-full rounded-lg bg-[#00443E] px-4 text-sm font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50 sm:w-auto"
             >
-              {savingForm ? 'Đang lưu...' : 'Lưu thông tin'}
+              {savingForm ? 'Đang lưu…' : 'Lưu thông tin'}
             </button>
           </div>
         </form>
@@ -822,7 +859,7 @@ export function AllowlistPage() {
               className="min-h-[44px] w-full rounded-lg bg-[#00443E] px-4 text-sm font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50 sm:w-auto"
             >
               {bulkBusy
-                ? 'Đang thêm...'
+                ? 'Đang thêm…'
                 : `Xác nhận thêm (${bulkPreview.validEmails.length} email)`}
             </button>
           </div>

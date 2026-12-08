@@ -12,7 +12,6 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAppServices } from '../app/providers';
 import { DemoModeBanner, LoadingState } from '../components/common/StateViews';
-import { StudentWorkflowAuditPanel } from '../components/common/StudentWorkflowAuditPanel';
 import { TdyQuizLogo } from '../components/common/TdyQuizLogo';
 import type { AccessRequest, DemoClass } from '../types/domain';
 import { formatDateTimeVi } from '../utils/format';
@@ -191,7 +190,7 @@ export function PendingAccessPage() {
   const classMap = new Map(classes.map((c) => [c.id, c]));
 
   return (
-    <div className="min-h-screen bg-[#F8FAF8] text-[#191C1C]">
+    <div className="min-h-screen overflow-x-clip bg-[#F8FAF8] text-[#191C1C]">
       <header className="pt-safe border-b border-[#BEC9C6]/60 bg-white">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2.5">
@@ -221,9 +220,9 @@ export function PendingAccessPage() {
           >
             <p>
               Email trên token Google (
-              <span className="font-mono font-medium">{session.tokenEmail}</span>)
+              <span className="break-all font-mono font-medium">{session.tokenEmail}</span>)
               khác với email hồ sơ hiện tại (
-              <span className="font-mono font-medium">{session.email}</span>).
+              <span className="break-all font-mono font-medium">{session.email}</span>).
             </p>
             <button
               type="button"
@@ -231,14 +230,14 @@ export function PendingAccessPage() {
               onClick={() => void handleSyncEmail()}
               className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg bg-[#602E19] px-4 py-2 text-xs font-semibold text-white hover:bg-[#602E19] disabled:opacity-60"
             >
-              {syncingEmail ? 'Đang đồng bộ...' : 'Đồng bộ email Google mới'}
+              {syncingEmail ? 'Đang đồng bộ…' : 'Đồng bộ email Google mới'}
             </button>
           </div>
         ) : null}
 
         {loading ? (
           <div className="mt-6">
-            <LoadingState label="Đang kiểm tra trạng thái truy cập..." />
+            <LoadingState label="Đang kiểm tra trạng thái truy cập…" />
           </div>
         ) : session.status === 'blocked' ? (
           <section className="mt-6 rounded-xl border border-[#A30E0E]/30 bg-[#FFDAD6] p-6 shadow-xs sm:p-8">
@@ -252,9 +251,9 @@ export function PendingAccessPage() {
                 </h1>
                 <p className="mt-2 text-sm leading-relaxed text-[#93000A]">
                   Email{' '}
-                  <span className="font-mono font-semibold">{session.email}</span>{' '}
+                  <span className="break-all font-mono font-semibold">{session.email}</span>{' '}
                   hiện có trạng thái{' '}
-                  <strong>Bị khóa (blocked)</strong> trong Accept List. Bạn không thể truy cập khóa học, ngân hàng câu hỏi hoặc lịch sử làm bài cho đến khi giảng viên kích hoạt lại.
+                  <strong>Bị tạm khóa</strong> trong Accept List. Bạn không thể truy cập khóa học, ngân hàng câu hỏi hoặc lịch sử làm bài cho đến khi giảng viên kích hoạt lại.
                 </p>
 
                 <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
@@ -297,7 +296,7 @@ export function PendingAccessPage() {
                 </h1>
                 <p className="mt-1.5 text-sm leading-relaxed text-[#3F4947]">
                   Hồ sơ của bạn đã được ghi nhận với trạng thái{' '}
-                  <strong className="text-[#602E19]">Chờ duyệt (pending)</strong>.
+                  <strong className="text-[#602E19]">Đang chờ duyệt</strong>.
                   Sau khi giảng viên chấp nhận trong mục Yêu cầu chờ duyệt, bạn có thể truy cập đầy đủ các khóa học được phân công.
                 </p>
               </div>
@@ -307,7 +306,7 @@ export function PendingAccessPage() {
                   className="flex items-center gap-2 rounded-lg border border-[#00443E]/25 bg-[#CAE5E0]/50 px-4 py-3 text-sm text-[#00443E]"
                   role="status"
                 >
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{successMessage}</span>
                 </div>
               ) : null}
@@ -370,22 +369,22 @@ export function PendingAccessPage() {
           /* Unregistered Email -> Access Request Form */
           <section className="mt-6 rounded-xl border border-[#BEC9C6]/70 bg-white p-6 shadow-xs sm:p-8">
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#191C1C]">
-              Tài khoản chưa có hồ sơ — Tự đăng ký Lớp SV hành chính
+              Đăng ký tài khoản tham gia Lớp sinh viên
             </h1>
             <div className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full bg-[#CAE5E0] px-4 py-1.5 font-mono text-[13px] font-medium text-[#223C39]">
               <BadgeCheck className="h-4 w-4 shrink-0 text-[#00443E]" strokeWidth={2.25} aria-hidden="true" />
               <span className="truncate">{session.email}</span>
             </div>
-            <p className="mt-3 text-sm leading-relaxed text-[#3F4947]">
+            <p className="mt-3 text-sm leading-relaxed text-[#3F4947] text-pretty">
               {isDemoMode
                 ? 'Bạn đang đăng nhập mô phỏng. '
                 : 'Bạn đang đăng nhập bằng tài khoản Google đã xác thực. '}
-              Khi đăng nhập lần đầu mà chưa có trong Accept List, bạn hãy chọn{' '}
+              Khi đăng nhập lần đầu, hãy chọn{' '}
               <strong className="text-[#00443E]">
-                Lớp sinh viên hành chính / niên khóa (Lớp SV)
+                Lớp sinh viên (niên khóa)
               </strong>{' '}
-              bên dưới để gửi yêu cầu. Sau khi Giảng viên phê duyệt vào Lớp SV, bạn sẽ được gán vào{' '}
-              <strong>Lớp học phần (LHP)</strong> và cấp quyền truy cập theo từng bài học (<code className="font-mono">B01..Bxx</code>).
+              bên dưới để gửi yêu cầu. Sau khi Giảng viên phê duyệt, bạn sẽ được gán vào{' '}
+              <strong>Lớp học phần (LHP)</strong> và mở quyền truy cập bài học.
             </p>
 
             {existingRequest?.status === 'rejected' ? (
@@ -393,7 +392,7 @@ export function PendingAccessPage() {
                 className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#A30E0E]/30 bg-[#FFDAD6]/45 p-3.5 text-sm text-[#93000A]"
                 role="alert"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
                   Yêu cầu trước đó của bạn đã bị từ chối lúc{' '}
                   {formatDateTimeVi(existingRequest.reviewedAt)}. Bạn có thể cập
@@ -416,12 +415,14 @@ export function PendingAccessPage() {
                 </label>
                 <input
                   id="req-fullname"
+                  name="displayName"
                   type="text"
+                  autoComplete="name"
                   required
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Nguyễn Minh Khôi"
-                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-4 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-4 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
                 />
               </div>
 
@@ -435,9 +436,10 @@ export function PendingAccessPage() {
                   </label>
                   <select
                     id="req-class"
+                    name="requestedClassId"
                     value={selectedClassId}
                     onChange={(e) => setSelectedClassId(e.target.value)}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F2F4F2] px-4 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:text-sm"
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F2F4F2] px-4 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
                   >
                     {classes.map((cls) => (
                       <option key={cls.id} value={cls.id}>
@@ -456,11 +458,13 @@ export function PendingAccessPage() {
                   </label>
                   <input
                     id="req-student-code"
+                    name="studentCode"
                     type="text"
+                    spellCheck={false}
                     value={studentCode}
                     onChange={(e) => setStudentCode(e.target.value)}
                     placeholder="Ví dụ: YK24099"
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-4 py-2 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-4 py-2 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
                   />
                 </div>
               </div>
@@ -474,11 +478,12 @@ export function PendingAccessPage() {
                 </label>
                 <textarea
                   id="req-note"
+                  name="note"
                   rows={3}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="Ví dụ: Em học nhóm thực hành chiều thứ Tư..."
-                  className="mt-1.5 w-full rounded-lg border border-[#BEC9C6] bg-white px-4 py-2.5 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+                  placeholder="Ví dụ: Em học nhóm thực hành chiều thứ Tư…"
+                  className="mt-1.5 w-full rounded-lg border border-[#BEC9C6] bg-white px-4 py-2.5 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
                 />
               </div>
 
@@ -487,7 +492,7 @@ export function PendingAccessPage() {
                   className="flex items-start gap-2 rounded-lg border border-[#A30E0E]/25 bg-[#FFDAD6]/45 px-4 py-3 text-xs text-[#93000A]"
                   role="alert"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{error}</span>
                 </div>
               ) : null}
@@ -500,7 +505,7 @@ export function PendingAccessPage() {
                 >
                   <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
                   {submitting
-                    ? 'Đang gửi yêu cầu...'
+                    ? 'Đang gửi yêu cầu…'
                     : 'Gửi yêu cầu tham gia lớp'}
                 </button>
                 <button
@@ -514,10 +519,6 @@ export function PendingAccessPage() {
             </form>
           </section>
         )}
-
-        <div className="mt-6">
-          <StudentWorkflowAuditPanel defaultExpanded={false} compact />
-        </div>
       </main>
     </div>
   );

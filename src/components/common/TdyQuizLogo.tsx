@@ -5,10 +5,10 @@ interface TdyQuizLogoProps {
 
 export function TdyQuizLogo({
   className = 'h-8 w-8',
-  variant = 'light',
+  variant = 'teal',
 }: TdyQuizLogoProps) {
-  const bgFill = variant === 'teal' ? '#0B5D56' : '#FFFFFF';
-  const fgStroke = variant === 'teal' ? '#FFFFFF' : '#0B5D56';
+  const primaryColor = variant === 'teal' ? '#0B5D56' : '#FFFFFF';
+  const contrastColor = variant === 'teal' ? '#FFFFFF' : '#0B5D56';
 
   return (
     <svg
@@ -17,26 +17,26 @@ export function TdyQuizLogo({
       className={`rounded-full ${className}`}
       aria-hidden="true"
     >
-      <rect width="100" height="100" rx="50" fill={bgFill} />
+      <circle cx="50" cy="50" r="44" fill={contrastColor} />
       <circle
         cx="50"
         cy="50"
         r="47"
         fill="none"
-        stroke={fgStroke}
+        stroke={primaryColor}
         strokeWidth="6"
       />
+      <circle cx="50" cy="50" r="39" fill={primaryColor} />
       <g
-        transform="translate(15, 18)"
         fill="none"
-        stroke={fgStroke}
-        strokeWidth="6"
+        stroke={contrastColor}
+        strokeWidth="5.6"
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <circle cx="24" cy="38" r="12" />
-        <line x1="36" y1="14" x2="36" y2="50" />
-        <polyline points="46,26 58,38 46,50" />
+        <circle cx="40" cy="55" r="9.6" />
+        <line x1="49.6" y1="34.4" x2="49.6" y2="64.6" />
+        <polyline points="59,45.4 68.6,55 59,64.6" />
       </g>
     </svg>
   );

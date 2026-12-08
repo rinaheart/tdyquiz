@@ -4,6 +4,39 @@ Mọi thay đổi quan trọng của dự án **TdyQuiz** (`https://quiz.tdy.io.
 
 ---
 
+## [v20261208-1315] - 2026-12-08 — Harden Security Run-2, Tái cấu trúc Phase 1A–1D, Đồng bộ 48 Màn hình Stitch & Tổng duyệt UI/UX (`P0`–`P3`)
+
+### 🔒 Bảo mật & Tái cấu trúc Kiến trúc (Security & Phase 1A–1D)
+- **Tách biến môi trường Firebase (`src/services/production/firebaseClient.ts`):** Chuyển sang đọc cấu hình runtime từ `import.meta.env.VITE_FIREBASE_*` và loại bỏ static import `firebase-applet-config.json`.
+- **Khắc phục `/security-audit` Run-2:** Siết phân quyền và ranh giới import/amplify trong `academicHierarchyRepository.ts`, `questionBankRepository.ts`, `questionImportService.ts`, `businessRoutes.ts`, `businessRepositoryShared.ts` và `vite.config.ts`; bổ sung kiểm thử hồi quy D1 tại `tests/integration/securityHardeningRegression.test.ts`.
+- **Hoàn tất Tái cấu trúc Phase 1 (`1A` ⟶ `1D`):**
+  - `1A`: Tách biệt `tests/unit/` và `tests/integration/` (`package.json`: `test:unit`, `test:integration`, `test`, `test:all`).
+  - `1B`: Trích xuất domain dùng chung sang `shared/` (`shared/domain/quiz/index.ts`), kiểm soát biên module qua `tests/unit/layerBoundaries.test.ts`.
+  - `1C`: Áp dụng Route Code Splitting (`src/app/lazyRoute.tsx`: `lazyNamed`, `RouteLoadingFallback`, `RouteChunkErrorBoundary`) kèm `tests/unit/routeCodeSplitting.test.ts`.
+  - `1D`: Di dời toàn bộ tài liệu thiết kế vào `docs/stitch_tdyquiz_uiux_redesign/`, mở rộng đủ **`48` màn hình tham chiếu Stitch** (`24` Desktop `1280px` + `24` Mobile `390px` + `tdyquiz_design_system.md` + `favicon_tdyquiz.svg`), đồng bộ hoàn chỉnh [DESIGN.md](DESIGN.md).
+
+### 🎨 Đồng bộ UI/UX Stitch, Tiếp cận (`axe-core`) & An toàn Thao tác
+- **Chuẩn hóa điều hướng & luồng sử dụng:**
+  - Giới hạn `StudentWorkflowAuditPanel` chỉ hiển thị cho `owner` và `teacher`, ẩn khỏi màn hình sinh viên (`PendingAccessPage.tsx`, `StudentDashboardPage.tsx`) và thu gọn mặc định trên mobile.
+  - Bỏ thanh chuyển chế độ `Ôn tập | Kiểm tra` trùng lặp trong `CatalogPage.tsx`; kiểm định luồng 4 tab sinh viên độc lập qua `tests/unit/studentNavigation.test.ts`.
+  - Đồng bộ `LoginPage.tsx` theo `mobile_chung_01` / `desktop_chung_01` và bổ sung checkbox xác nhận khởi tạo Owner (`#owner-confirm-checkbox`) theo `chung_03`.
+  - Tách 2 dòng thông tin giảng viên / tiến độ / ngưỡng đạt chuẩn và lưới thông số `2×2` trên `CatalogPage.tsx` (`sv_02`, `sv_04`); cân chỉnh khoảng đệm 390px cho `AccessRequestsPage.tsx`, `StateViews.tsx`, `TeacherDashboardPage.tsx`, `TopicPage.tsx`.
+- **Sửa lỗi Tổng duyệt UI (`impeccable` + `web-design-guidelines` + `axe-core v4.14.1`):**
+  - Bổ sung `ConfirmDialog` xác nhận cho 5 thao tác xóa trực tiếp ở `StudentClassesTab.tsx`, `CourseSectionsTab.tsx` và `QuestionBankPage.tsx`.
+  - Bổ sung giao diện thẻ mobile (`md:hidden`, lưới 4 cột chip `min-h-[40px]`) cho `CourseSectionsTab.tsx` theo Stitch `mobile_gv_09`; thêm phân trang `PaginationControls` (`20` mục/trang) cho `AllowlistPage.tsx`, `HistoryPage.tsx`, `StudentClassesTab.tsx` và `CourseSectionsTab.tsx`.
+  - Nâng toàn bộ nút chạm `< 24px` (`CoursesLessonsTab.tsx`, `TeacherDashboardPage.tsx`, `OwnerSetupPage.tsx`) đạt WCAG 2.2 SC 2.5.8; nâng nhãn bottom nav 5 tab mobile GV lên `11px` (`AppShell.tsx`); ẩn 2 tab `(Legacy)` mặc định ở `OwnerSetupPage.tsx` sau nút mở rộng.
+  - Thêm focus trap, `aria-describedby` và `overscroll-contain` cho `ConfirmDialog.tsx`, `ModalDialog.tsx` và bottom sheet mobile của `AttemptPage.tsx`; bổ sung đồng hồ đếm thời gian `MM:SS` và giữ đúng 1 `<h1>` duy nhất trong DOM trên `AttemptPage.tsx`.
+  - Nâng tương phản placeholder toàn cục lên `#525E5C`, thêm `scroll-padding-bottom: 6rem` (`src/index.css`), bổ sung đếm hàng đợi offline + nút `"Thử đồng bộ lại"` (`OfflineIndicator.tsx`, `autosaveQueue.ts`), và chuẩn hóa `transition-[width]`, `aria-hidden="true"`, dấu `…`.
+
+### 🧪 Kiểm định (Verified)
+- `npm run lint` (`tsc --noEmit`): **PASS** (`0` lỗi).
+- `npm run test:unit`: **134/134 PASS** (`9` suites, `0` fail, `0` skipped).
+- `npm run test:integration`: **55/55 PASS** (`0` fail, `0` skipped, gồm D1 Security Hardening Run-2).
+- `npm run build:production` + `npm run verify:bundle:production`: **PASS** (`violations: []`, `0` source maps, `_headers` hợp lệ).
+- `axe-core v4.14.1` + `impeccable detect` Live DOM (`390×844` & `1280×800`, `45` lượt quét + LHP có SV + `5` dialog): **0 vi phạm WCAG**, **0 touch target `< 24×24px`**, **0 tràn ngang**, **0 `low-contrast`**, **0 `undersized-ui-text`**.
+
+---
+
 ## [v20261207-2345] - 2026-12-07 — Hoàn thiện Bộ 25 Màn hình Stitch, Chuẩn hóa Tài liệu & Lộ trình Tái cấu trúc
 
 ### ✨ Tính năng mới (Added)

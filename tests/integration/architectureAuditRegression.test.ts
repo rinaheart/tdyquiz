@@ -124,13 +124,24 @@ test('Architecture Audit Regression: 18 mandatory workflow, 3-level authorizatio
     const linkedClassId = (scRes.json.studentClass as { linkedClassId: string }).linkedClassId;
     assert.ok(linkedClassId);
 
-    // Assign Giảng viên A to manage the linked class so they can approve its pending requests
+    // Assign Giảng viên A to manage the linked class + a dedicated teaching management class
+    const gvMgmtClassRes = await callApi('/api/classes', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: { code: 'GV-YK-MGMT', name: 'Phụ trách Học phần YK', academicYear: '2026-2027' },
+    });
+    assert.equal(gvMgmtClassRes.status, 201);
+    const gvMgmtClassId = (gvMgmtClassRes.json.class as { id: string }).id;
     assert.equal(
       (
         await callApi('/api/owner/teachers', {
           method: 'POST',
           token: 'tok-owner',
-          body: { email: 'gv@tdy.local', displayName: 'Giảng viên A', assignClassIds: [linkedClassId] },
+          body: {
+            email: 'gv@tdy.local',
+            displayName: 'Giảng viên A',
+            assignClassIds: [linkedClassId, gvMgmtClassId],
+          },
         })
       ).status,
       200,
@@ -165,7 +176,12 @@ test('Architecture Audit Regression: 18 mandatory workflow, 3-level authorizatio
     const cMainRes = await callApi('/api/teacher/courses', {
       method: 'POST',
       token: 'tok-owner',
-      body: { code: 'DTH101', title: 'Dịch tễ học', plannedLessonCount: 4 },
+      body: {
+        code: 'DTH101',
+        title: 'Dịch tễ học',
+        plannedLessonCount: 4,
+        classIds: [gvMgmtClassId],
+      },
     });
     const cMainId = (cMainRes.json.course as { id: string }).id;
     await callApi(`/api/teacher/courses/${cMainId}/lessons`, {
@@ -224,7 +240,12 @@ test('Architecture Audit Regression: 18 mandatory workflow, 3-level authorizatio
     const cSmallRes = await callApi('/api/teacher/courses', {
       method: 'POST',
       token: 'tok-owner',
-      body: { code: 'SMALL101', title: 'Môn ít câu', plannedLessonCount: 1 },
+      body: {
+        code: 'SMALL101',
+        title: 'Môn ít câu',
+        plannedLessonCount: 1,
+        classIds: [gvMgmtClassId],
+      },
     });
     const cSmallId = (cSmallRes.json.course as { id: string }).id;
     await callApi(`/api/teacher/courses/${cSmallId}/lessons`, {

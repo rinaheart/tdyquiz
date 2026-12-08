@@ -2,10 +2,10 @@
 
 Nền tảng học tập, ôn luyện và kiểm tra trắc nghiệm học thuật **TdyQuiz** (`https://quiz.tdy.io.vn`), thiết kế **Clean · Academic · Mobile-first**, hỗ trợ hiển thị công thức & bảng số liệu GFM Markdown an toàn XSS. Hệ thống vận hành song song ở **Demo Mode** (100% trình duyệt) và **Staging / Production Mode** trên **Firebase Authentication Spark + Cloudflare Workers + Cloudflare D1**.
 
-- **Phiên bản hiện tại:** `v20261207-2345` (`UTC+7`)
+- **Phiên bản hiện tại:** `v20261208-1315` (`UTC+7`)
 - **Domain Production:** `https://quiz.tdy.io.vn`
 - **Database Schema:** 7 forward-only D1 migrations (`0001`–`0007`), `27` bảng, `7` triggers SQLite append-only
-- **Design System:** [DESIGN.md](DESIGN.md) — đồng bộ 100% bộ `25` màn hình Stitch (`3918464095229248581` & `17794335924667815702`)
+- **Design System:** [DESIGN.md](DESIGN.md) — đồng bộ 100% bộ **`48` màn hình Stitch** (`24` Desktop `1280px` + `24` Mobile `390px`) từ Stitch Projects `3918464095229248581` & `17794335924667815702`
 
 ---
 
@@ -31,7 +31,7 @@ Nền tảng học tập, ôn luyện và kiểm tra trắc nghiệm học thu�
 - **Tách biệt 2 chế độ học vụ rõ ràng:**
   - **Ôn tập (`/catalog?mode=practice`):** Danh sách học phần ⟶ bài học `B01`–`Bxx` ⟶ luyện tập từng bài ⟶ xem đáp án đúng và giải thích chi tiết ngay sau khi nộp.
   - **Kiểm tra (`/catalog?mode=exam`):** Tạo đề tổng hợp `20` hoặc `30` câu cấp học phần (`POST /api/attempts/start-course-exam`, phân bổ cân bằng giữa các bài được phép truy cập), snapshot câu hỏi & `questionVersion` bất biến, áp dụng chính sách `exam_summary_only` (ẩn đáp án đúng & giải thích sau khi nộp).
-- **Làm bài bền bỉ & Tài khoản:** Autosave đơn điệu (`debounce 2000ms`), xử lý xung đột revision (`stale: true`), hàng đợi offline IndexedDB, đánh dấu câu xem lại, callout câu bỏ trống (`03c`), breakdown theo độ khó (`03d`) và trang Tài khoản (`/account`) thống kê chuỗi ngày học.
+- **Làm bài bền bỉ & Tài khoản:** Đồng hồ đếm thời gian (`MM:SS`), autosave đơn điệu (`debounce 2000ms`), xử lý xung đột revision (`stale: true`), hàng đợi offline IndexedDB kèm bộ đếm & nút `"Thử đồng bộ lại"` trên `OfflineIndicator`, bottom sheet danh sách câu hỏi có focus trap, đánh dấu xem lại, callout câu bỏ trống, breakdown theo độ khó và trang Tài khoản (`/account`) thống kê chuỗi ngày học.
 
 ### 2.2. Luồng Giảng viên & Owner (Quản trị Học vụ 4 Tầng & Phân quyền 3 Cấp)
 
@@ -46,8 +46,8 @@ Nền tảng học tập, ôn luyện và kiểm tra trắc nghiệm học thu�
 
 ### 2.3. Bảo mật, Tiếp cận & Toàn vẹn Hệ thống
 
-- **Bảo mật (`SEC-01` ⟶ `SEC-19`):** Cô lập đa giảng viên (`assertTeacherCourseManagePermission`), `block_scope` (`allowlist` vs `global`), pre-validation JWT trước khi kích hoạt JWKS cooldown `30s`, `abort` bài thi đang mở nếu bị thu hồi quyền, chống XSS qua `marked.lexer` + `isSafeMarkdownHref` (tuyệt đối không dùng `dangerouslySetInnerHTML`), fail-closed `503` nếu thiếu `[[ratelimits]]`, và `0` phụ thuộc Firestore/gRPC.
-- **Tiếp cận (WCAG A/AA):** Đạt `0` vi phạm trên `41/41` lượt quét `axe-core` Live DOM (Desktop `1280×800` & Mobile `360×800`), đầy đủ `ModalDialog` focus-trap, `<main>`/`<aside>`/`<h1>` nhất quán và bảng màu 100% Stitch.
+- **Bảo mật (`SEC-01` ⟶ `SEC-19` & Hardening Run-2):** Đọc cấu hình Firebase client an toàn qua `import.meta.env.VITE_FIREBASE_*` (không static import JSON), cô lập đa giảng viên (`assertTeacherCourseManagePermission`), `block_scope` (`allowlist` vs `global`), pre-validation JWT trước khi kích hoạt JWKS cooldown `30s`, `abort` bài thi đang mở nếu bị thu hồi quyền, chống XSS qua `marked.lexer` + `isSafeMarkdownHref` (không dùng `dangerouslySetInnerHTML`), fail-closed `503` nếu thiếu `[[ratelimits]]`, `ConfirmDialog` cho toàn bộ thao tác xóa 4 tầng, và `0` phụ thuộc Firestore/gRPC.
+- **Tiếp cận (WCAG 2.0/2.1/2.2 A & AA):** Đạt `0` vi phạm trên `45+` lượt quét `axe-core v4.14.1` Live DOM (`390×844` Mobile & `1280×800` Desktop, gồm cả LHP có SV & hộp thoại xác nhận), `0` touch target `< 24×24px`, `0` tràn ngang, `0` `low-contrast`, đầy đủ `ConfirmDialog`/`ModalDialog` focus-trap và phân trang `20` mục/trang cho danh sách lớn.
 
 ---
 
@@ -55,14 +55,11 @@ Nền tảng học tập, ôn luyện và kiểm tra trắc nghiệm học thu�
 
 | Hạng mục kiểm định | Lệnh thực thi | Kết quả xác minh gần nhất |
 |---|---|---|
-| TypeScript Strict | `bun run lint` (`tsc --noEmit`) | **PASS** (`0` lỗi) |
-| Unit & Miniflare D1 Tests | `bun run test` (`tsx --test tests/unit/*.test.ts`) | **151/151 PASS** (gồm 18 kịch bản `architectureAuditRegression.test.ts`, `academicHierarchy.test.ts`, `0007` UMS roster) |
-| Utility Suites | `bun x tsx --test src/utils/*.test.ts` | **22/22 PASS** (`9` suites) |
-| Repo Structure & Docs Links | `bun x tsx --test tests/unit/repoStructureAndBarrel.test.ts` | **2/2 PASS** |
-| Local D1 Restore Drill | `bun run restore:drill:local` | **PASS** (`27` bảng, `7` triggers, `0` vi phạm FK) |
-| Config & Dependency Audit | `bun run verify:config`, `verify:staging:config`, `verify:audit` | **PASS** (`0` Firestore/gRPC imports) |
-| Production Bundle & Isolation | `bun run build:production && bun run verify:bundle:production` | **PASS** (`violations: []`, `0` source maps, `_headers` hợp lệ) |
-| WCAG & UI/UX Live DOM | `/axe-core` + `/frontend-design` + Stitch Palette Scan | **41/41 PASS** (`0` vi phạm `axe-core`, `0` mã màu ngoài Stitch) |
+| TypeScript Strict | `npm run lint` (`tsc --noEmit`) | **PASS** (`0` lỗi) |
+| Unit Tests & Kiến trúc | `npm run test:unit` (`tsx --test tests/unit/*.test.ts`) | **134/134 PASS** (`9` suites, gồm boundary `shared/`, lazy route & Stitch nav) |
+| Integration & Miniflare D1 Tests | `npm run test:integration` (`tsx --test tests/integration/*.test.ts`) | **55/55 PASS** (`0` fail, gồm `0007` UMS roster & D1 Security Run-2) |
+| Production Bundle & Isolation | `npm run build:production && npm run verify:bundle:production` | **PASS** (`violations: []`, `0` source maps, `_headers` hợp lệ) |
+| WCAG & UI/UX Live DOM | `axe-core v4.14.1` + `impeccable detect` (`390×844` & `1280×800`) | **45/45+ PASS** (`0` vi phạm `axe-core`, `0` touch `<24px`, `0` tràn ngang, `0` `low-contrast`) |
 
 ---
 
@@ -76,10 +73,11 @@ tdyquiz/
 ├── migrations/                     # SQL migrations forward-only cho Cloudflare D1 (0001 → 0007)
 ├── public/                         # Favicon, PWA icons (192/512/maskable) & Cloudflare _headers
 ├── scripts/                        # Công cụ verify config, dependency audit, setup D1, capacity model, load test, restore drill
+├── shared/                         # Tầng domain thuần runtime-agnostic (shared/domain/quiz/)
 ├── src/                            # Frontend React (app/, components/, data/seed/, hooks/, pages/student/, pages/teacher/, services/, types/, utils/)
-├── tests/                          # Bộ kiểm thử unit & Miniflare D1 (tests/unit/, tests/integration/), smoke worker (tests/smoke/), Playwright E2E (tests/e2e/)
+├── tests/                          # Bộ kiểm thử tách tầng (tests/unit/, tests/integration/, tests/smoke/, tests/e2e/)
 ├── worker/                         # Cloudflare Worker backend (api/, auth/, middleware/, repositories/, services/, utils/)
-├── DESIGN.md                       # Đặc tả Design System TdyQuiz (Stitch Tokens, Typography, Layout)
+├── DESIGN.md                       # Đặc tả Design System TdyQuiz (Stitch Tokens, Typography, 48 màn hình)
 ├── CHANGELOG.md                    # Nhật ký thay đổi theo chuẩn vYYYYMMDD-HHmm (UTC+7)
 ├── HANDOFF.md                      # Tài liệu bàn giao trạng thái phiên làm việc & checklist tiếp theo
 └── package.json                    # Scripts build/test/deploy & cấu hình dependencies
@@ -148,8 +146,10 @@ bun run dev:worker
 | | `bun run build:demo` | Build Demo Mode (`--mode demo-app`, sinh `dist/sw.js` & manifest) |
 | | `bun run build:staging` | Build Staging Mode (`--mode staging-app`) |
 | | `bun run preview` / `clean` | Xem trước `dist/` hoặc dọn `dist` & `server.js` |
-| **Kiểm định & Test** | `bun run lint` | Kiểm tra kiểu TypeScript (`tsc --noEmit`) |
-| | `bun run test` | Chạy toàn bộ test dưới `tests/unit/*.test.ts` (Unit + Miniflare D1) |
+| **Kiểm định & Test** | `bun run lint` / `npm run lint` | Kiểm tra kiểu TypeScript (`tsc --noEmit`) |
+| | `npm run test:unit` | Chạy unit tests (`tests/unit/*.test.ts`) |
+| | `npm run test:integration` | Chạy D1 integration tests (`tests/integration/*.test.ts`) |
+| | `bun run test` / `test:all` | Chạy cả `test:unit` + `test:integration` (và `smoke:worker` với `test:all`) |
 | | `bun run test:e2e` | Chạy Playwright Chromium E2E (`tests/e2e/browserE2e.ts`) |
 | | `bun run smoke:worker` | Smoke test Worker build (`tests/smoke/workerSmoke.ts`) |
 | | `bun run verify:bundle:production` | Kiểm tra `dist/` sạch mock/seed, 0 source maps, đủ `_headers` |
@@ -180,9 +180,7 @@ bun run dev:worker
 ## 8. Hệ thống Thiết kế (Stitch Design System)
 
 - Đặc tả token màu, typography, spacing, bo góc phẳng học thuật và ánh xạ UI chi tiết nằm tại [DESIGN.md](DESIGN.md).
-- Thư mục [`docs/stitch_tdyquiz_uiux_redesign/`](docs/stitch_tdyquiz_uiux_redesign/README.md) lưu trữ đầy đủ **`25` tệp HTML tham chiếu** được đồng bộ qua Stitch MCP:
-  - **Project chính (`3918464095229248581` — `14` màn hình):** Luồng Sinh viên `00`–`05` (`03b` làm bài trực tiếp, `03c` bảng câu hỏi & nộp bài, `03d` kết quả & giải thích) và Quản trị Owner/Teacher `01`–`05`.
-  - **Project mở rộng (`17794335924667815702` — `11` màn hình):** Các trạng thái bổ sung & responsive Mobile/Desktop (`00b` Pending, `00c` Blocked, `01m`–`05m`, `Owner 01b`–`Owner 05b`).
+- Thư mục [`docs/stitch_tdyquiz_uiux_redesign/`](docs/stitch_tdyquiz_uiux_redesign/README.md) lưu trữ đầy đủ **`48` tệp HTML tham chiếu** (`24` màn hình Desktop `1280px` + `24` màn hình Mobile `390px`), kèm `tdyquiz_design_system.md` và `favicon_tdyquiz.svg` đồng bộ sang Lucide Icons.
 
 ---
 
@@ -200,6 +198,7 @@ bun run dev:worker
 - [`docs/architecture/D1_MIGRATION_STANDARDIZATION_PLAN.md`](docs/architecture/D1_MIGRATION_STANDARDIZATION_PLAN.md) — Kế hoạch chuẩn hóa D1 migration forward-only
 - [`docs/architecture/ARCHITECTURE_DECISION_RECORD.md`](docs/architecture/ARCHITECTURE_DECISION_RECORD.md) — Nhật ký quyết định kiến trúc (ADR)
 - [`docs/architecture/FREE_TIER_OPTIONS.md`](docs/architecture/FREE_TIER_OPTIONS.md) — Đánh giá giới hạn Cloudflare Workers/D1 & Firebase Spark Free Tier
+- [`docs/architecture/PHASE_0_RESTRUCTURING_BASELINE.md`](docs/architecture/PHASE_0_RESTRUCTURING_BASELINE.md) · `Phase 1A–1D` ([1A](docs/architecture/PHASE_1A_TEST_LAYER_SEPARATION.md) · [1B](docs/architecture/PHASE_1B_SHARED_LAYER_EXTRACTION.md) · [1C](docs/architecture/PHASE_1C_ROUTE_CODE_SPLITTING_REPORT.md) · [1D](docs/architecture/PHASE_1D_DOCS_STITCH_RELOCATION_REPORT.md)) — Báo cáo tái cấu trúc codebase & Stitch relocation
 
 ### Vận hành, Triển khai & Go-Live Runbooks
 - [`docs/runbooks/DEMO_GUIDE.md`](docs/runbooks/DEMO_GUIDE.md) — Hướng dẫn sử dụng Demo Mode

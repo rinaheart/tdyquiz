@@ -242,3 +242,36 @@ test('Demo Mode MockDataService.previewQuestionImport supports UTF-8 BOM CSV wit
   assert.equal(preview.rows[1].isValid, false);
   assert.match(preview.rows[1].errors[0] ?? '', /bị trùng/);
 });
+
+test('validateAndBuildQuestionImportPreview caps defaultTopicId length and prevents per-row topicId response amplification', () => {
+  const topicsById = new Map([
+    [
+      'topic-cell-bio',
+      { id: 'topic-cell-bio', courseId: 'c1', title: 'Sinh học tế bào' },
+    ],
+  ]);
+
+  assert.throws(
+    () =>
+      validateAndBuildQuestionImportPreview({
+        format: 'json',
+        content: JSON.stringify([{}]),
+        defaultTopicId: 'x'.repeat(129),
+        topicsById,
+      }),
+    /defaultTopicId/,
+  );
+
+  const oversizedRowTopicId = 'y'.repeat(10000);
+  const res = validateAndBuildQuestionImportPreview({
+    format: 'json',
+    content: JSON.stringify(
+      Array.from({ length: 50 }, () => ({ topic_id: oversizedRowTopicId })),
+    ),
+    topicsById,
+  });
+  assert.equal(res.invalidCount, 50);
+  assert.equal(res.rows[0].topicId?.length, 128);
+  assert.match(res.rows[0].errors[0] ?? '', /không được vượt quá 128 ký tự/);
+  assert.ok(JSON.stringify(res).length < 50_000);
+});

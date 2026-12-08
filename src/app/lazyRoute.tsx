@@ -121,7 +121,7 @@ export function lazyNamed<
 }
 
 export function RouteLoadingFallback({
-  label = 'Đang tải trang...',
+  label = 'Đang tải trang…',
 }: {
   label?: string;
 }) {

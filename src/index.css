@@ -43,7 +43,20 @@
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
     color: var(--color-ink);
+    scroll-padding-bottom: 6rem;
+    caret-color: #00443E;
     -webkit-text-size-adjust: 100%;
+  }
+
+  ::selection {
+    background-color: #CAE5E0;
+    color: #00443E;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #525E5C;
+    opacity: 1;
   }
 
   h1,

@@ -396,8 +396,8 @@ export function CoursesLessonsTab() {
                     onClick={() => void handleSyncLessons()}
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
                   >
-                    <Save className="h-4 w-4" />
-                    {savingLessons ? 'Đang đồng bộ...' : `Lưu ${parsedPreview.lessons.length} bài học`}
+                    <Save className="h-4 w-4" aria-hidden="true" />
+                    {savingLessons ? 'Đang đồng bộ…' : `Lưu ${parsedPreview.lessons.length} bài học`}
                   </button>
                 </div>
               ) : null}
@@ -407,7 +407,7 @@ export function CoursesLessonsTab() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#191C1C]">
                     <ListChecks className="h-4 w-4 text-[#00443E]" aria-hidden="true" />
-                    Danh sách Bài học đã đồng bộ &amp; Phân quyền truy cập từng bài ({lessons.length})
+                    Danh sách Bài học đã đồng bộ &amp; Phân quyền truy cập từng bài (<span className="tabular-nums">{lessons.length}</span>)
                   </h3>
                   <span className="text-[11px] text-[#3F4947]">
                     Bấm vào trạng thái mỗi bài để <strong>Mở quyền</strong> hoặc <strong>Khóa</strong> đối với sinh viên
@@ -438,8 +438,8 @@ export function CoursesLessonsTab() {
                                 {l.lessonName}
                               </span>
                             </div>
-                            <p className="mt-0.5 text-[11px] text-[#3F4947]">
-                              Ngân hàng: <strong className="font-mono">{l.questionCount}</strong> câu
+                            <p className="mt-0.5 text-[11px] text-[#3F4947] tabular-nums">
+                              Ngân hàng: <strong className="font-mono tabular-nums">{l.questionCount}</strong> câu
                             </p>
                           </div>
                           <button
@@ -447,9 +447,9 @@ export function CoursesLessonsTab() {
                             data-testid={`toggle-lesson-lock-${l.lessonCode}`}
                             disabled={isToggling}
                             onClick={() => void handleToggleLessonLock(l)}
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${isLocked
-                                ? 'bg-[#FFDAD6] text-[#93000A] hover:bg-[#FFB4AB]/60'
-                                : 'bg-[#CAE5E0] text-[#223C39] hover:bg-[#B2D8D1]'
+                            className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${isLocked
+                                ? 'border-[#A30E0E]/25 bg-[#FFDAD6] text-[#93000A] hover:border-[#A30E0E]/50'
+                                : 'border-[#00443E]/15 bg-[#CAE5E0] text-[#223C39] hover:border-[#00443E]/40'
                               }`}
                             title={
                               isLocked
@@ -459,12 +459,12 @@ export function CoursesLessonsTab() {
                           >
                             {isLocked ? (
                               <>
-                                <Lock className="h-3 w-3" aria-hidden="true" />
+                                <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
                                 <span>Đang khóa</span>
                               </>
                             ) : (
                               <>
-                                <LockOpen className="h-3 w-3" aria-hidden="true" />
+                                <LockOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
                                 <span>Đã mở quyền</span>
                               </>
                             )}

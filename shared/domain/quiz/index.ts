@@ -523,8 +523,9 @@ export function evaluateThreeLevelTopicAccess(params: {
   isCourseLocked: boolean;
   isStaff: boolean;
   enrollments: EnrollmentLessonAccessScope[];
+  hasActiveSections?: boolean;
 }): TopicAccessEvaluation {
-  const { topicId, isCourseLocked, isStaff, enrollments } = params;
+  const { topicId, isCourseLocked, isStaff, enrollments, hasActiveSections } = params;
 
   if (isCourseLocked) {
     return {
@@ -538,6 +539,12 @@ export function evaluateThreeLevelTopicAccess(params: {
   }
 
   if (enrollments.length === 0) {
+    if (hasActiveSections) {
+      return {
+        isLocked: true,
+        lockReason: 'Chưa được mở quyền truy cập bài học này trong Lớp học phần (LHP).',
+      };
+    }
     // Student accessed course via legacy course_classes -> unlocked unless course-locked
     return { isLocked: false };
   }

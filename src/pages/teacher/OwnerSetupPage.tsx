@@ -38,10 +38,12 @@ type SetupTab =
   | 'curriculum';
 
 export function OwnerSetupPage() {
-  const { user, dataService } = useAppServices();
+  const { user, isDemoMode, dataService } = useAppServices();
   const isOwner = user?.role === 'owner';
+  const canRevealLegacy = isOwner || isDemoMode;
 
   const [activeTab, setActiveTab] = useState<SetupTab>('student-classes');
+  const [showLegacyTabs, setShowLegacyTabs] = useState(false);
   const [classes, setClasses] = useState<DemoClass[]>([]);
   const [teachers, setTeachers] = useState<TeacherAccountSummary[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -451,15 +453,18 @@ export function OwnerSetupPage() {
           ) : null}
         </div>
 
-        <StudentWorkflowAuditPanel
-          defaultExpanded={true}
-          onNavigateTab={(tab) => setActiveTab(tab)}
-        />
+        {user?.role === 'owner' || user?.role === 'teacher' ? (
+          <StudentWorkflowAuditPanel
+            viewerRole={user.role}
+            defaultExpanded={false}
+            onNavigateTab={(tab) => setActiveTab(tab)}
+          />
+        ) : null}
 
         {/* Navigation Tabs — horizontal snap rail on mobile, wrapping on md+ */}
-        <div className="relative">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div
-            className="no-scrollbar flex flex-nowrap snap-x gap-1.5 overflow-x-auto rounded-lg bg-[#F2F4F2] p-1 md:flex-wrap"
+            className="no-scrollbar flex flex-1 flex-nowrap snap-x gap-1.5 overflow-x-auto rounded-lg bg-[#F2F4F2] p-1 md:flex-wrap"
             role="tablist"
             aria-label="Khu vực thiết lập"
             onKeyDown={(event) => {
@@ -479,9 +484,11 @@ export function OwnerSetupPage() {
             }}
           >
             <button
+              id="setup-tab-student-classes"
               type="button"
               role="tab"
               aria-selected={activeTab === 'student-classes'}
+              aria-controls="setup-panel-active"
               onClick={() => setActiveTab('student-classes')}
               className={`inline-flex min-h-[40px] shrink-0 snap-start items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${activeTab === 'student-classes'
                   ? 'bg-[#00443E] text-white shadow-xs'
@@ -492,9 +499,11 @@ export function OwnerSetupPage() {
               Lớp SV
             </button>
             <button
+              id="setup-tab-courses-lessons"
               type="button"
               role="tab"
               aria-selected={activeTab === 'courses-lessons'}
+              aria-controls="setup-panel-active"
               onClick={() => setActiveTab('courses-lessons')}
               className={`inline-flex min-h-[40px] shrink-0 snap-start items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${activeTab === 'courses-lessons'
                   ? 'bg-[#00443E] text-white shadow-xs'
@@ -505,9 +514,11 @@ export function OwnerSetupPage() {
               Học phần &amp; Bài (B01..B08)
             </button>
             <button
+              id="setup-tab-sections"
               type="button"
               role="tab"
               aria-selected={activeTab === 'sections'}
+              aria-controls="setup-panel-active"
               onClick={() => setActiveTab('sections')}
               className={`inline-flex min-h-[40px] shrink-0 snap-start items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${activeTab === 'sections'
                   ? 'bg-[#00443E] text-white shadow-xs'
@@ -517,37 +528,47 @@ export function OwnerSetupPage() {
               <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
               Lớp học phần (LHP)
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'classes'}
-              onClick={() => setActiveTab('classes')}
-              className={`inline-flex min-h-[40px] shrink-0 snap-start items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${activeTab === 'classes'
-                  ? 'bg-[#00443E] text-white shadow-xs'
-                  : 'text-[#3F4947] hover:bg-white/70 hover:text-[#191C1C]'
-                }`}
-            >
-              <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Lớp học (Legacy · {classes.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'curriculum'}
-              onClick={() => setActiveTab('curriculum')}
-              className={`inline-flex min-h-[40px] shrink-0 snap-start items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${activeTab === 'curriculum'
-                  ? 'bg-[#00443E] text-white shadow-xs'
-                  : 'text-[#3F4947] hover:bg-white/70 hover:text-[#191C1C]'
-                }`}
-            >
-              <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Cấu trúc cũ (Legacy · {courses.length})
-            </button>
+            {showLegacyTabs || activeTab === 'classes' || activeTab === 'curriculum' ? (
+              <>
+                <button
+                  id="setup-tab-classes"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'classes'}
+                  aria-controls="setup-panel-active"
+                  onClick={() => setActiveTab('classes')}
+                  className={`inline-flex min-h-[40px] shrink-0 snap-start items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${activeTab === 'classes'
+                      ? 'bg-[#00443E] text-white shadow-xs'
+                      : 'text-[#3F4947] hover:bg-white/70 hover:text-[#191C1C]'
+                    }`}
+                >
+                  <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Lớp học (Legacy · {classes.length})
+                </button>
+                <button
+                  id="setup-tab-curriculum"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'curriculum'}
+                  aria-controls="setup-panel-active"
+                  onClick={() => setActiveTab('curriculum')}
+                  className={`inline-flex min-h-[40px] shrink-0 snap-start items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${activeTab === 'curriculum'
+                      ? 'bg-[#00443E] text-white shadow-xs'
+                      : 'text-[#3F4947] hover:bg-white/70 hover:text-[#191C1C]'
+                    }`}
+                >
+                  <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Cấu trúc cũ (Legacy · {courses.length})
+                </button>
+              </>
+            ) : null}
             {isOwner ? (
               <button
+                id="setup-tab-teachers"
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'teachers'}
+                aria-controls="setup-panel-active"
                 onClick={() => setActiveTab('teachers')}
                 className={`inline-flex min-h-[40px] shrink-0 snap-start items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:px-4 sm:text-sm ${activeTab === 'teachers'
                     ? 'bg-[#00443E] text-white shadow-xs'
@@ -559,8 +580,31 @@ export function OwnerSetupPage() {
               </button>
             ) : null}
           </div>
+          {canRevealLegacy ? (
+            <button
+              type="button"
+              onClick={() => {
+                setShowLegacyTabs((prev) => {
+                  const next = !prev;
+                  if (!next && (activeTab === 'classes' || activeTab === 'curriculum')) {
+                    setActiveTab('student-classes');
+                  }
+                  return next;
+                });
+              }}
+              className="inline-flex min-h-[40px] shrink-0 items-center rounded-lg border border-[#BEC9C6] bg-white px-3 text-xs font-medium text-[#3F4947] hover:bg-[#F2F4F2] whitespace-nowrap"
+            >
+              {showLegacyTabs ? 'Ẩn dữ liệu cũ' : 'Mở dữ liệu cũ (Legacy)'}
+            </button>
+          ) : null}
         </div>
 
+        <div
+          id="setup-panel-active"
+          role="tabpanel"
+          aria-labelledby={`setup-tab-${activeTab}`}
+          className="space-y-6"
+        >
         {activeTab === 'student-classes' ? (
           <StudentClassesTab />
         ) : activeTab === 'courses-lessons' ? (
@@ -574,7 +618,7 @@ export function OwnerSetupPage() {
             className="flex items-center gap-2 rounded-lg border border-[#BEC9C6] bg-[#CAE5E0] px-4 py-3 text-sm text-[#00443E]"
             role="status"
           >
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{notice}</span>
           </div>
         ) : null}
@@ -584,14 +628,14 @@ export function OwnerSetupPage() {
             className="flex items-start gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-4 py-3 text-sm text-[#93000A]"
             role="alert"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </div>
         ) : null}
 
         {activeTab === 'classes' || activeTab === 'curriculum' || activeTab === 'teachers' ? (
           loading ? (
-            <LoadingState label="Đang tải cấu hình lớp học và học phần..." />
+            <LoadingState label="Đang tải cấu hình lớp học và học phần…" />
           ) : activeTab === 'classes' ? (
             <section className="rounded-lg border border-[#BEC9C6] bg-white p-5 sm:p-6 space-y-4">
               <div className="rounded-lg border border-[#BEC9C6] bg-[#CAE5E0]/70 p-4 text-xs text-[#00443E]">
@@ -891,11 +935,11 @@ export function OwnerSetupPage() {
                       <p className="text-xs font-medium text-[#191C1C]">
                         Lớp được phép truy cập học phần
                       </p>
-                      <div className="mt-1.5 flex flex-wrap gap-3 rounded-lg border border-[#BEC9C6] p-2.5">
+                      <div className="mt-1.5 flex flex-wrap gap-2 rounded-lg border border-[#BEC9C6] p-2.5">
                         {classes.map((cls) => (
                           <label
                             key={cls.id}
-                            className="flex cursor-pointer items-center gap-1.5 text-xs"
+                            className="flex min-h-[36px] cursor-pointer items-center gap-2 rounded-md border border-[#ECEEED] bg-[#F8FAF8] px-2.5 py-1 text-xs"
                           >
                             <input
                               type="checkbox"
@@ -907,7 +951,7 @@ export function OwnerSetupPage() {
                                   setCourseClassIds
                                 )
                               }
-                              className="h-4 w-4 rounded border-[#BEC9C6] text-[#00443E]"
+                              className="h-6 w-6 rounded border-[#BEC9C6] text-[#00443E]"
                             />
                             <span className="font-mono">{cls.code}</span>
                           </label>
@@ -961,7 +1005,7 @@ export function OwnerSetupPage() {
                         {classes.map((cls) => (
                           <label
                             key={cls.id}
-                            className="flex cursor-pointer items-center gap-2 text-xs text-[#191C1C]"
+                            className="flex min-h-[38px] cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-xs text-[#191C1C] hover:bg-[#F8FAF8]"
                           >
                             <input
                               type="checkbox"
@@ -973,7 +1017,7 @@ export function OwnerSetupPage() {
                                   setMappingClassIds
                                 )
                               }
-                              className="h-4 w-4 rounded border-[#BEC9C6] text-[#00443E]"
+                              className="h-6 w-6 rounded border-[#BEC9C6] text-[#00443E]"
                             />
                             <span className="font-mono font-semibold text-[#00443E]">
                               {cls.code}
@@ -1279,6 +1323,7 @@ export function OwnerSetupPage() {
         onConfirm={() => void handleConfirmArchiveClass()}
         onCancel={() => setArchiveTarget(null)}
       />
+        </div>
     </AppShell>
   );
 }

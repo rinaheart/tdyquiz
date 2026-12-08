@@ -281,3 +281,16 @@ export async function purgeStalePendingResponses(
   }
   return expiredKeys.length;
 }
+
+export async function countAllPendingResponses(
+  nowMs = Date.now(),
+): Promise<number> {
+  const allItems = await runStoreOp<QueuedResponseRecord[]>(
+    'readonly',
+    [],
+    async (store) =>
+      readIdbRequest(store.getAll() as IDBRequest<QueuedResponseRecord[]>),
+  );
+  return allItems.filter((item) => nowMs - item.queuedAt <= AUTOSAVE_QUEUE_TTL_MS)
+    .length;
+}

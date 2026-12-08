@@ -5,9 +5,10 @@ import { ModalDialog } from './ModalDialog';
 
 interface PWAInstallButtonProps {
   variant?: 'sidebar' | 'compact' | 'outline';
+  className?: string;
 }
 
-export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps) {
+export function PWAInstallButton({ variant = 'sidebar', className = '' }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
@@ -34,7 +35,7 @@ export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps)
     variant === 'compact'
       ? 'inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-[#00443E]/20 bg-[#CAE5E0]/70 px-3 py-1.5 text-xs font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#CAE5E0] whitespace-nowrap'
       : variant === 'outline'
-        ? 'inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-[#BEC9C6]/60 bg-white px-7 py-2.5 text-[15px] font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#F2F4F2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] whitespace-nowrap sm:min-h-[48px] sm:w-auto'
+        ? 'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-[#BEC9C6]/60 bg-white px-8 py-2 text-[15px] font-semibold text-[#00443E] transition-colors duration-100 ease-out hover:bg-[#F2F4F2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] whitespace-nowrap md:min-h-[48px]'
         : 'flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-[#00443E]/20 bg-[#CAE5E0]/60 px-4 py-2 text-xs font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#CAE5E0] focus-visible:outline-2 focus-visible:outline-[#00443E] whitespace-nowrap';
 
   const handleClick = () => {
@@ -52,7 +53,7 @@ export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps)
       <button
         type="button"
         onClick={handleClick}
-        className={buttonClasses}
+        className={`${buttonClasses} ${className}`.trim()}
         aria-label={label}
       >
         <Download className="h-4 w-4 shrink-0" aria-hidden="true" />

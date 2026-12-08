@@ -206,7 +206,7 @@ export function ResultPage() {
                         aria-label="Tỷ lệ điểm đạt được"
                       >
                         <div
-                          className={`h-full rounded-full transition-all duration-300 ${result.passed ? 'bg-[#00443E]' : 'bg-[#A30E0E]'
+                          className={`h-full rounded-full transition-[width] duration-300 ${result.passed ? 'bg-[#00443E]' : 'bg-[#A30E0E]'
                             }`}
                           style={{
                             width: `${Math.min(100, Math.max(0, result.scorePercent))}%`,

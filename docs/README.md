@@ -4,7 +4,7 @@ Thư mục `docs/` lưu trữ toàn bộ tài liệu kiến trúc, bảo mật, 
 
 - **Tài liệu gốc ở thư mục root dự án:**
   - [README.md](../README.md) — Điểm vào chính, hướng dẫn cài đặt, scripts và cấu trúc repo
-  - [DESIGN.md](../DESIGN.md) — Đặc tả Design System TdyQuiz & ánh xạ `25` màn hình Stitch
+  - [DESIGN.md](../DESIGN.md) — Đặc tả Design System TdyQuiz & ánh xạ `48` màn hình Stitch (`24` Desktop + `24` Mobile)
   - [CHANGELOG.md](../CHANGELOG.md) — Nhật ký thay đổi toàn bộ phiên bản
   - [HANDOFF.md](../HANDOFF.md) — Tóm tắt bàn giao phiên làm việc
 
@@ -32,7 +32,7 @@ Thư mục `docs/` lưu trữ toàn bộ tài liệu kiến trúc, bảo mật, 
 | **Slice 1A** | *(Triển khai trực tiếp từ Phase 0)* | [PHASE_1A_TEST_LAYER_SEPARATION.md](architecture/PHASE_1A_TEST_LAYER_SEPARATION.md) |
 | **Slice 1B** | [PHASE_1B_EXTRACTION_PLAN.md](architecture/PHASE_1B_EXTRACTION_PLAN.md) | [PHASE_1B_SHARED_LAYER_EXTRACTION.md](architecture/PHASE_1B_SHARED_LAYER_EXTRACTION.md) |
 | **Slice 1C** | [PHASE_1C_ROUTE_CODE_SPLITTING_PLAN.md](architecture/PHASE_1C_ROUTE_CODE_SPLITTING_PLAN.md) | [PHASE_1C_ROUTE_CODE_SPLITTING_REPORT.md](architecture/PHASE_1C_ROUTE_CODE_SPLITTING_REPORT.md) |
-| **Slice 1D** | [PHASE_1D_DOCS_STITCH_RELOCATION_PLAN.md](architecture/PHASE_1D_DOCS_STITCH_RELOCATION_PLAN.md) | `architecture/PHASE_1D_DOCS_STITCH_RELOCATION_REPORT.md` *(tạo ở commit báo cáo cuối Slice 1D)* |
+| **Slice 1D** | [PHASE_1D_DOCS_STITCH_RELOCATION_PLAN.md](architecture/PHASE_1D_DOCS_STITCH_RELOCATION_PLAN.md) | [PHASE_1D_DOCS_STITCH_RELOCATION_REPORT.md](architecture/PHASE_1D_DOCS_STITCH_RELOCATION_REPORT.md) |
 
 ### 1.3. Tham chiếu Thiết kế UI/UX (`docs/stitch_tdyquiz_uiux_redesign/`)
 - [stitch_tdyquiz_uiux_redesign/README.md](stitch_tdyquiz_uiux_redesign/README.md) — Chỉ mục đầy đủ `48` màn hình HTML tĩnh Stitch (`24` Desktop + `24` Mobile, hệ icon Lucide) dùng làm tham chiếu thiết kế, không phải runtime code và không đưa vào production bundle.

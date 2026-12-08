@@ -341,7 +341,7 @@ test('lazyNamed, RouteLoadingFallback, and RouteChunkErrorBoundary preserve cont
   assert.match(fallbackHtml, /bg-\[#F8FAF8\]/);
   assert.match(fallbackHtml, /role="status"/);
   assert.match(fallbackHtml, /aria-live="polite"/);
-  assert.match(fallbackHtml, /Đang tải trang\.\.\./);
+  assert.match(fallbackHtml, /Đang tải trang…/);
 
   const chunkDerived = RouteChunkErrorBoundary.getDerivedStateFromError(
     new Error('Failed to fetch dynamically imported module'),

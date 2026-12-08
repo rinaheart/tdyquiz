@@ -354,13 +354,10 @@ export async function resolveTeacherManagedCourseIds(
     .prepare(
       `SELECT DISTINCT co.id AS course_id
        FROM courses co
-       LEFT JOIN course_classes cc ON cc.course_id = co.id
-       LEFT JOIN classes c ON c.id = cc.class_id AND c.is_archived = 0
+       INNER JOIN course_classes cc ON cc.course_id = co.id
+       INNER JOIN classes c ON c.id = cc.class_id AND c.is_archived = 0
        WHERE co.is_archived = 0
-         AND (
-           c.owner_teacher_id = ?1
-           OR NOT EXISTS (SELECT 1 FROM course_classes cc2 WHERE cc2.course_id = co.id)
-         )`,
+         AND c.owner_teacher_id = ?1`,
     )
     .bind(principal.userId)
     .all<{ course_id: string }>();
@@ -493,7 +490,13 @@ export async function resolveAccessibleCourseIds(
            AND cm.membership_status = 'active'
            AND cl.is_archived = 0
            AND c.is_published = 1
-           AND c.is_archived = 0`,
+           AND c.is_archived = 0
+           AND NOT EXISTS (
+             SELECT 1
+             FROM course_sections cs_act
+             WHERE cs_act.course_id = c.id
+               AND cs_act.status = 'active'
+           )`,
       )
       .bind(principal.userId)
       .all<{ course_id: string }>();
@@ -744,23 +747,35 @@ export async function buildTopicAccessResolverForPrincipal(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
 ): Promise<(courseId: string, topicId: string) => TopicAccessEvaluation> {
-  const [courseLocksMap, sectionUnlocksMap, enrollmentUnlocksMap, activeEnrollmentsRes] =
-    await Promise.all([
-      readCourseLockedTopicIdsMap(db),
-      readSectionUnlockedTopicIdsMap(db),
-      readEnrollmentUnlockedTopicIdsMap(db),
-      db
-        .prepare(
-          `SELECT se.id AS enrollment_id, se.section_id, cs.course_id
-           FROM section_enrollments se
-           INNER JOIN course_sections cs ON cs.id = se.section_id
-           WHERE se.email = ?1
-             AND se.status = 'active'
-             AND cs.status = 'active'`,
-        )
-        .bind(principal.email)
-        .all<{ enrollment_id: string; section_id: string; course_id: string }>(),
-    ]);
+  const [
+    courseLocksMap,
+    sectionUnlocksMap,
+    enrollmentUnlocksMap,
+    activeEnrollmentsRes,
+    activeSectionCoursesRes,
+  ] = await Promise.all([
+    readCourseLockedTopicIdsMap(db),
+    readSectionUnlockedTopicIdsMap(db),
+    readEnrollmentUnlockedTopicIdsMap(db),
+    db
+      .prepare(
+        `SELECT se.id AS enrollment_id, se.section_id, cs.course_id
+         FROM section_enrollments se
+         INNER JOIN course_sections cs ON cs.id = se.section_id
+         WHERE se.email = ?1
+           AND se.status = 'active'
+           AND cs.status = 'active'`,
+      )
+      .bind(principal.email)
+      .all<{ enrollment_id: string; section_id: string; course_id: string }>(),
+    db
+      .prepare(
+        `SELECT DISTINCT course_id
+         FROM course_sections
+         WHERE status = 'active'`,
+      )
+      .all<{ course_id: string }>(),
+  ]);
 
   const enrollmentsByCourse = new Map<
     string,
@@ -775,6 +790,9 @@ export async function buildTopicAccessResolverForPrincipal(
     enrollmentsByCourse.set(row.course_id, arr);
   }
 
+  const activeSectionCourseIds = new Set(
+    (activeSectionCoursesRes.results ?? []).map((row) => row.course_id),
+  );
   const isStaff = principal.role === 'owner' || principal.role === 'teacher';
 
   return (courseId: string, topicId: string) => {
@@ -787,6 +805,7 @@ export async function buildTopicAccessResolverForPrincipal(
       isCourseLocked,
       isStaff,
       enrollments,
+      hasActiveSections: activeSectionCourseIds.has(courseId),
     });
   };
 }

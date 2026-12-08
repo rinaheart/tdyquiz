@@ -329,7 +329,7 @@ export function TopicPage() {
         ) : topic ? (
           <>
             {/* Topic Summary Card */}
-            <section className="rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs sm:p-6">
+            <section className="rounded-xl border border-[#BEC9C6]/70 bg-white p-4 shadow-xs sm:p-6">
               <p className="text-xs font-semibold leading-relaxed text-[#00443E]">
                 <span>{topic.courseTitle}</span>
                 <span aria-hidden="true"> / </span>
@@ -459,28 +459,28 @@ export function TopicPage() {
             ) : null}
 
             {/* Practice Quiz Configuration Card */}
-            <section className="rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEEED] pb-4">
+            <section className="rounded-xl border border-[#BEC9C6]/70 bg-white p-4 shadow-xs sm:p-6">
+              <div className="flex items-start justify-between gap-2.5 border-b border-[#ECEEED] pb-4">
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-lg font-bold tracking-tight text-[#191C1C]">
+                  <h2 className="text-base font-bold leading-snug tracking-tight text-[#191C1C] text-balance sm:text-lg">
                     Cấu hình bài luyện tập
                   </h2>
-                  <p className="mt-0.5 text-xs text-[#3F4947] tabular-nums">
+                  <p className="mt-1 text-xs leading-snug text-[#3F4947] text-pretty tabular-nums">
                     {autoFeasibleConfig?.isAdjusted && shortages.length === 0 ? (
                       <>
                         Tự động tối ưu{' '}
                         <strong className="font-semibold text-[#00443E]">
                           {questionCount} câu
                         </strong>{' '}
-                        khớp ngân hàng đề ({ratios.easy}% Dễ · {ratios.medium}%
-                        TB · {ratios.hard}% Khó) · Đạt từ{' '}
+                        ({ratios.easy}% Dễ · {ratios.medium}% TB ·{' '}
+                        {ratios.hard}% Khó) · Đạt từ{' '}
                         {topic.defaultPassThresholdPercent ??
                           DEFAULT_QUIZ_CONFIG.passThresholdPercent}
                         %
                       </>
                     ) : (
                       <>
-                        Đang chọn {questionCount} câu · 4 lựa chọn · Đạt từ{' '}
+                        {questionCount} câu · 4 lựa chọn · Đạt từ{' '}
                         {topic.defaultPassThresholdPercent ??
                           DEFAULT_QUIZ_CONFIG.passThresholdPercent}
                         %
@@ -491,13 +491,18 @@ export function TopicPage() {
                 <button
                   type="button"
                   onClick={() => setShowConfigEditor((v) => !v)}
-                  className="inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-md border border-[#BEC9C6]/85 bg-white px-3.5 py-2 text-xs font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#F2F4F2]"
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-[#BEC9C6]/85 bg-[#F8FAF8] px-3 py-1.5 text-xs font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#F2F4F2] whitespace-nowrap sm:bg-white sm:px-3.5"
                 >
                   <SlidersHorizontal
-                    className="h-3.5 w-3.5"
+                    className="h-3.5 w-3.5 shrink-0"
                     aria-hidden="true"
                   />
-                  <span>{showConfigEditor ? 'Ẩn tùy chỉnh' : 'Tùy chỉnh tỷ lệ'}</span>
+                  <span className="sm:hidden">
+                    {showConfigEditor ? 'Ẩn' : 'Tùy chỉnh'}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {showConfigEditor ? 'Ẩn tùy chỉnh' : 'Tùy chỉnh tỷ lệ'}
+                  </span>
                 </button>
               </div>
 
@@ -656,7 +661,7 @@ export function TopicPage() {
                   data-testid="shortage-warning"
                 >
                   <div className="flex items-start gap-3">
-                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#A30E0E]" />
+                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#A30E0E]" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
                       <h3 className="text-sm font-bold text-[#93000A]">
                         Không đủ câu hỏi để sinh đề theo cấu hình hiện tại
@@ -679,7 +684,7 @@ export function TopicPage() {
                         <button
                           type="button"
                           onClick={handleApplyFeasibleConfig}
-                          className="mt-3 inline-flex min-h-[38px] items-center justify-center rounded-md bg-[#00443E] px-4 py-1.5 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                          className="mt-3 inline-flex min-h-[40px] items-center justify-center rounded-md bg-[#00443E] px-4 py-1.5 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
                         >
                           Chuyển về phương án khả thi ({autoFeasibleConfig.questionCount} câu)
                         </button>
@@ -711,7 +716,7 @@ export function TopicPage() {
                   <Play className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
                   <span>
                     {starting
-                      ? 'Đang tạo đề...'
+                      ? 'Đang tạo đề…'
                       : topic.inProgressAttemptId
                         ? `Tạo bài mới (${questionCount} câu)`
                         : `Bắt đầu làm bài (${questionCount} câu)`}

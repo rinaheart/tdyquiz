@@ -187,7 +187,7 @@ export function AccountPage() {
                     <div
                       role="img"
                       aria-label={`Ảnh đại diện ${user?.displayName ?? 'Tài khoản'}`}
-                      className="flex h-16 w-16 items-center justify-center rounded-full bg-[#00443E] font-display text-xl font-bold text-white"
+                      className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#00443E] bg-transparent font-display text-xl font-bold text-[#00443E]"
                     >
                       <span aria-hidden="true">{avatarInitial}</span>
                     </div>
@@ -298,7 +298,7 @@ export function AccountPage() {
                 {!isTeacher ? (
                   <div className="mt-3.5 h-2.5 w-full overflow-hidden rounded-full bg-[#ECEEED]">
                     <div
-                      className="h-full rounded-full bg-[#00443E] transition-all duration-300"
+                      className="h-full rounded-full bg-[#00443E] transition-[width] duration-300"
                       style={{ width: `${metrics.completionRatePct}%` }}
                     />
                   </div>
@@ -410,7 +410,7 @@ export function AccountPage() {
                 aria-label="Thiết lập phiên đăng nhập"
                 className="flex flex-col gap-3"
               >
-                <PWAInstallButton variant="outline" />
+                <PWAInstallButton variant="outline" className="w-full !rounded-lg" />
                 <button
                   type="button"
                   disabled={signingOut}
@@ -418,7 +418,7 @@ export function AccountPage() {
                   className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg border border-[#A30E0E]/40 bg-white px-6 py-2.5 text-[15px] font-semibold text-[#A30E0E] transition-colors duration-100 hover:bg-[#FFDAD6]/40 focus-visible:outline-2 focus-visible:outline-[#A30E0E] disabled:opacity-60"
                 >
                   <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{signingOut ? 'Đang đăng xuất...' : 'Đăng xuất tài khoản'}</span>
+                  <span>{signingOut ? 'Đang đăng xuất…' : 'Đăng xuất tài khoản'}</span>
                 </button>
               </section>
             </div>

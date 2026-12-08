@@ -449,7 +449,7 @@ export async function createCourseRecord(
   principal: VerifiedPrincipal,
   input: CourseSetupInput,
 ): Promise<Course> {
-  assertTeacherOrOwner(principal);
+  assertOwnerOnly(principal);
 
   const code = (input.code ?? '').trim().toUpperCase();
   const title = (input.title ?? '').trim();
@@ -1315,6 +1315,42 @@ export async function createQuestionRecord(
   };
 }
 
+async function assertTeacherCanMutateQuestion(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  questionId: string,
+  actionVerb = 'chỉnh sửa hoặc thay đổi trạng thái',
+): Promise<{ external_code: string | null }> {
+  const authorRow = await db
+    .prepare(
+      `SELECT q.id, q.external_code, au.system_role AS author_role
+       FROM questions q
+       LEFT JOIN app_users au ON au.id = q.created_by_user_id
+       WHERE q.id = ?1
+       LIMIT 1`,
+    )
+    .bind(questionId)
+    .first<{
+      id: string;
+      external_code: string | null;
+      author_role: UserRole | null;
+    }>();
+
+  if (!authorRow) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy câu hỏi.');
+  }
+
+  if (principal.role === 'teacher' && authorRow.author_role === 'owner') {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      `Giảng viên không được phép ${actionVerb} câu hỏi do Owner đưa lên.`,
+    );
+  }
+
+  return { external_code: authorRow.external_code };
+}
+
 export async function updateQuestionRecord(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
@@ -1322,6 +1358,7 @@ export async function updateQuestionRecord(
   input: Partial<QuestionInput>,
 ): Promise<ManagedQuestion> {
   const current = await getQuestionForTeacher(db, principal, questionId);
+  await assertTeacherCanMutateQuestion(db, principal, questionId);
 
   if (
     (input.topicId !== undefined && typeof input.topicId !== 'string') ||
@@ -1492,6 +1529,7 @@ export async function publishQuestionRecord(
   questionId: string,
 ): Promise<ManagedQuestion> {
   const current = await getQuestionForTeacher(db, principal, questionId);
+  await assertTeacherCanMutateQuestion(db, principal, questionId);
   validateQuestionPayloadForPublishOrSave(current);
 
   const nowIso = new Date().toISOString();
@@ -1523,6 +1561,7 @@ export async function archiveQuestionRecord(
   questionId: string,
 ): Promise<ManagedQuestion> {
   const current = await getQuestionForTeacher(db, principal, questionId);
+  await assertTeacherCanMutateQuestion(db, principal, questionId);
   const nowIso = new Date().toISOString();
 
   await db.batch([
@@ -1553,34 +1592,12 @@ export async function deleteQuestionRecord(
   questionId: string,
 ): Promise<void> {
   await getQuestionForTeacher(db, principal, questionId);
-
-  const authorRow = await db
-    .prepare(
-      `SELECT q.id, q.external_code, q.created_by_user_id, au.system_role AS author_role
-       FROM questions q
-       LEFT JOIN app_users au ON au.id = q.created_by_user_id
-       WHERE q.id = ?1
-       LIMIT 1`,
-    )
-    .bind(questionId)
-    .first<{
-      id: string;
-      external_code: string | null;
-      created_by_user_id: string | null;
-      author_role: UserRole | null;
-    }>();
-
-  if (!authorRow) {
-    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy câu hỏi.');
-  }
-
-  if (principal.role === 'teacher' && authorRow.author_role === 'owner') {
-    throw new ApiHttpError(
-      403,
-      'FORBIDDEN',
-      'Giảng viên không được phép xóa câu hỏi do Owner đưa lên.',
-    );
-  }
+  const authorRow = await assertTeacherCanMutateQuestion(
+    db,
+    principal,
+    questionId,
+    'xóa',
+  );
 
   const usedInAttempts = await db
     .prepare(`SELECT 1 FROM attempt_items WHERE question_id = ?1 LIMIT 1`)

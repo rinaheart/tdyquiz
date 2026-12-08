@@ -403,3 +403,419 @@ test('D1 regression: SEC-01, SEC-02, SEC-08, SEC-11, SEC-13 enforced end-to-end'
     await mf.dispose();
   }
 });
+
+test('D1 regression: Security Audit Run-2 RBAC, 3-level LHP fallback, student_classes & import amplification guards', async () => {
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: 'export default { fetch() { return new Response("ok"); } }',
+      d1Databases: { DB: `sec-audit-r2-${crypto.randomUUID()}` },
+    }),
+  );
+
+  try {
+    const db = (await mf.getD1Database('DB')) as unknown as D1DatabaseLike;
+    await applyMigrations(db);
+
+    const tokens = new Map<string, VerifiedTokenIdentity>();
+    const verifier: TokenVerifier = {
+      async verifyIdToken(token: string): Promise<VerifiedTokenIdentity> {
+        const found = tokens.get(token);
+        if (!found) {
+          throw new Error('Invalid token');
+        }
+        return found;
+      },
+    };
+
+    const env: WorkerEnv = {
+      DB: db,
+      FIREBASE_PROJECT_ID: 'tdyquiz-reg',
+      INITIAL_OWNER_EMAIL: 'owner@example.edu.vn',
+    };
+
+    const callApi = async (
+      pathAndQuery: string,
+      options?: { method?: string; token?: string; body?: unknown },
+    ): Promise<{ status: number; json: Record<string, unknown> }> => {
+      const headers = new Headers();
+      if (options?.token) {
+        headers.set('Authorization', `Bearer ${options.token}`);
+      }
+      if (options?.body !== undefined) {
+        headers.set('Content-Type', 'application/json');
+      }
+      const req = new Request(`https://app.example.com${pathAndQuery}`, {
+        method: options?.method ?? 'GET',
+        headers,
+        body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,
+      });
+      const res = await handleApiRequest(req, env, { tokenVerifier: verifier });
+      const json = (await res.json()) as Record<string, unknown>;
+      return { status: res.status, json };
+    };
+
+    const baseAuthTime = Math.floor(Date.now() / 1000) - 60;
+    tokens.set('tok-owner', {
+      uid: 'uid-owner',
+      email: 'owner@example.edu.vn',
+      emailVerified: true,
+      authTime: baseAuthTime,
+    });
+    tokens.set('tok-t1', {
+      uid: 'uid-t1',
+      email: 't1@example.edu.vn',
+      emailVerified: true,
+      authTime: baseAuthTime,
+    });
+    tokens.set('tok-t2', {
+      uid: 'uid-t2',
+      email: 't2@example.edu.vn',
+      emailVerified: true,
+      authTime: baseAuthTime,
+    });
+    tokens.set('tok-sv1', {
+      uid: 'uid-sv1',
+      email: 'sv1@example.edu.vn',
+      emailVerified: true,
+      authTime: baseAuthTime,
+    });
+
+    await callApi('/api/auth/bootstrap-owner', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: { confirmBootstrap: true, displayName: 'Owner' },
+    });
+    await callApi('/api/owner/teachers', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: { email: 't1@example.edu.vn', displayName: 'Teacher 1' },
+    });
+    await callApi('/api/owner/teachers', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: { email: 't2@example.edu.vn', displayName: 'Teacher 2' },
+    });
+    await callApi('/api/auth/initialize', {
+      method: 'POST',
+      token: 'tok-t1',
+      body: { displayName: 'Teacher 1' },
+    });
+    await callApi('/api/auth/initialize', {
+      method: 'POST',
+      token: 'tok-t2',
+      body: { displayName: 'Teacher 2' },
+    });
+
+    // T1 owns CLS-A, T2 owns CLS-B
+    const clsARes = await callApi('/api/teacher/classes', {
+      method: 'POST',
+      token: 'tok-t1',
+      body: { code: 'CLS-A', name: 'Lớp A', academicYear: '2026-2027' },
+    });
+    assert.equal(clsARes.status, 201);
+    const clsAId = (clsARes.json.class as { id: string }).id;
+    const clsBRes = await callApi('/api/teacher/classes', {
+      method: 'POST',
+      token: 'tok-t2',
+      body: { code: 'CLS-B', name: 'Lớp B', academicYear: '2026-2027' },
+    });
+    assert.equal(clsBRes.status, 201);
+    const clsBId = (clsBRes.json.class as { id: string }).id;
+
+    // 1. POST /api/owner/courses rejects Teacher (even with owned classId) -> 403
+    assert.equal(
+      (
+        await callApi('/api/owner/courses', {
+          method: 'POST',
+          token: 'tok-t1',
+          body: { code: 'TA-COURSE', title: 'Hijack', classIds: [clsAId] },
+        })
+      ).status,
+      403,
+    );
+
+    // 2. Unmapped Owner course is NOT manageable or hijackable by any Teacher
+    const unmappedCourseRes = await callApi('/api/owner/courses', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: { code: 'UNMAP-101', title: 'Unmapped Owner Course' },
+    });
+    assert.equal(unmappedCourseRes.status, 201);
+    const unmappedCourseId = (unmappedCourseRes.json.course as { id: string }).id;
+    await callApi(`/api/teacher/courses/${unmappedCourseId}/lessons`, {
+      method: 'PUT',
+      token: 'tok-owner',
+      body: { rawLines: 'B01 - Bài 1' },
+    });
+    const unmapLessons = (
+      await callApi(`/api/teacher/courses/${unmappedCourseId}/lessons`, { token: 'tok-owner' })
+    ).json.lessons as Array<{ backingTopicId: string }>;
+    const unmapTopicId = unmapLessons[0].backingTopicId;
+
+    assert.equal(
+      (await callApi(`/api/teacher/courses/${unmappedCourseId}/lessons`, { token: 'tok-t2' })).status,
+      403,
+    );
+    assert.equal(
+      (
+        await callApi(`/api/teacher/courses/${unmappedCourseId}/lessons/${unmapTopicId}/lock`, {
+          method: 'PATCH',
+          token: 'tok-t2',
+          body: { isLocked: true },
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await callApi(`/api/owner/courses/${unmappedCourseId}/classes`, {
+          method: 'PUT',
+          token: 'tok-t2',
+          body: { classIds: [clsBId] },
+        })
+      ).status,
+      403,
+    );
+
+    // 3. Mapped Course CRSA (to CLS-A owned by T1) + Tier 2/3 read isolation + Owner-authored question guard
+    const crsARes = await callApi('/api/owner/courses', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: { code: 'CRSA-101', title: 'Course A', classIds: [clsAId] },
+    });
+    assert.equal(crsARes.status, 201);
+    const crsAId = (crsARes.json.course as { id: string }).id;
+    await callApi(`/api/teacher/courses/${crsAId}/lessons`, {
+      method: 'PUT',
+      token: 'tok-owner',
+      body: { rawLines: 'B01 - Bài 1\nB02 - Bài 2' },
+    });
+    const crsALessons = (
+      await callApi(`/api/teacher/courses/${crsAId}/lessons`, { token: 'tok-owner' })
+    ).json.lessons as Array<{ lessonCode: string; backingTopicId: string }>;
+    const t1Id = crsALessons.find((l) => l.lessonCode === 'B01')!.backingTopicId;
+    const t2Id = crsALessons.find((l) => l.lessonCode === 'B02')!.backingTopicId;
+
+    // Seed questions in B01 & B02 as Owner (one draft to test teacher mutation block)
+    const ownQRes = await callApi('/api/teacher/questions', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: {
+        topicId: t1Id,
+        difficulty: 'easy',
+        stem: 'Owner authoritative question?',
+        options: [
+          { id: 'A', text: 'Opt A' },
+          { id: 'B', text: 'Opt B' },
+          { id: 'C', text: 'Opt C' },
+          { id: 'D', text: 'Opt D' },
+        ],
+        correctOptionId: 'A',
+        explanation: 'Authoritative explanation',
+        status: 'draft',
+      },
+    });
+    assert.equal(ownQRes.status, 201);
+    const ownQId = (ownQRes.json.question as { id: string }).id;
+
+    // T1 manages CRSA, so T1 can GET the question, but MUST NOT publish/PATCH/archive/DELETE Owner's question
+    assert.equal(
+      (
+        await callApi(`/api/teacher/questions/${ownQId}/publish`, {
+          method: 'POST',
+          token: 'tok-t1',
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await callApi(`/api/teacher/questions/${ownQId}`, {
+          method: 'PATCH',
+          token: 'tok-t1',
+          body: { stem: 'Tampered stem' },
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await callApi(`/api/teacher/questions/${ownQId}/archive`, {
+          method: 'POST',
+          token: 'tok-t1',
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await callApi(`/api/teacher/questions/${ownQId}`, {
+          method: 'DELETE',
+          token: 'tok-t1',
+        })
+      ).status,
+      403,
+    );
+
+    // Owner publishes t1Id & t2Id questions for LHP test below
+    await callApi(`/api/teacher/questions/${ownQId}/publish`, { method: 'POST', token: 'tok-owner' });
+    await callApi('/api/teacher/questions', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: {
+        topicId: t2Id,
+        difficulty: 'easy',
+        stem: 'Owner T2 question?',
+        options: [
+          { id: 'A', text: 'A' },
+          { id: 'B', text: 'B' },
+          { id: 'C', text: 'C' },
+          { id: 'D', text: 'D' },
+        ],
+        correctOptionId: 'A',
+        explanation: 'Exp T2',
+        status: 'published',
+      },
+    });
+
+    // Tier 2/3 read isolation: Owner creates StudentClass linking CLS-A + Section on CRSA
+    const scARes = await callApi('/api/teacher/student-classes', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: { code: 'CLS-A', name: 'Lớp SV A', declaredSize: 10 },
+    });
+    assert.equal(scARes.status, 201);
+    const scAId = (scARes.json.studentClass as { id: string }).id;
+    const addMemRes = await callApi(`/api/teacher/student-classes/${scAId}/members`, {
+      method: 'POST',
+      token: 'tok-owner',
+      body: {
+        studentCode: 'SV001',
+        fullName: 'Nguyễn Văn Một',
+        email: 'sv1@example.edu.vn',
+        status: 'pending',
+      },
+    });
+    assert.equal(addMemRes.status, 201);
+    const memId = (addMemRes.json.member as { id: string }).id;
+
+    // T2 MUST NOT list scAId, read its members PII, accept-all, or mutate status (403)
+    const t2ScList = await callApi('/api/teacher/student-classes', { token: 'tok-t2' });
+    assert.equal(
+      (t2ScList.json.studentClasses as Array<{ id: string }>).some((s) => s.id === scAId),
+      false,
+    );
+    assert.equal(
+      (await callApi(`/api/teacher/student-classes/${scAId}/members`, { token: 'tok-t2' })).status,
+      403,
+    );
+    assert.equal(
+      (
+        await callApi(`/api/teacher/student-classes/${scAId}/members/accept-all`, {
+          method: 'POST',
+          token: 'tok-t2',
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await callApi(`/api/teacher/student-classes/${scAId}/members/${memId}`, {
+          method: 'PATCH',
+          token: 'tok-t2',
+          body: { status: 'blocked' },
+        })
+      ).status,
+      403,
+    );
+
+    // T1 legitimately accepts memId in CLS-A -> SV1 active in CLS-A
+    assert.equal(
+      (
+        await callApi(`/api/teacher/student-classes/${scAId}/members/${memId}`, {
+          method: 'PATCH',
+          token: 'tok-t1',
+          body: { status: 'active' },
+        })
+      ).status,
+      200,
+    );
+
+    // Owner creates active LHP restricting CRSA to [t1Id] (t2Id locked), enrolling sv1
+    const secARes = await callApi('/api/teacher/sections', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: { code: 'LHP-A1', name: 'LHP A1', courseId: crsAId, declaredSize: 10 },
+    });
+    const secAId = (secARes.json.section as { id: string }).id;
+    await callApi(`/api/teacher/sections/${secAId}`, {
+      method: 'PATCH',
+      token: 'tok-owner',
+      body: { unlockedTopicIds: [t1Id] },
+    });
+    await callApi(`/api/teacher/sections/${secAId}/enroll-from-class`, {
+      method: 'POST',
+      token: 'tok-owner',
+      body: { studentClassId: scAId, mode: 'all' },
+    });
+
+    // T2 MUST NOT read CRSA lessons, LHP-A1, or LHP-A1 enrollments
+    const t2Courses = await callApi('/api/teacher/courses', { token: 'tok-t2' });
+    assert.equal((t2Courses.json.courses as unknown[]).length, 0);
+    const t2Sections = await callApi('/api/teacher/sections', { token: 'tok-t2' });
+    assert.equal((t2Sections.json.sections as unknown[]).length, 0);
+    assert.equal(
+      (await callApi(`/api/teacher/courses/${crsAId}/lessons`, { token: 'tok-t2' })).status,
+      403,
+    );
+    assert.equal(
+      (await callApi(`/api/teacher/sections/${secAId}/enrollments`, { token: 'tok-t2' })).status,
+      403,
+    );
+
+    // 4. Student suspended in LHP does NOT fall back to legacy course_classes to unlock locked lessons
+    await callApi('/api/auth/initialize', {
+      method: 'POST',
+      token: 'tok-sv1',
+      body: { displayName: 'SV 1' },
+    });
+    const enrList = await callApi(`/api/teacher/sections/${secAId}/enrollments`, { token: 'tok-t1' });
+    const sv1EnrId = (enrList.json.enrollments as Array<{ id: string }>)[0].id;
+    assert.equal(
+      (
+        await callApi(`/api/teacher/sections/${secAId}/enrollments/${sv1EnrId}`, {
+          method: 'PATCH',
+          token: 'tok-t1',
+          body: { status: 'pending' },
+        })
+      ).status,
+      200,
+    );
+    // Even though sv1 remains active in CLS-A (which is mapped in course_classes to CRSA), LHP governs CRSA -> 403
+    assert.equal(
+      (
+        await callApi('/api/attempts/start', {
+          method: 'POST',
+          token: 'tok-sv1',
+          body: { topicId: t2Id },
+        })
+      ).status,
+      403,
+    );
+
+    // 5. Oversized defaultTopicId (>128 chars) is rejected before per-row preview amplification
+    const ampPreviewRes = await callApi('/api/teacher/questions/import/preview', {
+      method: 'POST',
+      token: 'tok-t1',
+      body: {
+        format: 'json',
+        content: JSON.stringify([{}]),
+        defaultTopicId: 'z'.repeat(129),
+      },
+    });
+    assert.equal(ampPreviewRes.status, 400);
+  } finally {
+    await mf.dispose();
+  }
+});

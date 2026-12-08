@@ -13,6 +13,9 @@ import {
   Upload,
 } from 'lucide-react';
 import { useAppServices } from '../../../app/providers';
+import { ConfirmDialog } from '../../../components/common/ConfirmDialog';
+import { PaginationControls } from '../../../components/common/PaginationBar';
+import { paginateItems } from '../../../utils/pagination';
 import type {
   RosterImportInitialStatus,
   StudentClass,
@@ -75,6 +78,13 @@ export function StudentClassesTab() {
 
   // Accept-all state
   const [acceptingAll, setAcceptingAll] = useState(false);
+
+  // Confirm delete & pagination state
+  const [pendingDeleteClass, setPendingDeleteClass] = useState<StudentClass | null>(null);
+  const [pendingDeleteMember, setPendingDeleteMember] = useState<StudentClassMember | null>(null);
+  const [deletingTarget, setDeletingTarget] = useState(false);
+  const [memberPage, setMemberPage] = useState(1);
+  const memberPageSize = 20;
 
   const loadClasses = useCallback(async () => {
     setLoading(true);
@@ -280,12 +290,16 @@ export function StudentClassesTab() {
     setError(null);
     setNotice(null);
     setSyncedToAllowlist(false);
+    setDeletingTarget(true);
     try {
       await dataService.deleteStudentClass(sc.id);
       setNotice(`Đã xóa Lớp SV ${sc.code}.`);
+      setPendingDeleteClass(null);
       await loadClasses();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể xóa Lớp SV.');
+    } finally {
+      setDeletingTarget(false);
     }
   };
 
@@ -363,16 +377,27 @@ export function StudentClassesTab() {
     setError(null);
     setNotice(null);
     setSyncedToAllowlist(false);
+    setDeletingTarget(true);
     try {
       await dataService.deleteStudentClassMember(selectedClassId, member.id);
       setNotice(`Đã xóa sinh viên ${member.studentCode} khỏi Lớp SV.`);
+      setPendingDeleteMember(null);
       await Promise.all([loadClasses(), loadMembers(selectedClassId)]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể xóa sinh viên.');
+    } finally {
+      setDeletingTarget(false);
     }
   };
 
   const selectedClass = classes.find((c) => c.id === selectedClassId) ?? null;
+  const pagedMembers = useMemo(
+    () => paginateItems(members, memberPage, memberPageSize),
+    [members, memberPage],
+  );
+  useEffect(() => {
+    setMemberPage(1);
+  }, [selectedClassId]);
 
   return (
     <div className="space-y-6">
@@ -783,15 +808,15 @@ export function StudentClassesTab() {
                             aria-label={`Sửa ${sc.code}`}
                             className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#3F4947] hover:bg-white hover:text-[#191C1C]"
                           >
-                            <Pencil className="h-4 w-4" />
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
-                            onClick={() => void handleDeleteClass(sc)}
+                            onClick={() => setPendingDeleteClass(sc)}
                             aria-label={`Xóa ${sc.code}`}
                             className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#A30E0E] hover:bg-white"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
                       ) : null}
@@ -950,7 +975,7 @@ export function StudentClassesTab() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#ECEEED]">
-                          {members.map((m) => (
+                          {pagedMembers.items.map((m) => (
                             <tr key={m.id}>
                               <td className="py-2.5 pr-2 font-mono font-medium text-[#191C1C] whitespace-nowrap">
                                 {m.studentCode}
@@ -990,29 +1015,29 @@ export function StudentClassesTab() {
                                         : `Accept ${m.email}`
                                     }
                                     onClick={() => void handleToggleMemberStatus(m)}
-                                    className={`inline-flex min-h-[32px] items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium ${m.status === 'active'
+                                    className={`inline-flex min-h-[36px] items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium ${m.status === 'active'
                                         ? 'border-[#A30E0E] text-[#A30E0E] hover:bg-[#FFDAD6]'
                                         : 'border-[#BEC9C6] text-[#00443E] hover:bg-[#CAE5E0]'
                                       }`}
                                   >
                                     {m.status === 'active' ? (
                                       <>
-                                        <Ban className="h-3 w-3" /> Cấm
+                                        <Ban className="h-3 w-3" aria-hidden="true" /> Cấm
                                       </>
                                     ) : (
                                       <>
-                                        <ShieldCheck className="h-3 w-3" /> Accept
+                                        <ShieldCheck className="h-3 w-3" aria-hidden="true" /> Accept
                                       </>
                                     )}
                                   </button>
                                   {canManageRoster ? (
                                     <button
                                       type="button"
-                                      onClick={() => void handleDeleteMember(m)}
+                                      onClick={() => setPendingDeleteMember(m)}
                                       aria-label={`Xóa ${m.studentCode}`}
-                                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#A30E0E] hover:bg-[#FFDAD6]"
+                                      className="inline-flex h-9 w-9 items-center justify-center rounded-md text-[#A30E0E] hover:bg-[#FFDAD6]"
                                     >
-                                      <Trash2 className="h-3.5 w-3.5" />
+                                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
                                   ) : null}
                                 </div>
@@ -1025,7 +1050,7 @@ export function StudentClassesTab() {
 
                     {/* Mobile list */}
                     <div className="mt-3 divide-y divide-[#ECEEED] md:hidden">
-                      {members.map((m) => (
+                      {pagedMembers.items.map((m) => (
                         <div key={m.id} className="py-3 space-y-2">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -1065,28 +1090,42 @@ export function StudentClassesTab() {
                             >
                               {m.status === 'active' ? (
                                 <>
-                                  <Ban className="h-3.5 w-3.5" /> Cấm
+                                  <Ban className="h-3.5 w-3.5" aria-hidden="true" /> Cấm
                                 </>
                               ) : (
                                 <>
-                                  <ShieldCheck className="h-3.5 w-3.5" /> Accept
+                                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" /> Accept
                                 </>
                               )}
                             </button>
                             {canManageRoster ? (
                               <button
                                 type="button"
-                                onClick={() => void handleDeleteMember(m)}
+                                onClick={() => setPendingDeleteMember(m)}
                                 aria-label={`Xóa ${m.studentCode}`}
                                 className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#A30E0E] px-3.5 text-xs font-medium text-[#A30E0E]"
                               >
-                                <Trash2 className="h-3.5 w-3.5" /> Xóa
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Xóa
                               </button>
                             ) : null}
                           </div>
                         </div>
                       ))}
                     </div>
+
+                    {pagedMembers.totalPages > 1 ? (
+                      <div className="mt-4">
+                        <PaginationControls
+                          page={pagedMembers.page}
+                          totalPages={pagedMembers.totalPages}
+                          totalItems={pagedMembers.totalItems}
+                          startIndex={pagedMembers.startIndex}
+                          endIndex={pagedMembers.endIndex}
+                          onPageChange={setMemberPage}
+                          itemLabel="sinh viên"
+                        />
+                      </div>
+                    ) : null}
                   </>
                 )}
               </div>
@@ -1098,6 +1137,40 @@ export function StudentClassesTab() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteClass)}
+        title="Xác nhận xóa Lớp SV?"
+        description={
+          pendingDeleteClass
+            ? `Thao tác này sẽ xóa Lớp SV ${pendingDeleteClass.code} (${pendingDeleteClass.name}) khỏi danh sách quản lý.`
+            : ''
+        }
+        confirmLabel="Xóa Lớp SV"
+        tone="danger"
+        busy={deletingTarget}
+        onConfirm={() => {
+          if (pendingDeleteClass) void handleDeleteClass(pendingDeleteClass);
+        }}
+        onCancel={() => setPendingDeleteClass(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteMember)}
+        title="Xóa sinh viên khỏi Lớp SV?"
+        description={
+          pendingDeleteMember
+            ? `Xác nhận xóa ${pendingDeleteMember.fullName} (${pendingDeleteMember.studentCode} · ${pendingDeleteMember.email}) khỏi Lớp SV.`
+            : ''
+        }
+        confirmLabel="Xóa sinh viên"
+        tone="danger"
+        busy={deletingTarget}
+        onConfirm={() => {
+          if (pendingDeleteMember) void handleDeleteMember(pendingDeleteMember);
+        }}
+        onCancel={() => setPendingDeleteMember(null)}
+      />
     </div>
   );
 }

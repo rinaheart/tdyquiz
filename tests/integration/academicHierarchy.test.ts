@@ -230,7 +230,29 @@ test('2-4. D1 4-Tier Academic Hierarchy: 32 SV -> 2 LHP (16/nhóm), 100-question
     const members = membersRes.json.members as Array<{ id: string; email: string }>;
     assert.equal(members.length, 32);
 
-    // Tier 2: Owner creates 2 Courses (DTH-THNCKH & OTHER-HP), both can share B01
+    // Tier 2: Owner delegates course management via a teacher-owned management class & creates 2 Courses
+    const gvClassRes = await callApi('/api/classes', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: { code: 'GV-DTH', name: 'Quản lý học phần DTH', academicYear: '2026-2027' },
+    });
+    assert.equal(gvClassRes.status, 201);
+    const gvClassId = (gvClassRes.json.class as { id: string }).id;
+    assert.equal(
+      (
+        await callApi('/api/owner/teachers', {
+          method: 'POST',
+          token: 'tok-owner',
+          body: {
+            email: 'gv@tdy.local',
+            displayName: 'Giảng viên A',
+            assignClassIds: [gvClassId],
+          },
+        })
+      ).status,
+      200,
+    );
+
     const cMainRes = await callApi('/api/teacher/courses', {
       method: 'POST',
       token: 'tok-owner',
@@ -238,6 +260,7 @@ test('2-4. D1 4-Tier Academic Hierarchy: 32 SV -> 2 LHP (16/nhóm), 100-question
         code: 'DTH-THNCKH',
         title: 'Dịch tễ học & THNCKH',
         plannedLessonCount: 8,
+        classIds: [gvClassId],
       },
     });
     assert.equal(cMainRes.status, 201);
@@ -250,6 +273,7 @@ test('2-4. D1 4-Tier Academic Hierarchy: 32 SV -> 2 LHP (16/nhóm), 100-question
         code: 'OTHER-HP',
         title: 'Học phần Khác',
         plannedLessonCount: 1,
+        classIds: [gvClassId],
       },
     });
     assert.equal(cOtherRes.status, 201);

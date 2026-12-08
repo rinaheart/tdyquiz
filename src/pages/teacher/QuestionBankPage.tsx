@@ -14,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useAppServices } from '../../app/providers';
+import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { MarkdownContent } from '../../components/common/MarkdownContent';
 import { ModalDialog } from '../../components/common/ModalDialog';
 import {
@@ -119,6 +120,8 @@ export function QuestionBankPage() {
   const [qExternalCode, setQExternalCode] = useState('');
   const [savingForm, setSavingForm] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [pendingDeleteQuestion, setPendingDeleteQuestion] = useState<ManagedQuestion | null>(null);
+  const [deletingQuestion, setDeletingQuestion] = useState(false);
 
   // Import modal state
   const [importOpen, setImportOpen] = useState(false);
@@ -348,12 +351,16 @@ export function QuestionBankPage() {
   const handleDeleteQuestion = async (q: ManagedQuestion) => {
     setNotice(null);
     setError(null);
+    setDeletingQuestion(true);
     try {
       await dataService.deleteQuestion(q.id);
       setNotice(`Đã xóa câu hỏi${q.externalCode ? ` ${q.externalCode}` : ''}.`);
+      setPendingDeleteQuestion(null);
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể xóa câu hỏi.');
+    } finally {
+      setDeletingQuestion(false);
     }
   };
 
@@ -825,7 +832,7 @@ export function QuestionBankPage() {
                       {isOwner || q.createdByRole !== 'owner' ? (
                         <button
                           type="button"
-                          onClick={() => void handleDeleteQuestion(q)}
+                          onClick={() => setPendingDeleteQuestion(q)}
                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#A30E0E] bg-white px-3.5 py-2 text-xs font-medium text-[#A30E0E] hover:bg-[#FFDAD6] sm:min-h-[38px]"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1119,11 +1126,8 @@ export function QuestionBankPage() {
           </div>
 
           {formError ? (
-            <div
-              className="flex items-start gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-3 py-2 text-xs text-[#93000A]"
-              role="alert"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="flex items-start gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-3 py-2 text-xs text-[#93000A]" role="alert">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{formError}</span>
             </div>
           ) : null}
@@ -1141,7 +1145,7 @@ export function QuestionBankPage() {
               disabled={savingForm}
               className="inline-flex min-h-[42px] items-center rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-60"
             >
-              {savingForm ? 'Đang lưu...' : 'Lưu câu hỏi'}
+              {savingForm ? 'Đang lưu…' : 'Lưu câu hỏi'}
             </button>
           </div>
         </form>
@@ -1182,14 +1186,14 @@ export function QuestionBankPage() {
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
                 setImportFormat('csv');
                 setPreviewResult(null);
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium ${importFormat === 'csv'
+              className={`inline-flex min-h-[36px] items-center rounded-lg px-3 py-1.5 text-xs font-medium ${importFormat === 'csv'
                 ? 'bg-[#00443E] text-white'
                 : 'border border-[#BEC9C6] bg-white text-[#3F4947]'
                 }`}
@@ -1202,7 +1206,7 @@ export function QuestionBankPage() {
                 setImportFormat('json');
                 setPreviewResult(null);
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium ${importFormat === 'json'
+              className={`inline-flex min-h-[36px] items-center rounded-lg px-3 py-1.5 text-xs font-medium ${importFormat === 'json'
                 ? 'bg-[#00443E] text-white'
                 : 'border border-[#BEC9C6] bg-white text-[#3F4947]'
                 }`}
@@ -1212,13 +1216,13 @@ export function QuestionBankPage() {
             <button
               type="button"
               onClick={() => insertSampleTemplate(importFormat)}
-              className="rounded-lg border border-[#BEC9C6] px-3 py-1.5 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+              className="inline-flex min-h-[36px] items-center rounded-lg border border-[#BEC9C6] px-3 py-1.5 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
             >
               Chèn mẫu {importFormat.toUpperCase()}
             </button>
           </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8]">
+          <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8]">
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Chọn tệp .csv / .json</span>
             <input
@@ -1322,7 +1326,7 @@ export function QuestionBankPage() {
             className="mt-3 flex items-start gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-3 py-2 text-xs text-[#93000A]"
             role="alert"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{importError}</span>
           </div>
         ) : null}
@@ -1330,11 +1334,11 @@ export function QuestionBankPage() {
         {previewResult ? (
           <div className="mt-4 rounded-xl border border-[#BEC9C6]/70 bg-[#F8FAF8] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#191C1C]">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#191C1C] tabular-nums">
                 <FileText className="h-4 w-4 text-[#00443E]" aria-hidden="true" />
                 Kết quả kiểm tra ({previewResult.totalRows} dòng)
               </span>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 tabular-nums">
                 <span className="font-medium text-[#00443E]">
                   Hợp lệ: {previewResult.validCount}
                 </span>
@@ -1345,7 +1349,7 @@ export function QuestionBankPage() {
             </div>
             {previewResult.missingLessons && previewResult.missingLessons.length > 0 ? (
               <div className="mt-2 rounded-md border border-[#A30E0E] bg-[#FFDAD6] p-2.5 text-xs text-[#93000A]">
-                <p className="font-semibold">
+                <p className="font-semibold tabular-nums">
                   Từ chối atomic: Thiếu {previewResult.missingLessons.length} bài học trong Học phần:
                 </p>
                 <p className="mt-1 font-mono">
@@ -1365,13 +1369,13 @@ export function QuestionBankPage() {
                     : 'border-[#A30E0E] bg-[#FFDAD6] text-[#93000A]'
                     }`}
                 >
-                  <div className="flex items-center justify-between gap-2 font-medium">
-                    <span>
+                  <div className="flex items-start justify-between gap-2 font-medium">
+                    <span className="min-w-0 flex-1 break-words tabular-nums">
                       Dòng {row.rowNumber}
                       {row.externalCode ? ` [${row.externalCode}]` : ''}:{' '}
                       {row.stemPreview || '(Trống)'}
                     </span>
-                    <span>{row.isValid ? 'Hợp lệ' : 'Lỗi'}</span>
+                    <span className="shrink-0">{row.isValid ? 'Hợp lệ' : 'Lỗi'}</span>
                   </div>
                   {row.errors.length > 0 ? (
                     <p className="mt-1 text-[11px]">
@@ -1398,7 +1402,7 @@ export function QuestionBankPage() {
             onClick={() => void handlePreviewImport()}
             className="inline-flex min-h-[42px] items-center rounded-lg border border-[#00443E] bg-white px-4 py-2 text-sm font-medium text-[#00443E] hover:bg-[#CAE5E0] disabled:opacity-50"
           >
-            {previewing ? 'Đang kiểm tra...' : 'Xem trước & Kiểm tra'}
+            {previewing ? 'Đang kiểm tra…' : 'Xem trước & Kiểm tra'}
           </button>
           <button
             type="button"
@@ -1411,11 +1415,28 @@ export function QuestionBankPage() {
             className="inline-flex min-h-[42px] items-center rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
           >
             {committing
-              ? 'Đang nhập câu hỏi...'
+              ? 'Đang nhập câu hỏi…'
               : `Nhập ${previewResult?.validCount ?? 0} câu hợp lệ`}
           </button>
         </div>
       </ModalDialog>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteQuestion)}
+        title="Xác nhận xóa câu hỏi?"
+        description={
+          pendingDeleteQuestion
+            ? `Câu hỏi${pendingDeleteQuestion.externalCode ? ` [${pendingDeleteQuestion.externalCode}]` : ''} sẽ bị xóa khỏi ngân hàng câu hỏi và không thể hoàn tác.`
+            : ''
+        }
+        confirmLabel="Xóa câu hỏi"
+        tone="danger"
+        busy={deletingQuestion}
+        onConfirm={() => {
+          if (pendingDeleteQuestion) void handleDeleteQuestion(pendingDeleteQuestion);
+        }}
+        onCancel={() => setPendingDeleteQuestion(null)}
+      />
     </AppShell>
   );
 }

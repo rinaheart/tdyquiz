@@ -1,15 +1,15 @@
 # HANDOFF — TdyQuiz Session Summary
 
 - **Ngày tạo:** `2026-12-07 07:24` (`UTC+7`)
-- **Cập nhật gần nhất:** `2026-12-07 23:45` (`UTC+7`)
-- **Vị trí hiện tại của HANDOFF.md:** `d:\Project\GAntigravity\Projects_Active\TdyCompany\TdyQuiz\rinaheart-tdyquiz\tdyquiz\HANDOFF.md` (đã chuyển vào trong `tdyquiz/`)
+- **Cập nhật gần nhất:** `2026-12-08 13:15` (`UTC+7`)
+- **Vị trí hiện tại của HANDOFF.md:** `d:\Project\GAntigravity\Projects_Active\TdyCompany\TdyQuiz\rinaheart-tdyquiz\tdyquiz\HANDOFF.md`
 - **Workspace chính:** `d:\Project\GAntigravity\Projects_Active\TdyCompany\TdyQuiz\rinaheart-tdyquiz\tdyquiz\`
 - **Thư mục cha:** `d:\Project\GAntigravity\Projects_Active\TdyCompany\TdyQuiz\rinaheart-tdyquiz\`
 - **Quy định gói cập nhật:** `..\tdyquiz_update.zip` ở thư mục cha là gói codebase cập nhật từ **AI Studio**; chỉ giải nén/áp dụng khi người dùng yêu cầu trực tiếp (luôn giữ lại `HANDOFF.md`, `wrangler.production.jsonc`, `.env*`, `backups/` và bỏ qua `.aistudio/`).
 
 ---
 
-## 1. Các mốc đã hoàn thành (1 ⟶ 14)
+## 1. Các mốc đã hoàn thành (1 ⟶ 17)
 
 1. **Security Audit & Hardening (`SEC-01` ⟶ `SEC-19`):**
    - Áp dụng đầy đủ bản vá bảo mật backend/frontend/CI (`migrations/0005_scope_external_code_per_topic.sql`, `securityHardeningRegression.test.ts`, rate-limit phân tầng `1001`–`1005` / `2001`–`2005`, RBAC cô lập đa giảng viên, JWT pre-validation, autosave revision monotonicity).
@@ -49,7 +49,18 @@
     - Quy chuẩn 100% mã màu Amber/Red/Gray legacy trên `16` tệp `src/**/*.tsx` sang bảng màu chính thức `DESIGN.md` (`REMAINING_NON_STITCH_FILES: 0`, trừ 4 màu SVG logo Google).
     - Bổ sung 3 chi tiết UI từ bộ 11 màn hình Stitch mới trên `PendingAccessPage.tsx` (`00b`), `QuestionBankPage.tsx` (`Owner 04b`), `AccessRequestsPage.tsx` (`Owner 03b`).
 14. **Chuẩn hóa Tài liệu (`README.md`, `CHANGELOG.md`, `HANDOFF.md`) & Đề xuất Tái cấu trúc Codebase (`2026-12-07 23:45`):**
-    - Viết lại chuẩn hóa `README.md` (`/readme-generator`), `CHANGELOG.md` (`/changelog-generator`), cập nhật `HANDOFF.md`, và lập phương án đề xuất tái cấu trúc codebase 4 phase (chưa động mã nguồn, chờ duyệt).
+    - Viết lại chuẩn hóa `README.md`, `CHANGELOG.md`, `HANDOFF.md` và lập phương án tái cấu trúc codebase 4 phase.
+15. **Thực thi Tái cấu trúc Phase 1 (`1A` ⟶ `1D`) & Mở rộng Kho Stitch lên `48` Màn hình (`2026-12-08`):**
+    - `Phase 1A`: Tách `tests/unit/` và `tests/integration/` (`npm run test:unit`, `npm run test:integration`).
+    - `Phase 1B`: Trích xuất domain dùng chung sang `shared/` (`shared/domain/quiz/index.ts`) và khóa biên kiến trúc qua `tests/unit/layerBoundaries.test.ts`.
+    - `Phase 1C`: Áp dụng Route Code Splitting (`src/app/lazyRoute.tsx`: `lazyNamed`, `RouteLoadingFallback`, `RouteChunkErrorBoundary`) kèm `tests/unit/routeCodeSplitting.test.ts`.
+    - `Phase 1D`: Di dời toàn bộ tham chiếu Stitch sang `docs/stitch_tdyquiz_uiux_redesign/`, chuẩn hóa 24 màn hình Desktop (`1280px`) + 24 màn hình Mobile (`390px`) = **`48` màn hình** kèm `tdyquiz_design_system.md` và `favicon_tdyquiz.svg`.
+16. **Security Audit Run-2 & Firebase Runtime Env Hardening (`2026-12-08 09:37`):**
+    - Sửa `src/services/production/firebaseClient.ts` đọc `import.meta.env.VITE_FIREBASE_*` (bỏ static import JSON).
+    - Vá toàn bộ 8 phát hiện `/security-audit` `run-2` (`academicHierarchyRepository.ts`, `questionBankRepository.ts`, `questionImportService.ts`, `businessRoutes.ts`, `businessRepositoryShared.ts`, `vite.config.ts`) + D1 regression test.
+17. **Đồng bộ `DESIGN.md`, Stitch Parity & Tổng duyệt UI/UX (`impeccable` + `web-design-guidelines` + `axe-core`, `2026-12-08 13:15`):**
+    - Đồng bộ `DESIGN.md`, giới hạn `StudentWorkflowAuditPanel` cho `owner`/`teacher`, bỏ tab chuyển `Ôn tập | Kiểm tra` trùng lặp, chuẩn hóa `LoginPage` (`chung_01`/`chung_03`), tách 2 dòng metadata & lưới `2×2` (`sv_02`, `sv_04`).
+    - Khắc phục toàn bộ lỗi `P0`–`P3`: thêm `ConfirmDialog` cho 5 luồng xóa (`StudentClassesTab`, `CourseSectionsTab`, `QuestionBankPage`), dựng card mobile `390px` cho `CourseSectionsTab` (`mobile_gv_09`), nâng nút `< 24px` đạt WCAG 2.2 SC 2.5.8, nâng nhãn bottom nav GV lên `11px`, thêm focus trap + `overscroll-contain` modal/sheet, đồng hồ `MM:SS` & 1 `<h1>` duy nhất (`AttemptPage`), `OfflineIndicator` có số câu chờ + thử lại, phân trang `20` mục/trang, và nâng contrast placeholder `#525E5C`.
 
 ---
 
@@ -57,23 +68,19 @@
 
 | Kiểm tra | Lệnh thực thi | Kết quả gần nhất | Ghi chú |
 |---|---|---|---|
-| **TypeScript Strict** | `bun run lint` (`tsc --noEmit`) | **PASS** | `0` lỗi |
-| **Unit & Miniflare D1 Tests** | `bun run test` | **151/151 PASS** | `191288.25ms`, `0` fail, `0` skip (gồm 18 kịch bản audit & `0007`) |
-| **Utility Unit Tests** | `bun x tsx --test src/utils/*.test.ts` | **22/22 PASS** | `9` suites |
-| **Repo Structure & Docs Links** | `bun x tsx --test tests/unit/repoStructureAndBarrel.test.ts` | **2/2 PASS** | Xác minh sau cập nhật `README.md` / `CHANGELOG.md` |
-| **Local D1 Restore Drill** | `bun run restore:drill:local` | **PASS** | `27` bảng, `7` triggers, `0` vi phạm khóa ngoại |
-| **Config & Dependency Audit** | `verify:config`, `verify:staging:config`, `verify:audit` | **PASS** | `0` import Firestore/gRPC; Worker bundle `576860` bytes |
-| **Demo & Production Build** | `build:demo`, `build:production`, `verify:bundle:production` | **PASS** | `violations: []`, `0` source maps, đủ `_headers` & Workbox SW |
-| **WCAG & UI/UX Live DOM** | `/axe-core` + `/frontend-design` + Stitch Palette Scan | **41/41 PASS** | `0` vi phạm `axe-core`, `0` design notices, `0` tràn ngang, `REMAINING_NON_STITCH_FILES: 0` |
-| **Secret Scan trong Repo** | Quét API Key trong `tdyquiz/` | **PASS** | `SECRET_HITS: 0` |
+| **TypeScript Strict** | `npm run lint` (`tsc --noEmit`) | **PASS** | `0` lỗi |
+| **Unit Tests** | `npm run test:unit` | **134/134 PASS** | `9` suites, `0` fail, `0` skip |
+| **Integration & Miniflare D1 Tests** | `npm run test:integration` | **55/55 PASS** | `0` fail, `0` skip (gồm D1 `SEC` Run-2 & `L1`–`L10`) |
+| **Demo & Production Build** | `build:demo`, `build:production`, `verify:bundle:production` | **PASS** | `violations: []`, `0` source maps, `_headers` hợp lệ & Workbox SW |
+| **WCAG & UI/UX Live DOM (`390×844` & `1280×800`)** | `axe-core v4.14.1` + `impeccable detect` | **45/45+ PASS** | `0` vi phạm `axe-core`, `0` touch `<24px`, `0` tràn ngang, `0` `low-contrast`, `0` `undersized-ui-text` |
 
 ---
 
 ## 3. Tài nguyên Stitch MCP & Design System
 
-- **Stitch Project 1 (Chính — 14 màn hình):** `https://stitch.google.com/projects/3918464095229248581`
-- **Stitch Project 2 (Mở rộng — 11 màn hình):** `https://stitch.google.com/projects/17794335924667815702`
-- **Kho HTML cục bộ:** `tdyquiz/docs/stitch_tdyquiz_uiux_redesign/` (`25` màn hình, xem `docs/stitch_tdyquiz_uiux_redesign/README.md`)
+- **Stitch Project 1 (Chính):** `https://stitch.google.com/projects/3918464095229248581`
+- **Stitch Project 2 (Mở rộng):** `https://stitch.google.com/projects/17794335924667815702`
+- **Kho HTML cục bộ:** `tdyquiz/docs/stitch_tdyquiz_uiux_redesign/` (**`48` màn hình**: `24` Desktop `1280px` + `24` Mobile `390px`, kèm `tdyquiz_design_system.md` và `favicon_tdyquiz.svg` — xem `docs/stitch_tdyquiz_uiux_redesign/README.md`)
 - **Tài liệu đặc tả:** `tdyquiz/DESIGN.md`
 - **Cấu hình Stitch MCP:** Lưu ngoài repo tại `~/.gemini/antigravity/mcp_config.json` & `~/.gemini/config/mcp_config.json`.
 
@@ -81,9 +88,9 @@
 
 ## 4. Việc cần làm tiếp ở Session mới
 
-1. **Phê duyệt & Thực thi Đề xuất Tái cấu trúc Codebase (nếu muốn):**
-   - Xem phương án 4 phase (giải quyết 15 tệp `> 1.000` dòng, trùng lặp `lessonParser`, trộn test unit/D1 và tối ưu bundle `React.lazy`) đã đề xuất trong phản hồi gần nhất. Khuyến nghị bắt đầu từ **Phase 1** (rủi ro thấp, không đổi API/D1 schema).
-2. **Phát hành & Migration D1 Thủ công (khi sẵn sàng Go-Live cập nhật):**
-   - Chạy `..\migrate-d1.ps1 -Environment staging -CheckReady` (hoặc `-Environment production -CheckReady`) từ thư mục cha để sao lưu remote và áp dụng migrations `0005`–`0007`.
-   - Kiểm tra lại đường dẫn đóng gói trong `..\export-clean-zip.ps1` (do `HANDOFF.md` hiện đã nằm sẵn trong `tdyquiz/`).
-   - Thực hiện build Production, `git push` và deploy Worker thủ công theo runbook `docs/runbooks/PRODUCTION_RELEASE_RUNBOOK.md`.
+1. **Xử lý cảnh báo `PUSH_BLOCKED` từ Phase 1D trước khi `git push` công khai:**
+   - Theo `docs/architecture/PHASE_1D_DOCS_STITCH_RELOCATION_REPORT.md`, lịch sử commit cũ trước `6ec2daa` còn chứa `2` blob có địa chỉ email cá nhân; cần rà soát/dọn history trước khi `git push` lên repo công khai nếu cần thiết.
+2. **Đóng gói, Migration D1 & Triển khai Thủ công:**
+   - Đóng gói mã nguồn sạch bằng `..\export-clean-zip.ps1` (xuất `tdyquiz-yyyyMMdd-HHmm.zip`).
+   - Chạy `..\migrate-d1.ps1 -Environment staging -CheckReady` (hoặc `-Environment production -CheckReady`) để sao lưu remote và kiểm tra migrations `0001`–`0007`.
+   - Build Production (`npm run build:production && npm run verify:bundle:production`) và deploy Worker thủ công theo `docs/runbooks/PRODUCTION_RELEASE_RUNBOOK.md`.
