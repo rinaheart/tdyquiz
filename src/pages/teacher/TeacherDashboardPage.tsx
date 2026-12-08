@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowRight,
+  BarChart3,
   BookOpen,
   CheckCircle2,
   ChevronRight,
@@ -208,6 +209,26 @@ export function TeacherDashboardPage() {
               </div>
 
               <div className="flex min-w-0 flex-col justify-between gap-2.5 sm:gap-3 lg:col-span-7">
+                <Link
+                  to="/teacher/analytics"
+                  className="group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-[#00443E]/30 bg-[#CAE5E0]/35 p-3.5 transition-colors hover:border-[#00443E]/60 hover:bg-[#CAE5E0]/55 sm:p-4"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#00443E] text-white">
+                      <BarChart3 className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-sm font-bold leading-snug text-[#00443E] text-balance">
+                        Tiến độ &amp; Tỷ lệ đúng SV
+                      </h2>
+                      <p className="mt-0.5 text-xs leading-snug text-[#223C39] text-pretty">
+                        Theo dõi % tham gia, % đúng theo tổng câu và điểm cao nhất theo Học phần, LHP, Lớp SV.
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-5 w-5 shrink-0 text-[#00443E] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </Link>
+
                 <Link
                   to="/teacher/requests"
                   className="group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 transition-colors hover:border-[#00443E]/40 hover:bg-[#F8FAF8] sm:p-4"

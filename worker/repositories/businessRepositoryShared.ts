@@ -112,6 +112,7 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
   schema0004Ready: boolean;
   schema0006Ready: boolean;
   schema0007Ready: boolean;
+  schema0008Ready: boolean;
   ownerBootstrapped: boolean;
 }> {
   try {
@@ -225,6 +226,9 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
           studentMembersSqlRow.sql.includes('first_name'),
       );
 
+    const schema0008Ready =
+      schema0007Ready && presentSet.has('section_teachers');
+
     const ownerBootstrapped =
       Number(bootstrapRow?.has_marker ?? 0) === 1 ||
       Number(bootstrapRow?.has_owner ?? 0) === 1;
@@ -235,7 +239,8 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       schema0003Ready &&
       schema0004Ready &&
       schema0006Ready &&
-      schema0007Ready;
+      schema0007Ready &&
+      schema0008Ready;
 
     return {
       ready,
@@ -249,6 +254,7 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       schema0004Ready,
       schema0006Ready,
       schema0007Ready,
+      schema0008Ready,
       ownerBootstrapped,
     };
   } catch {
@@ -264,6 +270,7 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       schema0004Ready: false,
       schema0006Ready: false,
       schema0007Ready: false,
+      schema0008Ready: false,
       ownerBootstrapped: false,
     };
   }
@@ -363,6 +370,85 @@ export async function resolveTeacherManagedCourseIds(
     .all<{ course_id: string }>();
 
   return new Set((res.results ?? []).map((r) => r.course_id));
+}
+
+export async function resolveTeacherAuthorizedSectionIds(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+): Promise<Set<string> | null> {
+  if (principal.role === 'owner') {
+    return null;
+  }
+  if (principal.role !== 'teacher') {
+    return new Set();
+  }
+
+  const [explicitRes, managedCourseIds] = await Promise.all([
+    db
+      .prepare(
+        `SELECT cs.id AS section_id
+         FROM course_sections cs
+         LEFT JOIN section_teachers st
+           ON st.section_id = cs.id AND st.teacher_user_id = ?1
+         WHERE st.teacher_user_id IS NOT NULL
+            OR cs.created_by = ?1`,
+      )
+      .bind(principal.userId)
+      .all<{ section_id: string }>(),
+    resolveTeacherManagedCourseIds(db, principal),
+  ]);
+
+  const authorized = new Set((explicitRes.results ?? []).map((r) => r.section_id));
+
+  if (managedCourseIds && managedCourseIds.size > 0) {
+    const courseList = Array.from(managedCourseIds);
+    const placeholders = courseList.map((_, idx) => `?${idx + 1}`).join(', ');
+    const fallbackRes = await db
+      .prepare(
+        `SELECT cs.id AS section_id
+         FROM course_sections cs
+         WHERE cs.course_id IN (${placeholders})
+           AND NOT EXISTS (
+             SELECT 1 FROM section_teachers st WHERE st.section_id = cs.id
+           )`,
+      )
+      .bind(...courseList)
+      .all<{ section_id: string }>();
+
+    for (const row of fallbackRes.results ?? []) {
+      authorized.add(row.section_id);
+    }
+  }
+
+  return authorized;
+}
+
+export async function assertTeacherSectionManagePermission(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  sectionId: string,
+): Promise<{ id: string; course_id: string }> {
+  assertTeacherOrOwner(principal);
+  const sec = await db
+    .prepare(`SELECT id, course_id FROM course_sections WHERE id = ?1 LIMIT 1`)
+    .bind(sectionId)
+    .first<{ id: string; course_id: string }>();
+  if (!sec) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
+  }
+  if (principal.role === 'owner') {
+    return sec;
+  }
+
+  const authorizedSectionIds = await resolveTeacherAuthorizedSectionIds(db, principal);
+  if (!authorizedSectionIds || !authorizedSectionIds.has(sectionId)) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Bạn chỉ có quyền thao tác với các Lớp học phần được phân công phụ trách.',
+    );
+  }
+  return sec;
 }
 
 export async function assertTeacherCourseManagePermission(

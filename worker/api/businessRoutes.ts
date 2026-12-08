@@ -1,5 +1,10 @@
 import type {
   AccessStatus,
+  AnalyticsFilterParams,
+  AnalyticsModeFilter,
+  AnalyticsStudentQueryParams,
+  AnalyticsStudentSortField,
+  AnalyticsStudentStatusFilter,
   AssignTeacherInput,
   BulkStudentRosterImportInput,
   ChapterSetupInput,
@@ -97,9 +102,11 @@ import {
   getCourseLessons,
   listCourseSections,
   listSectionEnrollments,
+  listSectionTeachers,
   listStudentClasses,
   listStudentClassMembers,
   listTeacherCourses,
+  setSectionTeachers,
   syncCourseLessons,
   updateCourseLessonLockRecord,
   updateCourseSection,
@@ -108,6 +115,12 @@ import {
   updateStudentClassMember,
   updateTeacherCourse,
 } from '../repositories/academicHierarchyRepository';
+import {
+  getTeacherAnalyticsLessons,
+  getTeacherAnalyticsOverview,
+  getTeacherAnalyticsStudentDetail,
+  getTeacherAnalyticsStudents,
+} from '../repositories/analyticsRepository';
 import {
   ApiHttpError,
   apiErrorResponse,
@@ -262,6 +275,7 @@ export async function dispatchBusinessApiRoute(
               schema0004: false,
               schema0006: false,
               schema0007: false,
+              schema0008: false,
               firebaseProjectId: hasProjectId,
               initialOwnerEmail: hasOwnerEmail,
               ownerBootstrapped: false,
@@ -298,6 +312,7 @@ export async function dispatchBusinessApiRoute(
             schema0004: readiness.schema0004Ready,
             schema0006: readiness.schema0006Ready,
             schema0007: readiness.schema0007Ready,
+            schema0008: readiness.schema0008Ready,
             firebaseProjectId: hasProjectId,
             initialOwnerEmail: hasOwnerEmail,
             ownerBootstrapped: readiness.ownerBootstrapped,
@@ -837,6 +852,48 @@ export async function dispatchBusinessApiRoute(
       throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
     }
 
+    const ownerSectionTeachersMatch =
+      /^\/api\/owner\/sections\/([^/]+)\/teachers$/.exec(pathname);
+    if (ownerSectionTeachersMatch) {
+      if (method !== 'PUT') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<{ teacherUserIds?: string[] }>(request);
+      const teachers = await setSectionTeachers(
+        db,
+        principal,
+        safeDecodePathParam(ownerSectionTeachersMatch[1]),
+        Array.isArray(body.teacherUserIds) ? body.teacherUserIds : [],
+      );
+      return jsonApiResponse({ teachers }, 200);
+    }
+
+    const sectionTeachersMatch =
+      /^\/api\/teacher\/sections\/([^/]+)\/teachers$/.exec(pathname);
+    if (sectionTeachersMatch) {
+      if (method !== 'GET') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const teachers = await listSectionTeachers(
+        db,
+        principal,
+        safeDecodePathParam(sectionTeachersMatch[1]),
+      );
+      return jsonApiResponse({ teachers }, 200);
+    }
+
     const sectionEnrollmentsMatch =
       /^\/api\/teacher\/sections\/([^/]+)\/enrollments$/.exec(pathname);
     if (sectionEnrollmentsMatch) {
@@ -1341,6 +1398,90 @@ export async function dispatchBusinessApiRoute(
       );
       const summary = await getTeacherDashboardForPrincipal(db, principal);
       return jsonApiResponse(summary, 200);
+    }
+
+    // ------------------------------------------------------------------
+    // 6B. Teacher & Owner Analytics (Read-Only Progress & Weighted Accuracy)
+    // ------------------------------------------------------------------
+    if (pathname.startsWith('/api/teacher/analytics/')) {
+      if (method !== 'GET') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+
+      const rawMode = searchParams.get('mode')?.trim().toLowerCase();
+      const mode: AnalyticsModeFilter =
+        rawMode === 'exam' || rawMode === 'all' || rawMode === 'practice'
+          ? rawMode
+          : 'practice';
+      const rawDays = searchParams.get('days')?.trim();
+      const days =
+        rawDays === '7' ? 7 : rawDays === '30' ? 30 : null;
+      const baseFilter: AnalyticsFilterParams = {
+        courseId: searchParams.get('courseId')?.trim() || undefined,
+        sectionId: searchParams.get('sectionId')?.trim() || undefined,
+        studentClassId: searchParams.get('studentClassId')?.trim() || undefined,
+        mode,
+        days,
+      };
+
+      if (pathname === '/api/teacher/analytics/overview') {
+        const overview = await getTeacherAnalyticsOverview(db, principal, baseFilter);
+        return jsonApiResponse(overview, 200);
+      }
+
+      if (pathname === '/api/teacher/analytics/lessons') {
+        const lessons = await getTeacherAnalyticsLessons(db, principal, baseFilter);
+        return jsonApiResponse(lessons, 200);
+      }
+
+      if (pathname === '/api/teacher/analytics/students') {
+        const rawStatus = searchParams.get('status')?.trim();
+        const status: AnalyticsStudentStatusFilter =
+          rawStatus === 'not_started' ||
+          rawStatus === 'at_risk' ||
+          rawStatus === 'progressing' ||
+          rawStatus === 'passed'
+            ? rawStatus
+            : 'all';
+        const rawSortBy = searchParams.get('sortBy')?.trim();
+        const sortBy: AnalyticsStudentSortField =
+          rawSortBy === 'accuracy' ||
+          rawSortBy === 'bestScore' ||
+          rawSortBy === 'attempts' ||
+          rawSortBy === 'lastAttemptAt' ||
+          rawSortBy === 'name' ||
+          rawSortBy === 'studentCode'
+            ? rawSortBy
+            : 'studentCode';
+        const rawSortDir = searchParams.get('sortDir')?.trim();
+        const sortDir: 'asc' | 'desc' = rawSortDir === 'desc' ? 'desc' : 'asc';
+        const page = Number(searchParams.get('page') ?? '1');
+        const pageSize = Number(searchParams.get('pageSize') ?? '25');
+        const studentParams: AnalyticsStudentQueryParams = {
+          ...baseFilter,
+          status,
+          search: searchParams.get('search')?.trim() || undefined,
+          sortBy,
+          sortDir,
+          page: Number.isFinite(page) ? page : 1,
+          pageSize: Number.isFinite(pageSize) ? pageSize : 25,
+        };
+        const students = await getTeacherAnalyticsStudents(db, principal, studentParams);
+        return jsonApiResponse(students, 200);
+      }
+
+      const studentDetailMatch = /^\/api\/teacher\/analytics\/students\/([^/]+)$/.exec(pathname);
+      if (studentDetailMatch) {
+        const email = safeDecodePathParam(studentDetailMatch[1]);
+        const detail = await getTeacherAnalyticsStudentDetail(db, principal, email, baseFilter);
+        return jsonApiResponse(detail, 200);
+      }
     }
 
     // ------------------------------------------------------------------

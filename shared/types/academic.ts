@@ -231,6 +231,13 @@ export interface CourseLessonsSyncResult {
 
 export type CourseSectionStatus = 'active' | 'archived';
 
+export interface SectionTeacherAssignment {
+  teacherUserId: string;
+  email: string;
+  displayName: string;
+  assignedAt: string;
+}
+
 export interface CourseSection {
   id: string;
   code: string;
@@ -241,6 +248,7 @@ export interface CourseSection {
   declaredSize: number;
   accountCount: number;
   unlockedTopicIds?: string[] | null;
+  assignedTeachers?: SectionTeacherAssignment[];
   status: CourseSectionStatus;
   createdBy: string | null;
   createdAt: string;

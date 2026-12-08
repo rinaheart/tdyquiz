@@ -3,6 +3,92 @@ import { AlertCircle, RefreshCw } from 'lucide-react';
 
 export const ChunkRetryContext = React.createContext<number>(0);
 
+export const CHUNK_RELOAD_STORAGE_KEY = 'tdyquiz_chunk_reload_v1';
+export const CHUNK_RELOAD_COOLDOWN_MS = 60_000;
+
+export interface ChunkReloadStorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export function isAttemptRoutePath(pathname: string): boolean {
+  const normalized = (pathname || '').trim().toLowerCase();
+  return normalized === '/attempt' || normalized.startsWith('/attempt/');
+}
+
+function resolveDefaultSessionStorage(): ChunkReloadStorageLike | null {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function clearSafeChunkReloadMarker(
+  storage: ChunkReloadStorageLike | null = resolveDefaultSessionStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(CHUNK_RELOAD_STORAGE_KEY);
+  } catch {
+    // Ignore storage quota/security errors
+  }
+}
+
+export function trySafeChunkAutoReload(
+  pathname: string,
+  storage: ChunkReloadStorageLike | null = resolveDefaultSessionStorage(),
+  reloadFn?: () => void,
+  nowMs = Date.now(),
+): boolean {
+  if (isAttemptRoutePath(pathname)) {
+    return false;
+  }
+
+  const normalizedPath = (pathname || '/').trim() || '/';
+  if (storage) {
+    try {
+      const existing = storage.getItem(CHUNK_RELOAD_STORAGE_KEY);
+      if (existing) {
+        const sepIdx = existing.lastIndexOf('|');
+        if (sepIdx > 0) {
+          const prevPath = existing.slice(0, sepIdx);
+          const prevTs = Number(existing.slice(sepIdx + 1));
+          if (
+            prevPath === normalizedPath &&
+            Number.isFinite(prevTs) &&
+            nowMs - prevTs < CHUNK_RELOAD_COOLDOWN_MS
+          ) {
+            return false;
+          }
+        }
+      }
+      storage.setItem(CHUNK_RELOAD_STORAGE_KEY, `${normalizedPath}|${nowMs}`);
+    } catch {
+      // If storage is unavailable/blocked, avoid blind reload loops
+      return false;
+    }
+  } else {
+    return false;
+  }
+
+  if (reloadFn) {
+    reloadFn();
+    return true;
+  }
+
+  if (typeof window !== 'undefined' && window.location) {
+    window.location.reload();
+    return true;
+  }
+
+  return false;
+}
+
 const CHUNK_LOAD_ERROR_PATTERNS = [
   'failed to fetch dynamically imported module',
   'importing a module script failed',
@@ -94,6 +180,7 @@ export function lazyNamed<
           );
         }
         lastFailed = false;
+        clearSafeChunkReloadMarker();
         return { default: exported };
       } catch (err) {
         lastFailed = true;
@@ -184,6 +271,12 @@ export class RouteChunkErrorBoundary extends React.Component<
         isChunkError: false,
         message: null,
       });
+    }
+  }
+
+  public componentDidCatch(error: unknown): void {
+    if (isChunkLoadError(error) && typeof window !== 'undefined' && window.location) {
+      trySafeChunkAutoReload(window.location.pathname);
     }
   }
 

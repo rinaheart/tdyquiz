@@ -60,7 +60,7 @@ test('STUDENT_NAV separates Ôn tập and Kiểm tra as independent top-level it
   }
 });
 
-test('TEACHER_NAV remains untouched with its 6 original navigation items', () => {
+test('TEACHER_NAV keeps original items plus desktopOnly Tiến độ ôn tập item', () => {
   assert.deepEqual(
     TEACHER_NAV.map((item) => ({
       id: item.id,
@@ -74,6 +74,12 @@ test('TEACHER_NAV remains untouched with its 6 original navigation items', () =>
         to: '/teacher',
         label: 'Tổng quan',
         desktopOnly: false,
+      },
+      {
+        id: 'teacher-analytics',
+        to: '/teacher/analytics',
+        label: 'Tiến độ ôn tập',
+        desktopOnly: true,
       },
       {
         id: 'teacher-allowlist',

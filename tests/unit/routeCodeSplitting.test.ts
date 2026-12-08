@@ -6,12 +6,17 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  CHUNK_RELOAD_COOLDOWN_MS,
+  CHUNK_RELOAD_STORAGE_KEY,
   ChunkRetryContext,
   RouteChunkErrorBoundary,
   RouteLoadingFallback,
+  clearSafeChunkReloadMarker,
+  isAttemptRoutePath,
   isChunkLoadError,
   lazyNamed,
   lazyWithRetry,
+  trySafeChunkAutoReload,
 } from '../../src/app/lazyRoute';
 
 const require = createRequire(import.meta.url);
@@ -21,6 +26,7 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 const EXPECTED_LAZY_PAGES = [
   'TeacherDashboardPage',
+  'TeacherAnalyticsPage',
   'AllowlistPage',
   'AccessRequestsPage',
   'QuestionBankPage',
@@ -54,6 +60,7 @@ const EXPECTED_ROUTE_PATHS = [
   '/history',
   '/account',
   '/teacher',
+  '/teacher/analytics',
   '/teacher/allowlist',
   '/teacher/requests',
   '/teacher/questions',
@@ -225,19 +232,74 @@ test('router.tsx splits exactly the 12 approved routes via lazyNamed and keeps c
   );
   assert.equal(
     mainSource.includes('vite:preloadError'),
-    false,
-    'src/main.tsx must not attach automatic vite:preloadError reload',
-  );
-
-  const lazyRouteSource = fs.readFileSync(
-    path.join(REPO_ROOT, 'src/app/lazyRoute.tsx'),
-    'utf8',
+    true,
+    'src/main.tsx must wire vite:preloadError through trySafeChunkAutoReload',
   );
   assert.equal(
-    lazyRouteSource.includes('sessionStorage'),
-    false,
-    'src/app/lazyRoute.tsx must not rely on sessionStorage reload loops',
+    mainSource.includes('trySafeChunkAutoReload'),
+    true,
+    'src/main.tsx must guard reloads with trySafeChunkAutoReload',
   );
+});
+
+test('trySafeChunkAutoReload never reloads during /attempt/ and prevents duplicate reload loops', () => {
+  assert.equal(isAttemptRoutePath('/attempt/att-123'), true);
+  assert.equal(isAttemptRoutePath('/attempt'), true);
+  assert.equal(isAttemptRoutePath('/result/att-123'), false);
+  assert.equal(isAttemptRoutePath('/teacher/analytics'), false);
+
+  const memMap = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => memMap.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      memMap.set(k, v);
+    },
+    removeItem: (k: string) => {
+      memMap.delete(k);
+    },
+  };
+
+  let reloadCount = 0;
+  const reloadFn = () => {
+    reloadCount += 1;
+  };
+
+  // Never reload inside /attempt/
+  assert.equal(trySafeChunkAutoReload('/attempt/att-123', storage, reloadFn, 1_000_000), false);
+  assert.equal(reloadCount, 0);
+
+  // Reloads exactly once outside /attempt/
+  assert.equal(trySafeChunkAutoReload('/result/att-123', storage, reloadFn, 1_000_000), true);
+  assert.equal(reloadCount, 1);
+  assert.ok(memMap.get(CHUNK_RELOAD_STORAGE_KEY)?.startsWith('/result/att-123|'));
+
+  // Blocks immediate second reload on same route within cooldown
+  assert.equal(
+    trySafeChunkAutoReload('/result/att-123', storage, reloadFn, 1_000_000 + 5_000),
+    false,
+  );
+  assert.equal(reloadCount, 1);
+
+  // Clearing marker resets guard
+  clearSafeChunkReloadMarker(storage);
+  assert.equal(memMap.has(CHUNK_RELOAD_STORAGE_KEY), false);
+  assert.equal(
+    trySafeChunkAutoReload('/result/att-123', storage, reloadFn, 1_000_000 + 6_000),
+    true,
+  );
+  assert.equal(reloadCount, 2);
+
+  // Also allows reload after cooldown expires
+  assert.equal(
+    trySafeChunkAutoReload(
+      '/result/att-123',
+      storage,
+      reloadFn,
+      1_000_000 + 6_000 + CHUNK_RELOAD_COOLDOWN_MS + 1,
+    ),
+    true,
+  );
+  assert.equal(reloadCount, 3);
 });
 
 test('isChunkLoadError identifies dynamic chunk errors and rejects normal runtime errors', () => {

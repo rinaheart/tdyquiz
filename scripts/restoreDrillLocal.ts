@@ -41,6 +41,11 @@ const MIGRATION_0007_PATH = path.resolve(
   'migrations',
   '0007_student_roster_import_sync.sql',
 );
+const MIGRATION_0008_PATH = path.resolve(
+  process.cwd(),
+  'migrations',
+  '0008_section_teachers_and_analytics_indexes.sql',
+);
 
 const EXPECTED_TABLES: readonly string[] = [
   'system_settings',
@@ -70,6 +75,7 @@ const EXPECTED_TABLES: readonly string[] = [
   'course_lessons',
   'course_sections',
   'section_enrollments',
+  'section_teachers',
 ];
 
 const EXPECTED_TRIGGERS: readonly string[] = [
@@ -112,6 +118,7 @@ const TABLE_RESTORE_ORDER: readonly string[] = [
   'course_lessons',
   'course_sections',
   'section_enrollments',
+  'section_teachers',
 ];
 
 async function applyMigrationFile(
@@ -541,6 +548,7 @@ async function runRestoreDrill(): Promise<void> {
     await applyMigrationFile(sourceDb, MIGRATION_0005_PATH);
     await applyMigrationFile(sourceDb, MIGRATION_0006_PATH);
     await applyMigrationFile(sourceDb, MIGRATION_0007_PATH);
+    await applyMigrationFile(sourceDb, MIGRATION_0008_PATH);
     await seedSourceDatabase(sourceDb, { include0003Data: true, include0004Data: true });
 
     const exportedSql = await exportDataSqlFromDatabase(sourceDb);
@@ -554,6 +562,7 @@ async function runRestoreDrill(): Promise<void> {
     await applyMigrationFile(targetDb, MIGRATION_0005_PATH);
     await applyMigrationFile(targetDb, MIGRATION_0006_PATH);
     await applyMigrationFile(targetDb, MIGRATION_0007_PATH);
+    await applyMigrationFile(targetDb, MIGRATION_0008_PATH);
 
     const backupContent = fs.readFileSync(backupFilePath, 'utf8');
     const restoreStatements = unstable_splitSqlQuery(backupContent)
@@ -623,6 +632,7 @@ async function runRestoreDrill(): Promise<void> {
     await applyMigrationFile(upgradeDb, MIGRATION_0005_PATH);
     await applyMigrationFile(upgradeDb, MIGRATION_0006_PATH);
     await applyMigrationFile(upgradeDb, MIGRATION_0007_PATH);
+    await applyMigrationFile(upgradeDb, MIGRATION_0008_PATH);
 
     await verifySchemaCompleteness(upgradeDb);
     const upgradeFkRes = await upgradeDb
@@ -649,6 +659,7 @@ async function runRestoreDrill(): Promise<void> {
     await applyMigrationFile(upgrade0003Db, MIGRATION_0005_PATH);
     await applyMigrationFile(upgrade0003Db, MIGRATION_0006_PATH);
     await applyMigrationFile(upgrade0003Db, MIGRATION_0007_PATH);
+    await applyMigrationFile(upgrade0003Db, MIGRATION_0008_PATH);
 
     await verifySchemaCompleteness(upgrade0003Db);
     const upgrade0003FkRes = await upgrade0003Db

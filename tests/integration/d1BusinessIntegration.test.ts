@@ -15,6 +15,7 @@ const MIGRATION_0004_PATH = path.resolve(process.cwd(), 'migrations', '0004_ques
 const MIGRATION_0005_PATH = path.resolve(process.cwd(), 'migrations', '0005_scope_external_code_per_topic.sql');
 const MIGRATION_0006_PATH = path.resolve(process.cwd(), 'migrations', '0006_academic_hierarchy_v2.sql');
 const MIGRATION_0007_PATH = path.resolve(process.cwd(), 'migrations', '0007_student_roster_import_sync.sql');
+const MIGRATION_0008_PATH = path.resolve(process.cwd(), 'migrations', '0008_section_teachers_and_analytics_indexes.sql');
 
 async function applySqlFile(db: D1DatabaseLike, filePath: string): Promise<void> {
   const raw = fs.readFileSync(filePath, 'utf8');
@@ -55,6 +56,7 @@ async function createBusinessD1Harness(): Promise<{
     await applySqlFile(db, MIGRATION_0005_PATH);
     await applySqlFile(db, MIGRATION_0006_PATH);
     await applySqlFile(db, MIGRATION_0007_PATH);
+    await applySqlFile(db, MIGRATION_0008_PATH);
 
     const tokens = new Map<string, VerifiedTokenIdentity>();
     const verifier: TokenVerifier = {
@@ -273,8 +275,9 @@ test('GET /api/ready verifies all 22 D1 tables, 7 triggers, 0003/0004 schemas, a
     assert.equal(pre0007Json.checks.schema0006, true);
     assert.equal(pre0007Json.checks.schema0007, false);
 
-    // 6. Apply 0007, missing INITIAL_OWNER_EMAIL before bootstrap -> 503 not_ready
+    // 6. Apply 0007 & 0008, missing INITIAL_OWNER_EMAIL before bootstrap -> 503 not_ready
     await applySqlFile(db, MIGRATION_0007_PATH);
+    await applySqlFile(db, MIGRATION_0008_PATH);
     const missingOwnerCfgRes = await handleApiRequest(
       new Request('https://quiz.tdy.io.vn/api/ready', { method: 'GET' }),
       {

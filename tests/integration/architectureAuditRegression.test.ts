@@ -16,6 +16,7 @@ const MIGRATION_PATHS = [
   '0005_scope_external_code_per_topic.sql',
   '0006_academic_hierarchy_v2.sql',
   '0007_student_roster_import_sync.sql',
+  '0008_section_teachers_and_analytics_indexes.sql',
 ].map((name) => path.resolve(process.cwd(), 'migrations', name));
 
 async function applyMigrations(db: D1DatabaseLike): Promise<void> {

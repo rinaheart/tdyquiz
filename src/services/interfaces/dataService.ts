@@ -4,6 +4,8 @@ import type {
   ActiveAttemptPayload,
   AllowlistEntry,
   AllowlistInput,
+  AnalyticsFilterParams,
+  AnalyticsStudentQueryParams,
   AssignTeacherInput,
   AttemptHistoryRow,
   AttemptResultPayload,
@@ -36,6 +38,7 @@ import type {
   SaveResponseInput,
   SaveResponseResult,
   SectionEnrollment,
+  SectionTeacherAssignment,
   StartAttemptInput,
   StartCourseExamInput,
   StudentClass,
@@ -44,6 +47,10 @@ import type {
   StudentClassMemberInput,
   StudentDashboardSummary,
   TeacherAccountSummary,
+  TeacherAnalyticsLessonsResponse,
+  TeacherAnalyticsOverviewResponse,
+  TeacherAnalyticsStudentDetailResponse,
+  TeacherAnalyticsStudentsResponse,
   TeacherDashboardSummary,
   Topic,
   TopicSetupInput,
@@ -187,6 +194,25 @@ export interface IDataService {
     input: { status?: SectionEnrollment['status']; unlockedTopicIds?: string[] | null },
   ): Promise<SectionEnrollment>;
   deleteSectionEnrollment(sectionId: string, enrollmentId: string): Promise<void>;
+  listSectionTeachers(sectionId: string): Promise<SectionTeacherAssignment[]>;
+  setSectionTeachers(
+    sectionId: string,
+    teacherUserIds: string[],
+  ): Promise<SectionTeacherAssignment[]>;
+
+  getTeacherAnalyticsOverview(
+    params?: AnalyticsFilterParams,
+  ): Promise<TeacherAnalyticsOverviewResponse>;
+  getTeacherAnalyticsLessons(
+    params?: AnalyticsFilterParams,
+  ): Promise<TeacherAnalyticsLessonsResponse>;
+  getTeacherAnalyticsStudents(
+    params?: AnalyticsStudentQueryParams,
+  ): Promise<TeacherAnalyticsStudentsResponse>;
+  getTeacherAnalyticsStudentDetail(
+    email: string,
+    params?: AnalyticsFilterParams,
+  ): Promise<TeacherAnalyticsStudentDetailResponse>;
 
   deleteUserAccount(userId: string): Promise<void>;
 

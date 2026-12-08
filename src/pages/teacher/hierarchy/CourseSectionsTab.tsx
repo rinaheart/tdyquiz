@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Ban,
+  BarChart3,
   Check,
   CheckCircle2,
   Lock,
@@ -12,6 +13,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAppServices } from '../../../app/providers';
 import { ConfirmDialog } from '../../../components/common/ConfirmDialog';
 import { ModalDialog } from '../../../components/common/ModalDialog';
@@ -23,6 +25,7 @@ import type {
   SectionEnrollment,
   StudentClass,
   StudentClassMember,
+  TeacherAccountSummary,
 } from '../../../types/domain';
 
 export function CourseSectionsTab() {
@@ -60,18 +63,27 @@ export function CourseSectionsTab() {
   const [enrollPage, setEnrollPage] = useState(1);
   const enrollPageSize = 20;
 
+  // Section-level Teacher RBAC assignment (Owner only)
+  const [teachers, setTeachers] = useState<TeacherAccountSummary[]>([]);
+  const [selectedTeacherIds, setSelectedTeacherIds] = useState<string[]>([]);
+  const [savingTeachers, setSavingTeachers] = useState(false);
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [secList, courseList, scList] = await Promise.all([
+      const [secList, courseList, scList, teacherList] = await Promise.all([
         dataService.listCourseSections(),
         dataService.listTeacherCourses(),
         dataService.listStudentClasses(),
+        isOwner ? dataService.listTeachers() : Promise.resolve<TeacherAccountSummary[]>([]),
       ]);
       setSections(secList);
       setCourses(courseList);
       setStudentClasses(scList);
+      if (isOwner) {
+        setTeachers(teacherList.filter((t) => t.accessStatus === 'active'));
+      }
       setSecCourseId((prev) => prev || courseList[0]?.id || '');
       setSourceClassId((prev) => prev || scList[0]?.id || '');
       setSelectedSectionId((prev) =>
@@ -82,7 +94,7 @@ export function CourseSectionsTab() {
     } finally {
       setLoading(false);
     }
-  }, [dataService]);
+  }, [dataService, isOwner]);
 
   const loadEnrollments = useCallback(
     async (sectionId: string) => {
@@ -259,6 +271,11 @@ export function CourseSectionsTab() {
   }, [selectedSectionId]);
 
   const selectedSection = sections.find((s) => s.id === selectedSectionId) ?? null;
+  useEffect(() => {
+    setSelectedTeacherIds(
+      (selectedSection?.assignedTeachers ?? []).map((t) => t.teacherUserId),
+    );
+  }, [selectedSection?.id, selectedSection?.assignedTeachers]);
   const selectedCourse = selectedSection
     ? courses.find((c) => c.id === selectedSection.courseId) ?? null
     : null;
@@ -584,6 +601,13 @@ export function CourseSectionsTab() {
                     <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     {selectedSection.accountCount}/{selectedSection.declaredSize} SV
                   </span>
+                  <Link
+                    to={`/teacher/analytics?sectionId=${encodeURIComponent(selectedSection.id)}`}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#00443E]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#00443E] hover:bg-[#CAE5E0]/50 whitespace-nowrap"
+                  >
+                    <BarChart3 className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+                    Xem tiến độ LHP
+                  </Link>
                   {isOwner ? (
                     <button
                       type="button"
@@ -595,6 +619,109 @@ export function CourseSectionsTab() {
                     </button>
                   ) : null}
                 </div>
+              </div>
+
+              {/* Giảng viên phụ trách LHP */}
+              <div className="rounded-lg border border-[#BEC9C6]/80 bg-[#F8FAF8] p-3 space-y-2.5 sm:p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-[#00443E]">
+                      Giảng viên phụ trách LHP
+                    </p>
+                    <p className="text-[11px] text-[#3F4947]">
+                      {isOwner
+                        ? 'Chọn các giảng viên được phép quản lý và xem thống kê của LHP này.'
+                        : 'Danh sách giảng viên được phân công phụ trách LHP.'}
+                    </p>
+                  </div>
+                  {isOwner ? (
+                    <button
+                      type="button"
+                      disabled={savingTeachers}
+                      onClick={() => {
+                        setError(null);
+                        setNotice(null);
+                        setSavingTeachers(true);
+                        void dataService
+                          .setSectionTeachers(selectedSection.id, selectedTeacherIds)
+                          .then((updatedTeachers) => {
+                            setSections((prev) =>
+                              prev.map((s) =>
+                                s.id === selectedSection.id
+                                  ? { ...s, assignedTeachers: updatedTeachers }
+                                  : s,
+                              ),
+                            );
+                            setNotice(
+                              `Đã cập nhật ${updatedTeachers.length} giảng viên phụ trách cho LHP ${selectedSection.code}.`,
+                            );
+                          })
+                          .catch((err) => {
+                            setError(
+                              err instanceof Error
+                                ? err.message
+                                : 'Không thể lưu phân quyền giảng viên.',
+                            );
+                          })
+                          .finally(() => setSavingTeachers(false));
+                      }}
+                      className="inline-flex min-h-[34px] items-center rounded-lg bg-[#00443E] px-3 py-1 text-xs font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
+                    >
+                      {savingTeachers ? 'Đang lưu…' : 'Lưu phân quyền GV'}
+                    </button>
+                  ) : null}
+                </div>
+
+                {isOwner ? (
+                  teachers.length === 0 ? (
+                    <p className="text-xs text-[#3F4947]">
+                      Chưa có tài khoản Giảng viên hoạt động nào trong hệ thống.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {teachers.map((t) => {
+                        const checked = selectedTeacherIds.includes(t.id);
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() =>
+                              setSelectedTeacherIds((prev) =>
+                                prev.includes(t.id)
+                                  ? prev.filter((id) => id !== t.id)
+                                  : [...prev, t.id],
+                              )
+                            }
+                            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                              checked
+                                ? 'border-[#00443E] bg-[#00443E] text-white'
+                                : 'border-[#BEC9C6] bg-white text-[#191C1C] hover:border-[#00443E]/60'
+                            }`}
+                          >
+                            {checked ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
+                            <span>{t.displayName}</span>
+                            <span className={`font-mono text-[10px] ${checked ? 'text-[#CAE5E0]' : 'text-[#3F4947]'}`}>
+                              ({t.email})
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )
+                ) : (selectedSection.assignedTeachers ?? []).length === 0 ? (
+                  <p className="text-xs text-[#3F4947]">Chưa gán giảng viên riêng (theo quyền học phần).</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(selectedSection.assignedTeachers ?? []).map((t) => (
+                      <span
+                        key={t.teacherUserId}
+                        className="inline-flex items-center rounded-full border border-[#BEC9C6]/80 bg-white px-2.5 py-0.5 text-xs font-medium text-[#191C1C]"
+                      >
+                        {t.displayName} ({t.email})
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Phân quyền bài học B01..Bxx cấp Lớp học phần (LHP) */}

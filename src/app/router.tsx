@@ -53,6 +53,10 @@ const TeacherDashboardPage = lazyNamed(
   () => import('../pages/teacher/TeacherDashboardPage'),
   'TeacherDashboardPage',
 );
+const TeacherAnalyticsPage = lazyNamed(
+  () => import('../pages/teacher/TeacherAnalyticsPage'),
+  'TeacherAnalyticsPage',
+);
 const AllowlistPage = lazyNamed(
   () => import('../pages/teacher/AllowlistPage'),
   'AllowlistPage',
@@ -253,6 +257,14 @@ function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={['teacher', 'owner']}>
                 <TeacherDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/analytics"
+            element={
+              <ProtectedRoute allowedRoles={['teacher', 'owner']}>
+                <TeacherAnalyticsPage />
               </ProtectedRoute>
             }
           />

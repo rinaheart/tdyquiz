@@ -16,6 +16,7 @@ import type {
   EnrollFromClassResult,
   RosterImportInitialStatus,
   SectionEnrollment,
+  SectionTeacherAssignment,
   StudentClass,
   StudentClassInput,
   StudentClassMember,
@@ -37,10 +38,12 @@ import {
   assertOwnerOnly,
   assertTeacherCourseManagePermission,
   assertTeacherOrOwner,
+  assertTeacherSectionManagePermission,
   buildAuditLogStatement,
   readCourseLockedTopicIdsMap,
   readEnrollmentUnlockedTopicIdsMap,
   readSectionUnlockedTopicIdsMap,
+  resolveTeacherAuthorizedSectionIds,
   resolveTeacherManagedCourseIds,
   writeCourseLessonLock,
   writeEnrollmentUnlockedTopicIds,
@@ -2215,13 +2218,56 @@ export async function syncCourseLessons(
 // 3. Lớp học phần (Course Sections / LHP) & Enrollments
 // ============================================================================
 
+async function readSectionTeachersMap(
+  db: D1DatabaseLike,
+  sectionId?: string,
+): Promise<Map<string, SectionTeacherAssignment[]>> {
+  const map = new Map<string, SectionTeacherAssignment[]>();
+  const stmt = sectionId
+    ? db
+        .prepare(
+          `SELECT st.section_id, st.teacher_user_id, u.email, u.display_name, st.created_at
+           FROM section_teachers st
+           INNER JOIN app_users u ON u.id = st.teacher_user_id
+           WHERE st.section_id = ?1
+           ORDER BY u.display_name ASC, u.email ASC`,
+        )
+        .bind(sectionId)
+    : db.prepare(
+        `SELECT st.section_id, st.teacher_user_id, u.email, u.display_name, st.created_at
+         FROM section_teachers st
+         INNER JOIN app_users u ON u.id = st.teacher_user_id
+         ORDER BY u.display_name ASC, u.email ASC`,
+      );
+
+  const res = await stmt.all<{
+    section_id: string;
+    teacher_user_id: string;
+    email: string;
+    display_name: string;
+    created_at: string;
+  }>();
+
+  for (const row of res.results ?? []) {
+    const list = map.get(row.section_id) ?? [];
+    list.push({
+      teacherUserId: row.teacher_user_id,
+      email: row.email,
+      displayName: row.display_name,
+      assignedAt: row.created_at,
+    });
+    map.set(row.section_id, list);
+  }
+  return map;
+}
+
 export async function listCourseSections(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
 ): Promise<CourseSection[]> {
   assertTeacherOrOwner(principal);
-  const [managedCourseIds, res, sectionUnlocksMap] = await Promise.all([
-    resolveTeacherManagedCourseIds(db, principal),
+  const [authorizedSectionIds, res, sectionUnlocksMap, sectionTeachersMap] = await Promise.all([
+    resolveTeacherAuthorizedSectionIds(db, principal),
     db
       .prepare(
         `SELECT
@@ -2250,25 +2296,122 @@ export async function listCourseSections(
         updated_at: string;
       }>(),
     readSectionUnlockedTopicIdsMap(db),
+    readSectionTeachersMap(db),
   ]);
 
   return (res.results ?? [])
-    .filter((row) => managedCourseIds === null || managedCourseIds.has(row.course_id))
+    .filter((row) => authorizedSectionIds === null || authorizedSectionIds.has(row.id))
     .map((row) => ({
-    id: row.id,
-    code: row.code,
-    name: row.name,
-    courseId: row.course_id,
-    courseCode: row.course_code,
-    courseTitle: row.course_title,
-    declaredSize: Number(row.declared_size ?? 0),
-    accountCount: Number(row.account_count ?? 0),
-    unlockedTopicIds: sectionUnlocksMap.get(row.id) ?? null,
-    status: row.status,
-    createdBy: row.created_by,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }));
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      courseId: row.course_id,
+      courseCode: row.course_code,
+      courseTitle: row.course_title,
+      declaredSize: Number(row.declared_size ?? 0),
+      accountCount: Number(row.account_count ?? 0),
+      unlockedTopicIds: sectionUnlocksMap.get(row.id) ?? null,
+      assignedTeachers: sectionTeachersMap.get(row.id) ?? [],
+      status: row.status,
+      createdBy: row.created_by,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+}
+
+export async function listSectionTeachers(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  sectionId: string,
+): Promise<SectionTeacherAssignment[]> {
+  await assertTeacherSectionManagePermission(db, principal, sectionId);
+  const map = await readSectionTeachersMap(db, sectionId);
+  return map.get(sectionId) ?? [];
+}
+
+export async function setSectionTeachers(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  sectionId: string,
+  teacherUserIds: string[],
+): Promise<SectionTeacherAssignment[]> {
+  assertOwnerOnly(principal);
+  const sec = await db
+    .prepare(`SELECT id, code, course_id FROM course_sections WHERE id = ?1 LIMIT 1`)
+    .bind(sectionId)
+    .first<{ id: string; code: string; course_id: string }>();
+  if (!sec) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
+  }
+
+  const normalizedIds = Array.from(
+    new Set(
+      (Array.isArray(teacherUserIds) ? teacherUserIds : [])
+        .filter((id): id is string => typeof id === 'string')
+        .map((id) => id.trim())
+        .filter((id) => id.length > 0),
+    ),
+  );
+
+  if (normalizedIds.length > 0) {
+    const placeholders = normalizedIds.map((_, idx) => `?${idx + 1}`).join(', ');
+    const validRes = await db
+      .prepare(
+        `SELECT id
+         FROM app_users
+         WHERE id IN (${placeholders})
+           AND system_role IN ('teacher', 'owner')
+           AND account_status = 'active'`,
+      )
+      .bind(...normalizedIds)
+      .all<{ id: string }>();
+    const validSet = new Set((validRes.results ?? []).map((r) => r.id));
+    const invalidIds = normalizedIds.filter((id) => !validSet.has(id));
+    if (invalidIds.length > 0) {
+      throw new ApiHttpError(
+        400,
+        'VALIDATION_ERROR',
+        `Tài khoản giảng viên không hợp lệ hoặc chưa được kích hoạt: ${invalidIds.join(', ')}.`,
+      );
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const statements: D1PreparedStatement[] = [
+    db.prepare(`DELETE FROM section_teachers WHERE section_id = ?1`).bind(sectionId),
+  ];
+
+  for (const teacherUserId of normalizedIds) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO section_teachers (section_id, teacher_user_id, assigned_by_user_id, created_at)
+           VALUES (?1, ?2, ?3, ?4)`,
+        )
+        .bind(sectionId, teacherUserId, principal.userId, nowIso),
+    );
+  }
+
+  statements.push(
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'section.teachers.updated',
+      targetType: 'class',
+      targetId: sectionId,
+      metadata: {
+        entityType: 'course_section',
+        sectionCode: sec.code,
+        courseId: sec.course_id,
+        teacherUserIds: normalizedIds,
+      },
+      createdAt: nowIso,
+    }),
+  );
+
+  await db.batch(statements);
+  const map = await readSectionTeachersMap(db, sectionId);
+  return map.get(sectionId) ?? [];
 }
 
 export async function createCourseSection(
@@ -2545,15 +2688,7 @@ export async function listSectionEnrollments(
   principal: VerifiedPrincipal,
   sectionId: string,
 ): Promise<SectionEnrollment[]> {
-  assertTeacherOrOwner(principal);
-  const sec = await db
-    .prepare(`SELECT id, course_id FROM course_sections WHERE id = ?1 LIMIT 1`)
-    .bind(sectionId)
-    .first<{ id: string; course_id: string }>();
-  if (!sec) {
-    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
-  }
-  await assertTeacherCourseManagePermission(db, principal, sec.course_id);
+  await assertTeacherSectionManagePermission(db, principal, sectionId);
 
   const [res, enrollmentUnlocksMap] = await Promise.all([
     db
@@ -2819,7 +2954,7 @@ export async function updateSectionEnrollmentStatus(
   if (!existing) {
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy sinh viên trong Lớp học phần.');
   }
-  await assertTeacherCourseManagePermission(db, principal, existing.course_id);
+  await assertTeacherSectionManagePermission(db, principal, sectionId);
 
   const nextStatus: AccessStatus = status ?? existing.status;
   const nowIso = new Date().toISOString();

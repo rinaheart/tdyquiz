@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  BarChart3,
   BookOpen,
   ChevronRight,
   ClipboardCheck,
@@ -68,6 +69,14 @@ export const TEACHER_NAV: NavItem[] = [
     icon: LayoutGrid,
   },
   {
+    id: 'teacher-analytics',
+    to: '/teacher/analytics',
+    label: 'Tiến độ ôn tập',
+    mobileLabel: 'Tiến độ',
+    icon: BarChart3,
+    desktopOnly: true,
+  },
+  {
     id: 'teacher-allowlist',
     to: '/teacher/allowlist',
     label: 'Accept List',
@@ -126,6 +135,8 @@ export function isNavItemActive(
       return pathname === '/history' || pathname.startsWith('/result/');
     case 'teacher-dashboard':
       return pathname === '/teacher';
+    case 'teacher-analytics':
+      return pathname === '/teacher/analytics';
     case 'teacher-allowlist':
       return pathname === '/teacher/allowlist';
     case 'teacher-requests':

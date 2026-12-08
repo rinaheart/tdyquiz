@@ -4,6 +4,8 @@ import type {
   ActiveAttemptPayload,
   AllowlistEntry,
   AllowlistInput,
+  AnalyticsFilterParams,
+  AnalyticsStudentQueryParams,
   AssignTeacherInput,
   AttemptHistoryRow,
   AttemptResultPayload,
@@ -33,6 +35,7 @@ import type {
   SaveResponseInput,
   SaveResponseResult,
   SectionEnrollment,
+  SectionTeacherAssignment,
   StartAttemptInput,
   StartCourseExamInput,
   StudentClass,
@@ -41,6 +44,10 @@ import type {
   StudentClassMemberInput,
   StudentDashboardSummary,
   TeacherAccountSummary,
+  TeacherAnalyticsLessonsResponse,
+  TeacherAnalyticsOverviewResponse,
+  TeacherAnalyticsStudentDetailResponse,
+  TeacherAnalyticsStudentsResponse,
   TeacherDashboardSummary,
   Topic,
   TopicSetupInput,
@@ -834,6 +841,81 @@ export class ApiDataService implements IDataService {
   public async deleteSectionEnrollment(sectionId: string, enrollmentId: string): Promise<void> {
     await this.client.delete<{ ok: boolean }>(
       `/api/teacher/sections/${encodeURIComponent(sectionId)}/enrollments/${encodeURIComponent(enrollmentId)}`,
+    );
+  }
+
+  public async listSectionTeachers(sectionId: string): Promise<SectionTeacherAssignment[]> {
+    const res = await this.client.get<{ teachers: SectionTeacherAssignment[] }>(
+      `/api/teacher/sections/${encodeURIComponent(sectionId)}/teachers`,
+    );
+    return res.teachers;
+  }
+
+  public async setSectionTeachers(
+    sectionId: string,
+    teacherUserIds: string[],
+  ): Promise<SectionTeacherAssignment[]> {
+    const res = await this.client.put<{ teachers: SectionTeacherAssignment[] }>(
+      `/api/owner/sections/${encodeURIComponent(sectionId)}/teachers`,
+      { teacherUserIds },
+    );
+    return res.teachers;
+  }
+
+  private buildAnalyticsQueryString(params?: AnalyticsStudentQueryParams): string {
+    if (!params) return '';
+    const qs = new URLSearchParams();
+    if (params.courseId) qs.set('courseId', params.courseId);
+    if (params.sectionId) qs.set('sectionId', params.sectionId);
+    if (params.studentClassId) qs.set('studentClassId', params.studentClassId);
+    if (params.mode) qs.set('mode', params.mode);
+    if (params.days !== undefined && params.days !== null) {
+      qs.set('days', String(params.days));
+    }
+    if (params.status) qs.set('status', params.status);
+    if (params.search) qs.set('search', params.search);
+    if (params.sortBy) qs.set('sortBy', params.sortBy);
+    if (params.sortDir) qs.set('sortDir', params.sortDir);
+    if (params.page !== undefined) qs.set('page', String(params.page));
+    if (params.pageSize !== undefined) qs.set('pageSize', String(params.pageSize));
+    const encoded = qs.toString();
+    return encoded ? `?${encoded}` : '';
+  }
+
+  public async getTeacherAnalyticsOverview(
+    params?: AnalyticsFilterParams,
+  ): Promise<TeacherAnalyticsOverviewResponse> {
+    const qs = this.buildAnalyticsQueryString(params);
+    return this.client.get<TeacherAnalyticsOverviewResponse>(
+      `/api/teacher/analytics/overview${qs}`,
+    );
+  }
+
+  public async getTeacherAnalyticsLessons(
+    params?: AnalyticsFilterParams,
+  ): Promise<TeacherAnalyticsLessonsResponse> {
+    const qs = this.buildAnalyticsQueryString(params);
+    return this.client.get<TeacherAnalyticsLessonsResponse>(
+      `/api/teacher/analytics/lessons${qs}`,
+    );
+  }
+
+  public async getTeacherAnalyticsStudents(
+    params?: AnalyticsStudentQueryParams,
+  ): Promise<TeacherAnalyticsStudentsResponse> {
+    const qs = this.buildAnalyticsQueryString(params);
+    return this.client.get<TeacherAnalyticsStudentsResponse>(
+      `/api/teacher/analytics/students${qs}`,
+    );
+  }
+
+  public async getTeacherAnalyticsStudentDetail(
+    email: string,
+    params?: AnalyticsFilterParams,
+  ): Promise<TeacherAnalyticsStudentDetailResponse> {
+    const qs = this.buildAnalyticsQueryString(params);
+    return this.client.get<TeacherAnalyticsStudentDetailResponse>(
+      `/api/teacher/analytics/students/${encodeURIComponent(email)}${qs}`,
     );
   }
 

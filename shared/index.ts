@@ -1,4 +1,5 @@
 export type * from './types';
+export * from './domain/analytics';
 export * from './domain/csv';
 export * from './domain/email';
 export * from './domain/quiz';

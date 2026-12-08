@@ -7,6 +7,9 @@ import type {
   ActiveAttemptPayload,
   AllowlistEntry,
   AllowlistInput,
+  AnalyticsFilterParams,
+  AnalyticsModeFilter,
+  AnalyticsStudentQueryParams,
   AppUser,
   AssignTeacherInput,
   Attempt,
@@ -20,6 +23,7 @@ import type {
   ChapterSetupInput,
   ClassInput,
   Course,
+  CourseAnalyticsRow,
   CourseLesson,
   CourseLessonsSyncResult,
   CourseSection,
@@ -31,6 +35,7 @@ import type {
   EnrollFromClassInput,
   EnrollFromClassResult,
   ImportLessonStat,
+  LessonAnalyticsRow,
   LessonSetupInput,
   ManagedClass,
   ManagedQuestion,
@@ -46,21 +51,36 @@ import type {
   RosterImportInitialStatus,
   SaveResponseInput,
   SaveResponseResult,
+  SectionAnalyticsRow,
   SectionEnrollment,
+  SectionTeacherAssignment,
   StartAttemptInput,
   StartCourseExamInput,
+  StudentAnalyticsRow,
   StudentClass,
+  StudentClassAnalyticsRow,
   StudentClassInput,
   StudentClassMember,
   StudentClassMemberInput,
   StudentDashboardSummary,
+  StudentLessonProgressItem,
   StudentMemberStatus,
   TeacherAccountSummary,
+  TeacherAnalyticsLessonsResponse,
+  TeacherAnalyticsOverviewResponse,
+  TeacherAnalyticsStudentDetailResponse,
+  TeacherAnalyticsStudentsResponse,
   TeacherDashboardSummary,
   Topic,
   TopicSetupInput,
   TopicWithStats,
 } from '../../types/domain';
+import {
+  classifyStudentStatusBucket,
+  computeRatePercent,
+  computeWeightedAccuracy,
+  roundPercent1,
+} from '../../../shared/domain/analytics';
 import {
   normalizeEscapedNewlines,
   parseCsvMatrix,
@@ -124,6 +144,7 @@ export class MockDataService implements IDataService {
   private demoCourseLessons: CourseLesson[] = [];
   private demoSections: CourseSection[] = [];
   private demoSectionEnrollments: SectionEnrollment[] = [];
+  private demoSectionTeachers = new Map<string, SectionTeacherAssignment[]>();
   private demoCourseLockedTopicIds: Record<string, string[]> = {};
   private demoSyntheticExamTopics = new Map<string, TopicLookup>();
 
@@ -202,6 +223,61 @@ export class MockDataService implements IDataService {
     }
     this.demoSections = [];
     this.demoSectionEnrollments = [];
+    this.demoSectionTeachers.clear();
+    const demoTeacherEntry = this.store
+      .getAllowlist()
+      .find((e) => e.role === 'teacher' && e.status === 'active');
+
+    for (const c of this.demoCourses) {
+      const secId = `sec-${c.id}`;
+      const secCode = `LHP-${c.code}-01`;
+      this.demoSections.push({
+        id: secId,
+        code: secCode,
+        name: `${c.title} — Nhóm 01`,
+        courseId: c.id,
+        courseCode: c.code,
+        courseTitle: c.title,
+        declaredSize: 30,
+        accountCount: 0,
+        status: 'active',
+        unlockedTopicIds: null,
+        createdBy: demoTeacherEntry?.id ?? 'al-teacher-01',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+
+      if (demoTeacherEntry) {
+        this.demoSectionTeachers.set(secId, [
+          {
+            teacherUserId: demoTeacherEntry.id,
+            email: demoTeacherEntry.email,
+            displayName: demoTeacherEntry.displayName,
+            assignedAt: nowIso,
+          },
+        ]);
+      }
+
+      const allowedScIds = new Set(c.allowedClassIds.map((id) => `sc-${id}`));
+      for (const m of this.demoStudentMembers) {
+        if (m.status === 'active' && allowedScIds.has(m.studentClassId)) {
+          this.demoSectionEnrollments.push({
+            id: `se-${secId}-${m.id}`,
+            sectionId: secId,
+            studentMemberId: m.id,
+            email: m.email,
+            studentCode: m.studentCode,
+            lastName: m.lastName,
+            firstName: m.firstName,
+            fullName: m.fullName,
+            status: 'active',
+            unlockedTopicIds: null,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+      }
+    }
     this.demoCourseLockedTopicIds = {};
     this.demoSyntheticExamTopics.clear();
   }
@@ -3131,19 +3207,43 @@ export class MockDataService implements IDataService {
     };
   }
 
+  private getDemoAuthorizedSectionIds(actor: AppUser): Set<string> | null {
+    if (actor.role === 'owner') {
+      return null;
+    }
+    const set = new Set<string>();
+    for (const sec of this.demoSections) {
+      const assigned = this.demoSectionTeachers.get(sec.id) ?? [];
+      if (
+        assigned.some(
+          (t) => t.teacherUserId === actor.id || t.email === actor.email.toLowerCase(),
+        ) ||
+        sec.createdBy === actor.id ||
+        assigned.length === 0
+      ) {
+        set.add(sec.id);
+      }
+    }
+    return set;
+  }
+
   public async listCourseSections(): Promise<CourseSection[]> {
-    await this.requireTeacher();
-    return this.demoSections.map((sec) => {
-      const course = this.demoCourses.find((c) => c.id === sec.courseId);
-      return {
-        ...sec,
-        courseCode: course?.code,
-        courseTitle: course?.title,
-        accountCount: this.demoSectionEnrollments.filter(
-          (e) => e.sectionId === sec.id && e.status === 'active',
-        ).length,
-      };
-    });
+    const actor = await this.requireTeacher();
+    const authorized = this.getDemoAuthorizedSectionIds(actor);
+    return this.demoSections
+      .filter((sec) => authorized === null || authorized.has(sec.id))
+      .map((sec) => {
+        const course = this.demoCourses.find((c) => c.id === sec.courseId);
+        return {
+          ...sec,
+          courseCode: course?.code,
+          courseTitle: course?.title,
+          assignedTeachers: [...(this.demoSectionTeachers.get(sec.id) ?? [])],
+          accountCount: this.demoSectionEnrollments.filter(
+            (e) => e.sectionId === sec.id && e.status === 'active',
+          ).length,
+        };
+      });
   }
 
   public async createCourseSection(input: CourseSectionInput): Promise<CourseSection> {
@@ -3200,6 +3300,7 @@ export class MockDataService implements IDataService {
     await this.requireTeacher();
     this.demoSections = this.demoSections.filter((s) => s.id !== id);
     this.demoSectionEnrollments = this.demoSectionEnrollments.filter((e) => e.sectionId !== id);
+    this.demoSectionTeachers.delete(id);
   }
 
   public async listSectionEnrollments(sectionId: string): Promise<SectionEnrollment[]> {
@@ -3284,6 +3385,642 @@ export class MockDataService implements IDataService {
     this.demoSectionEnrollments = this.demoSectionEnrollments.filter(
       (e) => !(e.id === enrollmentId && e.sectionId === sectionId),
     );
+  }
+
+  public async listSectionTeachers(sectionId: string): Promise<SectionTeacherAssignment[]> {
+    const actor = await this.requireTeacher();
+    const authorized = this.getDemoAuthorizedSectionIds(actor);
+    if (authorized !== null && !authorized.has(sectionId)) {
+      throw new Error('Bạn chỉ có quyền xem Lớp học phần được phân công.');
+    }
+    return [...(this.demoSectionTeachers.get(sectionId) ?? [])];
+  }
+
+  public async setSectionTeachers(
+    sectionId: string,
+    teacherUserIds: string[],
+  ): Promise<SectionTeacherAssignment[]> {
+    const actor = await this.requireTeacher();
+    if (actor.role !== 'owner') {
+      throw new Error('Chỉ Owner mới có quyền gán giảng viên cho Lớp học phần.');
+    }
+    const sec = this.demoSections.find((s) => s.id === sectionId);
+    if (!sec) throw new Error('Không tìm thấy Lớp học phần.');
+    const allowlist = this.store.getAllowlist();
+    const nowIso = new Date().toISOString();
+    const next: SectionTeacherAssignment[] = [];
+    for (const id of Array.from(new Set(teacherUserIds))) {
+      const found = allowlist.find(
+        (a) =>
+          a.id === id &&
+          (a.role === 'teacher' || a.role === 'owner') &&
+          a.status === 'active',
+      );
+      if (found) {
+        next.push({
+          teacherUserId: found.id,
+          email: found.email,
+          displayName: found.displayName,
+          assignedAt: nowIso,
+        });
+      }
+    }
+    this.demoSectionTeachers.set(sectionId, next);
+    return next;
+  }
+
+  private buildDemoAnalyticsContext(actor: AppUser, params: AnalyticsFilterParams = {}) {
+    const scopeRole: 'teacher' | 'owner' = actor.role === 'owner' ? 'owner' : 'teacher';
+    const mode: AnalyticsModeFilter =
+      params.mode === 'exam' || params.mode === 'all' || params.mode === 'practice'
+        ? params.mode
+        : 'practice';
+    const days = params.days === 7 || params.days === 30 ? params.days : null;
+    const requestedCourseId = params.courseId?.trim() || null;
+    const requestedSectionId = params.sectionId?.trim() || null;
+    const requestedStudentClassId = params.studentClassId?.trim() || null;
+
+    const authorized = this.getDemoAuthorizedSectionIds(actor);
+    const visibleSections = this.demoSections.filter(
+      (s) => authorized === null || authorized.has(s.id),
+    );
+    const visibleCourseIds = new Set(visibleSections.map((s) => s.courseId));
+    const visibleCourses =
+      authorized === null
+        ? this.demoCourses
+        : this.demoCourses.filter((c) => visibleCourseIds.has(c.id));
+
+    if (requestedSectionId && !visibleSections.some((s) => s.id === requestedSectionId)) {
+      throw new Error('Bạn không có quyền xem thống kê Lớp học phần này.');
+    }
+    if (requestedCourseId && !visibleCourses.some((c) => c.id === requestedCourseId)) {
+      throw new Error('Bạn không có quyền xem thống kê Học phần này.');
+    }
+
+    let filteredSections = visibleSections;
+    if (requestedCourseId) {
+      filteredSections = filteredSections.filter((s) => s.courseId === requestedCourseId);
+    }
+    if (requestedSectionId) {
+      filteredSections = filteredSections.filter((s) => s.id === requestedSectionId);
+    }
+
+    const filteredCourseIds = new Set<string>(
+      requestedSectionId
+        ? filteredSections.map((s) => s.courseId)
+        : requestedCourseId
+          ? [requestedCourseId]
+          : visibleCourses.map((c) => c.id),
+    );
+    const filteredCourses = visibleCourses.filter((c) => filteredCourseIds.has(c.id));
+    const filteredSectionIds = new Set(filteredSections.map((s) => s.id));
+
+    const allowlist = this.store.getAllowlist();
+    const userByEmail = new Map(allowlist.map((u) => [u.email.toLowerCase(), u]));
+    const userById = new Map(allowlist.map((u) => [u.id, u]));
+    const scById = new Map(this.demoStudentClasses.map((sc) => [sc.id, sc]));
+    const memberById = new Map(this.demoStudentMembers.map((m) => [m.id, m]));
+    const memberByEmail = new Map(this.demoStudentMembers.map((m) => [m.email.toLowerCase(), m]));
+
+    const visibleClassIds = new Set<string>();
+    for (const enr of this.demoSectionEnrollments) {
+      if (enr.status !== 'active' || !visibleSections.some((s) => s.id === enr.sectionId)) continue;
+      const member = (enr.studentMemberId && memberById.get(enr.studentMemberId)) || memberByEmail.get(enr.email.toLowerCase());
+      if (member) visibleClassIds.add(member.studentClassId);
+    }
+    const visibleStudentClasses =
+      scopeRole === 'owner'
+        ? this.demoStudentClasses
+        : this.demoStudentClasses.filter((sc) => visibleClassIds.has(sc.id));
+
+    interface DemoStudent {
+      email: string;
+      userId: string | null;
+      studentCode: string;
+      fullName: string;
+      studentClassId: string | null;
+      studentClassCode: string;
+      studentClassName: string;
+      sectionIds: Set<string>;
+      sectionCodes: string[];
+      courseIds: Set<string>;
+    }
+
+    const studentByEmail = new Map<string, DemoStudent>();
+    const sectionById = new Map(filteredSections.map((s) => [s.id, s]));
+
+    for (const enr of this.demoSectionEnrollments) {
+      if (enr.status !== 'active' || !filteredSectionIds.has(enr.sectionId)) continue;
+      const sec = sectionById.get(enr.sectionId);
+      if (!sec) continue;
+      const email = enr.email.toLowerCase();
+      const member = (enr.studentMemberId && memberById.get(enr.studentMemberId)) || memberByEmail.get(email);
+      const sc = member ? scById.get(member.studentClassId) : undefined;
+      if (requestedStudentClassId && sc?.id !== requestedStudentClassId) continue;
+
+      let existing = studentByEmail.get(email);
+      if (!existing) {
+        const userEntry = userByEmail.get(email);
+        existing = {
+          email,
+          userId: userEntry?.id ?? null,
+          studentCode: enr.studentCode || member?.studentCode || '',
+          fullName: enr.fullName || member?.fullName || email,
+          studentClassId: sc?.id ?? null,
+          studentClassCode: sc?.code ?? 'Chưa gán lớp',
+          studentClassName: sc?.name ?? 'Chưa gán lớp SV',
+          sectionIds: new Set(),
+          sectionCodes: [],
+          courseIds: new Set(),
+        };
+        studentByEmail.set(email, existing);
+      }
+      if (!existing.sectionIds.has(sec.id)) {
+        existing.sectionIds.add(sec.id);
+        existing.sectionCodes.push(sec.code);
+      }
+      existing.courseIds.add(sec.courseId);
+    }
+
+    const scopedStudents = Array.from(studentByEmail.values());
+    const filteredTopics = this.demoCourseLessons
+      .filter((l) => filteredCourseIds.has(l.courseId))
+      .map((l) => {
+        const c = filteredCourses.find((cr) => cr.id === l.courseId)!;
+        return {
+          topicId: l.backingTopicId,
+          courseId: l.courseId,
+          courseCode: c?.code ?? '',
+          courseTitle: c?.title ?? '',
+          lessonCode: l.lessonCode,
+          lessonName: l.lessonName,
+          sortOrder: l.sortOrder,
+        };
+      });
+
+    const topicToCourse = new Map(filteredTopics.map((t) => [t.topicId, t.courseId]));
+    for (const c of filteredCourses) {
+      topicToCourse.set(`topic-course-exam-${c.id}`, c.id);
+    }
+    const nowMs = Date.now();
+    const cutoffIso = days !== null ? new Date(nowMs - days * 86_400_000).toISOString() : null;
+    const sevenDaysCutoffIso = new Date(nowMs - 7 * 86_400_000).toISOString();
+
+    const attempts = this.store.getAttempts();
+    const attemptById = new Map(attempts.map((a) => [a.id, a]));
+    const historyResults = this.store.getHistoryResults();
+
+    interface DemoResultItem {
+      attemptId: string;
+      email: string;
+      topicId: string;
+      courseId: string;
+      mode: 'practice' | 'exam';
+      totalQuestions: number;
+      correctCount: number;
+      scorePercent: number;
+      submittedAt: string;
+    }
+
+    const scopedResults: DemoResultItem[] = [];
+    for (const res of historyResults) {
+      const att = attemptById.get(res.attemptId);
+      const attMode: 'practice' | 'exam' = att?.mode === 'exam' ? 'exam' : 'practice';
+      if (mode !== 'all' && attMode !== mode) continue;
+      if (cutoffIso && res.submittedAt < cutoffIso) continue;
+      const userEntry = userById.get(res.userId);
+      if (!userEntry) continue;
+      const email = userEntry.email.toLowerCase();
+      const student = studentByEmail.get(email);
+      const courseId = topicToCourse.get(res.topicId);
+      if (!student || !courseId || !student.courseIds.has(courseId)) continue;
+      scopedResults.push({
+        attemptId: res.attemptId,
+        email,
+        topicId: res.topicId,
+        courseId,
+        mode: attMode,
+        totalQuestions: res.totalQuestions,
+        correctCount: res.correctCount,
+        scorePercent: res.scorePercent,
+        submittedAt: res.submittedAt,
+      });
+    }
+
+    let inProgressAttemptsCount = 0;
+    for (const att of attempts) {
+      if (att.status !== 'in_progress') continue;
+      const attMode: 'practice' | 'exam' = att.mode === 'exam' ? 'exam' : 'practice';
+      if (mode !== 'all' && attMode !== mode) continue;
+      const userEntry = userById.get(att.userId);
+      if (!userEntry) continue;
+      const student = studentByEmail.get(userEntry.email.toLowerCase());
+      const courseId = topicToCourse.get(att.topicId);
+      if (!student || !courseId || !student.courseIds.has(courseId)) continue;
+      inProgressAttemptsCount += 1;
+    }
+
+    const buildStudentRows = (): StudentAnalyticsRow[] => {
+      const topicsPerCourse = new Map<string, number>();
+      for (const t of filteredTopics) {
+        topicsPerCourse.set(t.courseId, (topicsPerCourse.get(t.courseId) ?? 0) + 1);
+      }
+      return scopedStudents.map((s) => {
+        const sRes = scopedResults.filter((r) => r.email === s.email);
+        let totalQ = 0;
+        let totalCorrect = 0;
+        let pCnt = 0;
+        let eCnt = 0;
+        let best: number | null = null;
+        let lastAt: string | null = null;
+        const studied = new Set<string>();
+        for (const r of sRes) {
+          totalQ += r.totalQuestions;
+          totalCorrect += r.correctCount;
+          if (r.mode === 'practice') pCnt += 1;
+          else eCnt += 1;
+          studied.add(r.topicId);
+          const sc = roundPercent1(r.scorePercent);
+          if (best === null || sc > best) best = sc;
+          if (lastAt === null || r.submittedAt > lastAt) lastAt = r.submittedAt;
+        }
+        let scopeTopics = 0;
+        for (const cid of s.courseIds) scopeTopics += topicsPerCourse.get(cid) ?? 0;
+        const acc = computeWeightedAccuracy(totalCorrect, totalQ);
+        return {
+          email: s.email,
+          userId: s.userId,
+          studentCode: s.studentCode,
+          fullName: s.fullName,
+          studentClassCode: s.studentClassCode,
+          studentClassName: s.studentClassName,
+          sectionCodes: [...s.sectionCodes],
+          studiedTopicsCount: studied.size,
+          totalScopeTopicsCount: scopeTopics,
+          submittedAttemptsCount: sRes.length,
+          practiceAttemptsCount: pCnt,
+          examAttemptsCount: eCnt,
+          totalQuestionsAnswered: totalQ,
+          totalCorrectAnswers: totalCorrect,
+          weightedAccuracyPercent: acc,
+          bestScorePercent: best,
+          lastAttemptAt: lastAt,
+          statusBucket: classifyStudentStatusBucket(sRes.length, acc, best),
+        };
+      });
+    };
+
+    const buildLessonRows = (): LessonAnalyticsRow[] =>
+      filteredTopics.map((t) => {
+        const eligible = scopedStudents.filter((s) => s.courseIds.has(t.courseId));
+        const tRes = scopedResults.filter((r) => r.topicId === t.topicId);
+        let totalQ = 0;
+        let totalC = 0;
+        const bestMap = new Map<string, number>();
+        for (const r of tRes) {
+          totalQ += r.totalQuestions;
+          totalC += r.correctCount;
+          const sc = roundPercent1(r.scorePercent);
+          const prev = bestMap.get(r.email);
+          if (prev === undefined || sc > prev) bestMap.set(r.email, sc);
+        }
+        const participated = bestMap.size;
+        let avgBest: number | null = null;
+        let passRate: number | null = null;
+        if (participated > 0) {
+          let sum = 0;
+          let pass = 0;
+          for (const b of bestMap.values()) {
+            sum += b;
+            if (b >= 80) pass += 1;
+          }
+          avgBest = roundPercent1(sum / participated);
+          passRate = computeRatePercent(pass, participated);
+        }
+        return {
+          topicId: t.topicId,
+          courseId: t.courseId,
+          courseCode: t.courseCode,
+          courseTitle: t.courseTitle,
+          lessonCode: t.lessonCode,
+          lessonName: t.lessonName,
+          sortOrder: t.sortOrder,
+          totalStudents: eligible.length,
+          participatedStudents: participated,
+          participationRatePercent: computeRatePercent(participated, eligible.length),
+          submittedAttemptsCount: tRes.length,
+          totalQuestionsAnswered: totalQ,
+          totalCorrectAnswers: totalC,
+          weightedAccuracyPercent: computeWeightedAccuracy(totalC, totalQ),
+          avgBestScorePercent: avgBest,
+          passRatePercent: passRate,
+        };
+      });
+
+    return {
+      scopeRole,
+      appliedFilter: {
+        courseId: requestedCourseId,
+        sectionId: requestedSectionId,
+        studentClassId: requestedStudentClassId,
+        mode,
+        days,
+      },
+      filterOptions: {
+        courses: visibleCourses.map((c) => ({ id: c.id, code: c.code, title: c.title })),
+        sections: visibleSections.map((s) => ({
+          id: s.id,
+          code: s.code,
+          name: s.name,
+          courseId: s.courseId,
+        })),
+        studentClasses: visibleStudentClasses.map((sc) => ({
+          id: sc.id,
+          code: sc.code,
+          name: sc.name,
+        })),
+      },
+      filteredCourses,
+      filteredSections,
+      filteredTopics,
+      scopedStudents,
+      studentByEmail,
+      scopedResults,
+      inProgressAttemptsCount,
+      sevenDaysCutoffIso,
+      scById,
+      buildStudentRows,
+      buildLessonRows,
+    };
+  }
+
+  public async getTeacherAnalyticsOverview(
+    params?: AnalyticsFilterParams,
+  ): Promise<TeacherAnalyticsOverviewResponse> {
+    const actor = await this.requireTeacher();
+    const ctx = this.buildDemoAnalyticsContext(actor, params);
+    const studentRows = ctx.buildStudentRows();
+    const participated = studentRows.filter((s) => s.submittedAttemptsCount > 0);
+    const totalQ = ctx.scopedResults.reduce((acc, r) => acc + r.totalQuestions, 0);
+    const totalC = ctx.scopedResults.reduce((acc, r) => acc + r.correctCount, 0);
+    const avgBest =
+      participated.length > 0
+        ? roundPercent1(
+            participated.reduce((acc, s) => acc + (s.bestScorePercent ?? 0), 0) /
+              participated.length,
+          )
+        : null;
+    const passedCount = participated.filter((s) => s.statusBucket === 'passed').length;
+    const atRiskCount = participated.filter((s) => s.statusBucket === 'at_risk').length;
+    const active7dEmails = new Set(
+      ctx.scopedResults
+        .filter((r) => r.submittedAt >= ctx.sevenDaysCutoffIso)
+        .map((r) => r.email),
+    );
+
+    const summarizeGroup = (
+      students: typeof ctx.scopedStudents,
+      results: typeof ctx.scopedResults,
+    ) => {
+      const total = students.length;
+      const byEmail = new Set(results.map((r) => r.email));
+      const pCount = students.filter((s) => byEmail.has(s.email)).length;
+      const qSum = results.reduce((a, r) => a + r.totalQuestions, 0);
+      const cSum = results.reduce((a, r) => a + r.correctCount, 0);
+      let bestSum = 0;
+      let passCnt = 0;
+      let riskCnt = 0;
+      for (const s of students) {
+        const sr = results.filter((r) => r.email === s.email);
+        if (sr.length === 0) continue;
+        const sq = sr.reduce((a, r) => a + r.totalQuestions, 0);
+        const sc = sr.reduce((a, r) => a + r.correctCount, 0);
+        const best = roundPercent1(Math.max(...sr.map((r) => r.scorePercent)));
+        bestSum += best;
+        const bucket = classifyStudentStatusBucket(sr.length, computeWeightedAccuracy(sc, sq), best);
+        if (bucket === 'passed') passCnt += 1;
+        if (bucket === 'at_risk') riskCnt += 1;
+      }
+      return {
+        totalStudents: total,
+        participatedStudents: pCount,
+        notStartedStudents: Math.max(0, total - pCount),
+        participationRatePercent: computeRatePercent(pCount, total),
+        submittedAttemptsCount: results.length,
+        avgAttemptsPerStudent: total > 0 ? roundPercent1(results.length / total) : 0,
+        totalQuestionsAnswered: qSum,
+        totalCorrectAnswers: cSum,
+        weightedAccuracyPercent: computeWeightedAccuracy(cSum, qSum),
+        avgBestScorePercent: pCount > 0 ? roundPercent1(bestSum / pCount) : null,
+        passRatePercent: pCount > 0 ? computeRatePercent(passCnt, pCount) : null,
+        atRiskStudentsCount: riskCnt,
+      };
+    };
+
+    const byCourse: CourseAnalyticsRow[] = ctx.filteredCourses.map((c) => {
+      const stus = ctx.scopedStudents.filter((s) => s.courseIds.has(c.id));
+      const res = ctx.scopedResults.filter((r) => r.courseId === c.id);
+      const m = summarizeGroup(stus, res);
+      return {
+        courseId: c.id,
+        courseCode: c.code,
+        courseTitle: c.title,
+        sectionsCount: ctx.filteredSections.filter((s) => s.courseId === c.id).length,
+        lessonsCount: ctx.filteredTopics.filter((t) => t.courseId === c.id).length,
+        totalStudents: m.totalStudents,
+        participatedStudents: m.participatedStudents,
+        participationRatePercent: m.participationRatePercent,
+        submittedAttemptsCount: m.submittedAttemptsCount,
+        totalQuestionsAnswered: m.totalQuestionsAnswered,
+        totalCorrectAnswers: m.totalCorrectAnswers,
+        weightedAccuracyPercent: m.weightedAccuracyPercent,
+        avgBestScorePercent: m.avgBestScorePercent,
+        passRatePercent: m.passRatePercent,
+      };
+    });
+
+    const bySection: SectionAnalyticsRow[] = ctx.filteredSections.map((sec) => {
+      const stus = ctx.scopedStudents.filter((s) => s.sectionIds.has(sec.id));
+      const res = ctx.scopedResults.filter(
+        (r) => r.courseId === sec.courseId && ctx.studentByEmail.get(r.email)?.sectionIds.has(sec.id),
+      );
+      const m = summarizeGroup(stus, res);
+      return {
+        sectionId: sec.id,
+        sectionCode: sec.code,
+        sectionName: sec.name,
+        courseId: sec.courseId,
+        courseCode: sec.courseCode ?? '',
+        courseTitle: sec.courseTitle ?? '',
+        declaredSize: sec.declaredSize,
+        ...m,
+      };
+    });
+
+    const byClassGroup = new Map<string, { id: string; code: string; name: string; students: typeof ctx.scopedStudents }>();
+    for (const s of ctx.scopedStudents) {
+      const key = s.studentClassId ?? '__unassigned__';
+      const g = byClassGroup.get(key) ?? {
+        id: key,
+        code: s.studentClassCode,
+        name: s.studentClassName,
+        students: [],
+      };
+      g.students.push(s);
+      byClassGroup.set(key, g);
+    }
+    const byStudentClass: StudentClassAnalyticsRow[] = Array.from(byClassGroup.values()).map((g) => {
+      const emails = new Set(g.students.map((s) => s.email));
+      const res = ctx.scopedResults.filter((r) => emails.has(r.email));
+      const m = summarizeGroup(g.students, res);
+      return {
+        studentClassId: g.id,
+        studentClassCode: g.code,
+        studentClassName: g.name,
+        declaredSize: ctx.scById.get(g.id)?.declaredSize ?? g.students.length,
+        ...m,
+      };
+    });
+
+    const attentionLessons = ctx
+      .buildLessonRows()
+      .filter((l) => l.submittedAttemptsCount > 0 && l.weightedAccuracyPercent !== null)
+      .sort((a, b) => (a.weightedAccuracyPercent ?? 0) - (b.weightedAccuracyPercent ?? 0))
+      .slice(0, 5);
+
+    return {
+      scopeRole: ctx.scopeRole,
+      appliedFilter: ctx.appliedFilter,
+      filterOptions: ctx.filterOptions,
+      kpi: {
+        totalStudents: studentRows.length,
+        participatedStudents: participated.length,
+        notStartedStudents: Math.max(0, studentRows.length - participated.length),
+        participationRatePercent: computeRatePercent(participated.length, studentRows.length),
+        totalSubmittedAttempts: ctx.scopedResults.length,
+        practiceAttemptsCount: ctx.scopedResults.filter((r) => r.mode === 'practice').length,
+        examAttemptsCount: ctx.scopedResults.filter((r) => r.mode === 'exam').length,
+        inProgressAttemptsCount: ctx.inProgressAttemptsCount,
+        totalQuestionsAnswered: totalQ,
+        totalCorrectAnswers: totalC,
+        weightedAccuracyPercent: computeWeightedAccuracy(totalC, totalQ),
+        avgBestScorePercent: avgBest,
+        passedStudentsCount: passedCount,
+        passRatePercent:
+          participated.length > 0
+            ? computeRatePercent(passedCount, participated.length)
+            : null,
+        atRiskStudentsCount: atRiskCount,
+        activeLast7DaysStudents: active7dEmails.size,
+        attemptsLast7DaysCount: ctx.scopedResults.filter(
+          (r) => r.submittedAt >= ctx.sevenDaysCutoffIso,
+        ).length,
+      },
+      byCourse,
+      bySection,
+      byStudentClass,
+      attentionLessons,
+    };
+  }
+
+  public async getTeacherAnalyticsLessons(
+    params?: AnalyticsFilterParams,
+  ): Promise<TeacherAnalyticsLessonsResponse> {
+    const actor = await this.requireTeacher();
+    const ctx = this.buildDemoAnalyticsContext(actor, params);
+    return { lessons: ctx.buildLessonRows() };
+  }
+
+  public async getTeacherAnalyticsStudents(
+    params?: AnalyticsStudentQueryParams,
+  ): Promise<TeacherAnalyticsStudentsResponse> {
+    const actor = await this.requireTeacher();
+    const ctx = this.buildDemoAnalyticsContext(actor, params);
+    let rows = ctx.buildStudentRows();
+    const search = params?.search?.trim().toLowerCase() ?? '';
+    if (search) {
+      rows = rows.filter(
+        (r) =>
+          r.fullName.toLowerCase().includes(search) ||
+          r.studentCode.toLowerCase().includes(search) ||
+          r.email.toLowerCase().includes(search),
+      );
+    }
+    const summaryCounts = {
+      all: rows.length,
+      not_started: rows.filter((r) => r.statusBucket === 'not_started').length,
+      at_risk: rows.filter((r) => r.statusBucket === 'at_risk').length,
+      progressing: rows.filter((r) => r.statusBucket === 'progressing').length,
+      passed: rows.filter((r) => r.statusBucket === 'passed').length,
+    };
+    const status = params?.status ?? 'all';
+    if (status !== 'all') {
+      rows = rows.filter((r) => r.statusBucket === status);
+    }
+    const sortBy = params?.sortBy ?? 'studentCode';
+    const mult = params?.sortDir === 'desc' ? -1 : 1;
+    rows = [...rows].sort((a, b) => {
+      if (sortBy === 'accuracy') return ((a.weightedAccuracyPercent ?? -1) - (b.weightedAccuracyPercent ?? -1)) * mult;
+      if (sortBy === 'bestScore') return ((a.bestScorePercent ?? -1) - (b.bestScorePercent ?? -1)) * mult;
+      if (sortBy === 'attempts') return (a.submittedAttemptsCount - b.submittedAttemptsCount) * mult;
+      if (sortBy === 'lastAttemptAt') return (a.lastAttemptAt ?? '').localeCompare(b.lastAttemptAt ?? '') * mult;
+      if (sortBy === 'name') return a.fullName.localeCompare(b.fullName, 'vi') * mult;
+      return a.studentCode.localeCompare(b.studentCode, 'vi') * mult;
+    });
+    const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params?.pageSize) || 25)));
+    const total = rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(totalPages, Math.max(1, Math.floor(Number(params?.page) || 1)));
+    const items = rows.slice((page - 1) * pageSize, page * pageSize);
+    return { items, total, page, pageSize, totalPages, summaryCounts };
+  }
+
+  public async getTeacherAnalyticsStudentDetail(
+    email: string,
+    params?: AnalyticsFilterParams,
+  ): Promise<TeacherAnalyticsStudentDetailResponse> {
+    const actor = await this.requireTeacher();
+    const ctx = this.buildDemoAnalyticsContext(actor, params);
+    const normEmail = email.trim().toLowerCase();
+    const scopedStudent = ctx.studentByEmail.get(normEmail);
+    if (!scopedStudent) {
+      throw new Error('Không tìm thấy sinh viên trong phạm vi lớp học phần.');
+    }
+    const studentRow = ctx.buildStudentRows().find((s) => s.email === normEmail)!;
+    const lessons: StudentLessonProgressItem[] = ctx.filteredTopics
+      .filter((t) => scopedStudent.courseIds.has(t.courseId))
+      .map((t) => {
+        const res = ctx.scopedResults.filter((r) => r.email === normEmail && r.topicId === t.topicId);
+        const totalQ = res.reduce((a, r) => a + r.totalQuestions, 0);
+        const totalC = res.reduce((a, r) => a + r.correctCount, 0);
+        let best: number | null = null;
+        let lastScore: number | null = null;
+        let lastAt: string | null = null;
+        for (const r of res) {
+          const sc = roundPercent1(r.scorePercent);
+          if (best === null || sc > best) best = sc;
+          if (lastAt === null || r.submittedAt > lastAt) {
+            lastAt = r.submittedAt;
+            lastScore = sc;
+          }
+        }
+        return {
+          topicId: t.topicId,
+          courseId: t.courseId,
+          courseCode: t.courseCode,
+          lessonCode: t.lessonCode,
+          lessonName: t.lessonName,
+          sortOrder: t.sortOrder,
+          submittedAttemptsCount: res.length,
+          totalQuestionsAnswered: totalQ,
+          totalCorrectAnswers: totalC,
+          weightedAccuracyPercent: computeWeightedAccuracy(totalC, totalQ),
+          bestScorePercent: best,
+          lastScorePercent: lastScore,
+          lastAttemptAt: lastAt,
+        };
+      });
+    return { student: studentRow, lessons };
   }
 
   public async deleteUserAccount(): Promise<void> {
