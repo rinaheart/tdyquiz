@@ -5,14 +5,14 @@ import type {
   AllowlistInput,
   AppUser,
   AssignTeacherInput,
+  BulkAddAllowlistResult,
   ClassInput,
   CreateAccessRequestInput,
   ManagedClass,
   TeacherAccountSummary,
   UserRole,
-} from '../../src/types/domain';
-import type { BulkAddAllowlistResult } from '../../src/services/interfaces/dataService';
-import { isValidEmail, normalizeEmail, parseBulkEmails } from '../../src/utils/email';
+} from '../../shared/types';
+import { isValidEmail, normalizeEmail, parseBulkEmails } from '../../shared/domain/email';
 import { ApiHttpError } from '../api/httpError';
 import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
 import type { VerifiedPrincipal } from '../middleware/authMiddleware';
@@ -1708,15 +1708,29 @@ export async function createStudentAccessRequest(
     throw new ApiHttpError(404, 'NOT_FOUND', 'Lớp học bạn yêu cầu không tồn tại hoặc đã đóng.');
   }
 
-  // Check if blocked in allowlist for that class
-  const allowEntry = await db
-    .prepare(
-      `SELECT status FROM email_allowlist WHERE email = ?1 AND class_id = ?2 LIMIT 1`,
-    )
-    .bind(principal.storedProfileEmail, input.requestedClassId)
-    .first<{ status: AccessStatus }>();
+  // Check if blocked in allowlist OR linked student_class_members for that class
+  const [allowEntry, rosterBlockedEntry] = await Promise.all([
+    db
+      .prepare(
+        `SELECT status FROM email_allowlist WHERE email = ?1 AND class_id = ?2 LIMIT 1`,
+      )
+      .bind(principal.storedProfileEmail, input.requestedClassId)
+      .first<{ status: AccessStatus }>(),
+    db
+      .prepare(
+        `SELECT scm.status
+         FROM student_class_members scm
+         INNER JOIN student_classes sc ON sc.id = scm.student_class_id
+         WHERE scm.email = ?1
+           AND sc.linked_class_id = ?2
+           AND scm.status = 'blocked'
+         LIMIT 1`,
+      )
+      .bind(principal.storedProfileEmail, input.requestedClassId)
+      .first<{ status: AccessStatus }>(),
+  ]);
 
-  if (allowEntry?.status === 'blocked') {
+  if (allowEntry?.status === 'blocked' || rosterBlockedEntry?.status === 'blocked') {
     throw new ApiHttpError(
       403,
       'ACCOUNT_BLOCKED',
@@ -2083,6 +2097,9 @@ export async function approveAccessRequestRecord(
   });
   const finalDisplayName = resolvedName.fullName || reqRow.display_name;
 
+  const fallbackRosterCode =
+    reqRow.student_code?.trim() || `SV-${reqRow.user_id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase()}`;
+
   const nowIso = new Date().toISOString();
   const allowlistId = crypto.randomUUID();
   const decisionNonce = crypto.randomUUID();
@@ -2221,21 +2238,45 @@ export async function approveAccessRequestRecord(
       ),
     db
       .prepare(
-        `UPDATE student_class_members
-         SET status = 'active',
-             updated_at = ?3
-         WHERE email = ?2
-           AND student_class_id IN (
-             SELECT id FROM student_classes WHERE linked_class_id = ?1
-           )
-           AND EXISTS (
-             SELECT 1 FROM access_requests ar
-             WHERE ar.id = ?4
-               AND ar.status = 'approved'
-               AND ar.decision_nonce = ?5
-           )`,
+        `INSERT INTO student_class_members (
+           id, student_class_id, student_code, last_name, first_name, full_name, email, status, created_at, updated_at
+         )
+         SELECT ?1, sc.id, ?3, ?4, ?5, ?6, ?2, 'active', ?7, ?7
+         FROM student_classes sc
+         INNER JOIN access_requests ar ON ar.id = ?8
+         WHERE sc.linked_class_id = ?9
+           AND ar.status = 'approved'
+           AND ar.decision_nonce = ?10
+         ON CONFLICT (student_class_id, email) DO UPDATE SET
+           student_code = CASE
+             WHEN length(trim(?11)) > 0 THEN ?11
+             ELSE student_class_members.student_code
+           END,
+           last_name = excluded.last_name,
+           first_name = excluded.first_name,
+           full_name = excluded.full_name,
+           status = 'active',
+           updated_at = excluded.updated_at
+         WHERE EXISTS (
+           SELECT 1 FROM access_requests ar2
+           WHERE ar2.id = ?8
+             AND ar2.status = 'approved'
+             AND ar2.decision_nonce = ?10
+         )`,
       )
-      .bind(targetClassId, reqRow.email, nowIso, requestId, decisionNonce),
+      .bind(
+        crypto.randomUUID(),
+        reqRow.email,
+        fallbackRosterCode,
+        resolvedName.lastName,
+        resolvedName.firstName,
+        finalDisplayName,
+        nowIso,
+        requestId,
+        targetClassId,
+        decisionNonce,
+        reqRow.student_code?.trim() ?? '',
+      ),
     db
       .prepare(
         `INSERT INTO audit_logs (

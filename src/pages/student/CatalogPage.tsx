@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  BookOpenText,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -10,7 +10,7 @@ import {
   ClipboardCheck,
   Clock,
   Lock,
-  PlayCircle,
+  Play,
   Search,
   X,
 } from 'lucide-react';
@@ -239,13 +239,13 @@ export function CatalogPage() {
     >
       <div className="min-w-0 space-y-5 sm:space-y-6">
         {/* Page Header + 2-Tab Academic Sub-navigation: Ôn tập / Kiểm tra */}
-        <div className="rounded-lg border border-[#BEC9C6]/75 bg-white p-5 shadow-xs sm:p-6">
+        <div className="rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs sm:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#00443E]">
                 Khóa học · Học phần trực tuyến
               </p>
-              <h1 className="mt-1 text-[24px] font-bold leading-tight tracking-[-0.02em] text-[#191C1C] sm:text-[30px]">
+              <h1 className="mt-1 font-display text-[24px] font-bold leading-tight tracking-[-0.02em] text-[#191C1C] sm:text-[32px]">
                 {activeMode === 'exam'
                   ? 'Kiểm tra tổng hợp theo học phần'
                   : 'Ôn tập theo bài học'}
@@ -258,7 +258,7 @@ export function CatalogPage() {
             </div>
 
             <div
-              className="grid w-full grid-cols-2 gap-1.5 rounded-md border border-[#BEC9C6]/75 bg-[#F2F4F2] p-1 lg:w-auto lg:min-w-[300px]"
+              className="grid w-full grid-cols-2 gap-1.5 rounded-lg border border-[#BEC9C6]/75 bg-[#F2F4F2] p-1 lg:w-auto lg:min-w-[300px]"
               role="tablist"
               aria-label="Phân mục Khóa học"
             >
@@ -268,13 +268,12 @@ export function CatalogPage() {
                 data-testid="catalog-tab-practice"
                 aria-selected={activeMode === 'practice'}
                 onClick={() => setCatalogMode('practice')}
-                className={`inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition-colors duration-100 whitespace-nowrap sm:text-sm ${
-                  activeMode === 'practice'
+                className={`inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition-colors duration-100 whitespace-nowrap sm:text-sm ${activeMode === 'practice'
                     ? 'bg-[#00443E] text-white shadow-xs'
                     : 'text-[#3F4947] hover:bg-white/70 hover:text-[#191C1C]'
-                }`}
+                  }`}
               >
-                <BookOpenText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Ôn tập</span>
               </button>
               <button
@@ -283,11 +282,10 @@ export function CatalogPage() {
                 data-testid="catalog-tab-exam"
                 aria-selected={activeMode === 'exam'}
                 onClick={() => setCatalogMode('exam')}
-                className={`inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition-colors duration-100 whitespace-nowrap sm:text-sm ${
-                  activeMode === 'exam'
+                className={`inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition-colors duration-100 whitespace-nowrap sm:text-sm ${activeMode === 'exam'
                     ? 'bg-[#00443E] text-white shadow-xs'
                     : 'text-[#3F4947] hover:bg-white/70 hover:text-[#191C1C]'
-                }`}
+                  }`}
               >
                 <ClipboardCheck
                   className="h-4 w-4 shrink-0"
@@ -305,18 +303,17 @@ export function CatalogPage() {
             {/* Segmented course selector */}
             <div className="relative min-w-0 sm:max-w-full">
               <div
-                className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-md border border-[#BEC9C6]/65 bg-[#F2F4F2] p-1 pr-6 sm:w-auto sm:pr-1"
+                className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-md border border-[#BEC9C6]/65 bg-[#F2F4F2] p-1"
                 role="group"
                 aria-label="Lọc theo khóa học"
               >
                 <button
                   type="button"
                   onClick={() => handleSelectCourseFilter('all')}
-                  className={`min-h-[38px] shrink-0 snap-start rounded px-3.5 py-1.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
-                    selectedCourseId === 'all'
+                  className={`min-h-[38px] shrink-0 snap-start rounded px-3.5 py-1.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${selectedCourseId === 'all'
                       ? 'bg-white text-[#00443E] shadow-xs'
                       : 'text-[#3F4947] hover:text-[#191C1C]'
-                  }`}
+                    }`}
                 >
                   Tất cả học phần
                 </button>
@@ -325,20 +322,15 @@ export function CatalogPage() {
                     key={course.id}
                     type="button"
                     onClick={() => handleSelectCourseFilter(course.id)}
-                    className={`min-h-[38px] shrink-0 snap-start rounded px-3.5 py-1.5 font-mono text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
-                      selectedCourseId === course.id
+                    className={`min-h-[38px] shrink-0 snap-start rounded px-3.5 py-1.5 font-mono text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${selectedCourseId === course.id
                         ? 'bg-white text-[#00443E] shadow-xs'
                         : 'text-[#3F4947] hover:text-[#191C1C]'
-                    }`}
+                      }`}
                   >
                     {course.code}
                   </button>
                 ))}
               </div>
-              <div
-                className="pointer-events-none absolute inset-y-0 right-0 w-7 rounded-r-md bg-gradient-to-l from-[#F2F4F2] to-transparent sm:hidden"
-                aria-hidden="true"
-              />
             </div>
 
             {/* Search Input */}
@@ -362,9 +354,8 @@ export function CatalogPage() {
                     ? 'Tìm mã môn, tên học phần...'
                     : 'Tìm tên chủ đề, bài học...'
                 }
-                className={`min-h-[42px] w-full rounded-md border border-[#BEC9C6]/85 bg-white pl-10 text-base text-[#191C1C] placeholder:text-[#3F4947]/70 focus:border-[#00443E] focus:outline-none sm:text-sm ${
-                  searchQuery ? 'pr-10' : 'pr-3.5'
-                }`}
+                className={`min-h-[42px] w-full rounded-lg border border-[#BEC9C6]/85 bg-white pl-10 text-base text-[#191C1C] placeholder:text-[#3F4947]/70 focus:border-[#00443E] focus:outline-none sm:text-sm ${searchQuery ? 'pr-10' : 'pr-3.5'
+                  }`}
               />
               {searchQuery ? (
                 <button
@@ -397,11 +388,10 @@ export function CatalogPage() {
                   key={value}
                   type="button"
                   onClick={() => setStatusFilter(value)}
-                  className={`min-h-[38px] rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
-                    statusFilter === value
-                      ? 'bg-[#00443E] text-white shadow-xs'
-                      : 'border border-[#BEC9C6]/85 bg-white text-[#3F4947] hover:border-[#00443E]/45 hover:text-[#191C1C]'
-                  }`}
+                  className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${statusFilter === value
+                      ? 'bg-[#CAE5E0] text-[#223C39] border border-[#00443E]/20'
+                      : 'border border-[#BEC9C6]/85 bg-white text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
+                    }`}
                 >
                   {label}
                 </button>
@@ -472,13 +462,21 @@ export function CatalogPage() {
                 const selectedExamCount = examCountByCourse[course.id] ?? 20;
                 const isStartingExam = startingExamCourseId === course.id;
                 const examError = examErrorByCourse[course.id];
+                const passThresholdPercent =
+                  unlockedCourseTopics[0]?.defaultPassThresholdPercent ??
+                  allCourseTopics[0]?.defaultPassThresholdPercent ??
+                  80;
+                const hasEnoughQuestions = poolCounts.total >= selectedExamCount;
 
                 const courseExamAttempts = attempts
                   .filter(
                     (row) =>
-                      row.topicId === `course-exam:${course.id}` ||
-                      (row.courseTitle === course.title &&
-                        row.topicTitle.toLowerCase().includes('tổng hợp')),
+                      (row.mode === 'exam' &&
+                        (row.topicId === `topic-course-exam-${course.id}` ||
+                          row.topicId === `course-exam:${course.id}` ||
+                          row.courseTitle === course.title)) ||
+                      row.topicId === `topic-course-exam-${course.id}` ||
+                      row.topicId === `course-exam:${course.id}`,
                   )
                   .slice(0, 3);
 
@@ -486,21 +484,21 @@ export function CatalogPage() {
                   <section
                     key={course.id}
                     data-testid={`course-exam-panel-${course.id}`}
-                    className="rounded-lg border border-[#BEC9C6]/80 bg-white p-5 shadow-xs sm:p-6"
+                    className="rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs sm:p-6"
                   >
                     <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-[#3F4947]">
-                          <span className="rounded bg-[#EBF5F3] px-2 py-0.5 font-mono font-bold text-[#00443E]">
+                          <span className="rounded-md bg-[#CAE5E0] px-2.5 py-0.5 font-mono font-bold text-[#223C39]">
                             {course.code}
                           </span>
                           <span>GV: {course.instructorName}</span>
                           <span aria-hidden="true">·</span>
                           <span className="font-medium text-[#00443E] tabular-nums">
-                            Ngưỡng đạt chuẩn: 70%
+                            Ngưỡng đạt chuẩn: {passThresholdPercent}%
                           </span>
                         </div>
-                        <h2 className="mt-2 text-lg font-bold leading-snug tracking-tight text-[#191C1C] sm:text-xl">
+                        <h2 className="mt-2 font-display text-lg font-bold leading-snug tracking-tight text-[#191C1C] sm:text-xl">
                           {course.title}
                         </h2>
                         <p className="mt-1 text-sm leading-relaxed text-[#3F4947]">
@@ -509,7 +507,7 @@ export function CatalogPage() {
 
                         {/* Academic Pool Metrics Strip */}
                         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                          <div className="rounded-md border border-[#BEC9C6]/65 bg-[#F8FAF8] px-3 py-2.5">
+                          <div className="rounded-lg border border-[#BEC9C6]/70 bg-[#F2F4F2] px-3 py-2.5">
                             <p className="text-[11px] font-medium text-[#3F4947]">
                               Bài đã mở khóa
                             </p>
@@ -517,7 +515,7 @@ export function CatalogPage() {
                               {unlockedTopicCount}/{topicCount}
                             </p>
                           </div>
-                          <div className="rounded-md border border-[#BEC9C6]/65 bg-[#F8FAF8] px-3 py-2.5">
+                          <div className="rounded-lg border border-[#BEC9C6]/70 bg-[#F2F4F2] px-3 py-2.5">
                             <p className="text-[11px] font-medium text-[#3F4947]">
                               Ngân hàng khả dụng
                             </p>
@@ -525,7 +523,7 @@ export function CatalogPage() {
                               {poolCounts.total} câu
                             </p>
                           </div>
-                          <div className="rounded-md border border-[#BEC9C6]/65 bg-[#F8FAF8] px-3 py-2.5">
+                          <div className="rounded-lg border border-[#BEC9C6]/70 bg-[#F2F4F2] px-3 py-2.5">
                             <p className="text-[11px] font-medium text-[#3F4947]">
                               Phân bố độ khó
                             </p>
@@ -534,7 +532,7 @@ export function CatalogPage() {
                               {poolCounts.hard}K
                             </p>
                           </div>
-                          <div className="rounded-md border border-[#BEC9C6]/65 bg-[#F8FAF8] px-3 py-2.5">
+                          <div className="rounded-lg border border-[#BEC9C6]/70 bg-[#F2F4F2] px-3 py-2.5">
                             <p className="text-[11px] font-medium text-[#3F4947]">
                               Thời lượng ước tính
                             </p>
@@ -554,7 +552,7 @@ export function CatalogPage() {
                               unlockedCourseTopics.map((topic) => (
                                 <span
                                   key={topic.id}
-                                  className="inline-flex items-center gap-1 rounded border border-[#00443E]/25 bg-[#EBF5F3] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#00443E]"
+                                  className="inline-flex items-center gap-1 rounded-md border border-[#00443E]/20 bg-[#CAE5E0] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#223C39]"
                                   title={topic.title}
                                 >
                                   <CheckCircle2
@@ -567,7 +565,7 @@ export function CatalogPage() {
                                 </span>
                               ))
                             ) : (
-                              <span className="text-[#991B1B]">
+                              <span className="text-[#93000A]">
                                 Chưa có bài học nào được giảng viên mở khóa.
                               </span>
                             )}
@@ -581,7 +579,7 @@ export function CatalogPage() {
                               {lockedCourseTopics.map((topic) => (
                                 <span
                                   key={topic.id}
-                                  className="inline-flex items-center gap-1 rounded border border-[#BEC9C6]/75 bg-[#F2F4F2] px-2 py-0.5 font-mono text-[11px] font-medium text-[#5A6B68]"
+                                  className="inline-flex items-center gap-1 rounded-md border border-[#BEC9C6]/75 bg-[#F2F4F2] px-2 py-0.5 font-mono text-[11px] font-medium text-[#3F4947]"
                                   title={topic.title}
                                 >
                                   <Lock
@@ -599,7 +597,7 @@ export function CatalogPage() {
                       </div>
 
                       {/* Exam Generator Action Box */}
-                      <div className="w-full shrink-0 rounded-md border border-[#00443E]/25 bg-[#F8FAF8] p-4 lg:w-[290px]">
+                      <div className="w-full shrink-0 rounded-xl border border-[#BEC9C6]/70 bg-[#F2F4F2] p-4 lg:w-[290px]">
                         <p className="text-xs font-bold uppercase tracking-[0.05em] text-[#00443E]">
                           Cấu hình đề kiểm tra
                         </p>
@@ -608,7 +606,7 @@ export function CatalogPage() {
                         </p>
 
                         <div
-                          className="mt-3 grid grid-cols-2 gap-1.5 rounded-md border border-[#BEC9C6]/80 bg-white p-1"
+                          className="mt-3 grid grid-cols-2 gap-1.5 rounded-lg border border-[#BEC9C6]/80 bg-white p-1"
                           role="group"
                           aria-label={`Chọn số câu đề tổng hợp cho ${course.code}`}
                         >
@@ -626,11 +624,10 @@ export function CatalogPage() {
                                     [course.id]: countOption,
                                   }))
                                 }
-                                className={`min-h-[38px] rounded px-3 py-1.5 font-mono text-xs font-bold transition-colors ${
-                                  activeOption
+                                className={`min-h-[38px] rounded-md px-3 py-1.5 font-mono text-xs font-bold transition-colors ${activeOption
                                     ? 'bg-[#00443E] text-white'
                                     : 'text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
-                                }`}
+                                  }`}
                               >
                                 {countOption} câu
                               </button>
@@ -644,12 +641,12 @@ export function CatalogPage() {
                           disabled={
                             isStartingExam ||
                             unlockedTopicCount === 0 ||
-                            poolCounts.total === 0
+                            !hasEnoughQuestions
                           }
                           onClick={() => void handleStartCourseExam(course.id)}
-                          className="mt-3 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#00443E] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+                          className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
                         >
-                          <PlayCircle
+                          <Play
                             className="h-4 w-4 shrink-0"
                             aria-hidden="true"
                           />
@@ -659,6 +656,12 @@ export function CatalogPage() {
                               : `Tạo đề kiểm tra (${selectedExamCount} câu)`}
                           </span>
                         </button>
+
+                        {!hasEnoughQuestions && unlockedTopicCount > 0 ? (
+                          <p className="mt-2 rounded border border-[#A30E0E]/25 bg-[#FFDAD6]/40 px-2.5 py-1.5 text-[11px] font-medium text-[#93000A]">
+                            Hiện có {poolCounts.total} câu đã xuất bản trong các bài được mở — chưa đủ {selectedExamCount} câu.
+                          </p>
+                        ) : null}
 
                         <button
                           type="button"
@@ -676,7 +679,7 @@ export function CatalogPage() {
 
                     {examError ? (
                       <div
-                        className="mt-4 flex items-center gap-2 rounded-md border border-[#BA1A1A]/30 bg-[#FFDAD6]/50 px-3.5 py-2.5 text-xs text-[#93000A]"
+                        className="mt-4 flex items-center gap-2 rounded-md border border-[#A30E0E]/30 bg-[#FFDAD6]/50 px-3.5 py-2.5 text-xs text-[#93000A]"
                         role="alert"
                       >
                         <AlertCircle className="h-4 w-4 shrink-0" />
@@ -783,12 +786,11 @@ export function CatalogPage() {
               return (
                 <section
                   key={course.id}
-                  className="rounded-lg border border-[#BEC9C6]/80 bg-white p-5 shadow-xs sm:p-6"
+                  className="rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs sm:p-6"
                 >
                   <div
-                    className={`flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between ${
-                      isCollapsed ? '' : 'border-b border-[#ECEEED] pb-4'
-                    }`}
+                    className={`flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between ${isCollapsed ? '' : 'border-b border-[#ECEEED] pb-4'
+                      }`}
                   >
                     <button
                       type="button"
@@ -873,9 +875,9 @@ export function CatalogPage() {
                                 </p>
 
                                 {lesson.summary ? (
-                                  <div className="mt-2.5 rounded-md border border-[#BEC9C6]/50 bg-[#F8FAF8] px-3.5 py-2.5 text-xs leading-relaxed text-[#3F4947]">
+                                  <div className="mt-2.5 rounded-lg border border-[#BEC9C6]/50 bg-[#F2F4F2] px-3.5 py-2.5 text-xs leading-relaxed text-[#3F4947]">
                                     <p className="flex items-start gap-2.5">
-                                      <BookOpenText
+                                      <BookOpen
                                         className="mt-0.5 h-4 w-4 shrink-0 text-[#00443E]"
                                         aria-hidden="true"
                                       />
@@ -899,21 +901,20 @@ export function CatalogPage() {
                                       <div
                                         key={topic.id}
                                         data-testid={`catalog-topic-${topic.id}`}
-                                        className={`group flex flex-col gap-3 rounded-md border p-4 transition-colors duration-100 sm:flex-row sm:items-center sm:justify-between ${
-                                          isLocked
-                                            ? 'border-[#BEC9C6]/70 bg-[#F2F4F2]/75 opacity-85'
-                                            : 'border-[#BEC9C6]/70 bg-[#F8FAF8]/65 hover:border-[#00443E]/45 hover:bg-white'
-                                        }`}
+                                        className={`group flex flex-col gap-3 rounded-xl border p-4 transition-colors duration-100 sm:flex-row sm:items-center sm:justify-between ${isLocked
+                                            ? 'border-[#BEC9C6]/70 bg-[#F2F4F2]'
+                                            : 'border-[#BEC9C6]/70 bg-white hover:border-[#00443E]/45 hover:bg-[#F8FAF8]'
+                                          }`}
                                       >
                                         <div className="min-w-0 flex-1">
                                           <div className="flex flex-wrap items-center gap-2">
                                             {lessonCode ? (
-                                              <span className="rounded bg-[#EBF5F3] px-2 py-0.5 font-mono text-[11px] font-bold text-[#00443E]">
+                                              <span className="rounded-md bg-[#CAE5E0] px-2 py-0.5 font-mono text-[11px] font-bold text-[#223C39]">
                                                 {lessonCode}
                                               </span>
                                             ) : null}
                                             {isLocked ? (
-                                              <span className="inline-flex items-center gap-1 rounded bg-[#FEF2F2] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
+                                              <span className="inline-flex items-center gap-1 rounded-full bg-[#FFDAD6] px-2.5 py-0.5 text-[11px] font-semibold text-[#93000A]">
                                                 <Lock
                                                   className="h-3 w-3"
                                                   aria-hidden="true"
@@ -923,7 +924,7 @@ export function CatalogPage() {
                                                 </span>
                                               </span>
                                             ) : (
-                                              <span className="inline-flex items-center gap-1 rounded bg-[#EBF5F3] px-2 py-0.5 text-[11px] font-semibold text-[#00443E]">
+                                              <span className="inline-flex items-center gap-1 rounded-full bg-[#CAE5E0] px-2.5 py-0.5 text-[11px] font-semibold text-[#223C39]">
                                                 <CheckCircle2
                                                   className="h-3 w-3"
                                                   aria-hidden="true"
@@ -938,7 +939,7 @@ export function CatalogPage() {
                                               <span className="block break-words text-[15px] font-bold leading-snug text-[#3F4947] sm:text-base">
                                                 {topic.title}
                                               </span>
-                                              <span className="mt-1 block text-xs leading-relaxed text-[#991B1B]">
+                                              <span className="mt-1 block text-xs leading-relaxed text-[#93000A]">
                                                 {lockReason ??
                                                   'Bài học này hiện chưa được giảng viên mở khóa cho bạn.'}
                                               </span>
@@ -997,7 +998,7 @@ export function CatalogPage() {
                                                     : 'Chưa học'}
                                                 </span>
                                                 {stats.bestScorePercent !==
-                                                null ? (
+                                                  null ? (
                                                   <>
                                                     <span aria-hidden="true">
                                                       ·
@@ -1010,16 +1011,15 @@ export function CatalogPage() {
                                                 ) : null}
                                               </p>
                                               {stats.bestScorePercent !==
-                                              null ? (
+                                                null ? (
                                                 <div className="mt-2 max-w-[180px]">
                                                   <div className="h-1.5 w-full overflow-hidden rounded-sm bg-[#ECEEED]">
                                                     <div
-                                                      className={`h-full rounded-sm ${
-                                                        stats.bestScorePercent >=
-                                                        70
+                                                      className={`h-full rounded-sm ${stats.bestScorePercent >=
+                                                          70
                                                           ? 'bg-[#00443E]'
-                                                          : 'bg-[#B45309]'
-                                                      }`}
+                                                          : 'bg-[#602E19]'
+                                                        }`}
                                                       style={{
                                                         width: `${Math.min(100, Math.max(0, stats.bestScorePercent))}%`,
                                                       }}
@@ -1034,7 +1034,7 @@ export function CatalogPage() {
                                         <div className="flex shrink-0 items-center justify-end gap-2">
                                           {isLocked ? (
                                             <span
-                                              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#BEC9C6]/80 bg-[#ECEEED] text-[#5A6B68]"
+                                              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#BEC9C6]/80 bg-[#ECEEED] text-[#3F4947]"
                                               title={
                                                 lockReason ??
                                                 'Bài học đang tạm khóa'
@@ -1049,9 +1049,9 @@ export function CatalogPage() {
                                             <>
                                               <Link
                                                 to={`/attempt/${stats.inProgressAttemptId}`}
-                                                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#00443E] px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:flex-initial"
+                                                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:flex-initial"
                                               >
-                                                <PlayCircle
+                                                <Play
                                                   className="h-4 w-4 shrink-0"
                                                   aria-hidden="true"
                                                 />
@@ -1060,7 +1060,7 @@ export function CatalogPage() {
                                               <Link
                                                 to={`/topic/${topic.id}`}
                                                 aria-label={`Vào cấu hình chủ đề ${topic.title}`}
-                                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#BEC9C6]/80 bg-white text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2]"
+                                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#BEC9C6]/80 bg-white text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2]"
                                               >
                                                 <ArrowRight
                                                   className="h-4 w-4"
@@ -1072,7 +1072,7 @@ export function CatalogPage() {
                                             <Link
                                               to={`/topic/${topic.id}`}
                                               aria-label={`Vào ôn tập chủ đề ${topic.title}`}
-                                              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-md bg-[#00443E] px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap"
+                                              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-4 py-2 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap"
                                             >
                                               <span>Ôn tập</span>
                                               <ArrowRight

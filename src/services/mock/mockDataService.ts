@@ -81,11 +81,17 @@ import {
 } from '../../utils/email';
 import {
   DEFAULT_QUIZ_CONFIG,
+  evaluateThreeLevelTopicAccess,
   generateAttemptBlueprint,
+  generateCourseExamBlueprint,
   resolveFeasibleQuizConfig,
   toStudentQuestionPayload,
 } from '../../utils/quiz';
-import { applyResponseRevision, gradeAttempt } from '../../utils/scoring';
+import {
+  applyAttemptResultReviewPolicy,
+  applyResponseRevision,
+  gradeAttempt,
+} from '../../utils/scoring';
 import type { IAuthService } from '../interfaces/authService';
 import type {
   BulkAddAllowlistResult,
@@ -295,17 +301,10 @@ export class MockDataService implements IDataService {
       (l) => l.courseId === course.id && l.backingTopicId === topicId,
     );
     const lessonCode = cl?.lessonCode;
-    if (user.role === 'teacher' || user.role === 'owner') {
-      return { isLocked: false, lessonCode };
-    }
     const courseLocked = this.demoCourseLockedTopicIds[course.id] ?? [];
-    if (courseLocked.includes(topicId) || cl?.isLocked) {
-      return {
-        isLocked: true,
-        lockReason: 'Giảng viên đang tạm khóa bài học này trên toàn học phần.',
-        lessonCode,
-      };
-    }
+    const isCourseLocked = courseLocked.includes(topicId) || Boolean(cl?.isLocked);
+    const isStaff = user.role === 'teacher' || user.role === 'owner';
+
     const activeCourseSections = this.demoSections.filter(
       (s) => s.courseId === course.id && s.status === 'active',
     );
@@ -315,27 +314,55 @@ export class MockDataService implements IDataService {
         normalizeEmail(e.email) === normalizeEmail(user.email) &&
         e.status === 'active',
     );
-    if (userEnrollments.length > 0) {
-      const grantedByAnyEnrollment = userEnrollments.some((enr) => {
-        if (Array.isArray(enr.unlockedTopicIds)) {
-          return enr.unlockedTopicIds.includes(topicId);
-        }
+
+    const evaluation = evaluateThreeLevelTopicAccess({
+      topicId,
+      isCourseLocked,
+      isStaff,
+      enrollments: userEnrollments.map((enr) => {
         const sec = activeCourseSections.find((s) => s.id === enr.sectionId);
-        if (sec && Array.isArray(sec.unlockedTopicIds)) {
-          return sec.unlockedTopicIds.includes(topicId);
-        }
-        return true;
-      });
-      if (!grantedByAnyEnrollment) {
         return {
-          isLocked: true,
-          lockReason:
-            'Bài học này chưa được giảng viên mở quyền truy cập cho bạn trong Lớp học phần.',
-          lessonCode,
+          sectionUnlockedTopicIds: Array.isArray(sec?.unlockedTopicIds)
+            ? sec.unlockedTopicIds
+            : null,
+          enrollmentUnlockedTopicIds: Array.isArray(enr.unlockedTopicIds)
+            ? enr.unlockedTopicIds
+            : null,
         };
+      }),
+    });
+
+    return {
+      isLocked: evaluation.isLocked,
+      ...(evaluation.lockReason ? { lockReason: evaluation.lockReason } : {}),
+      ...(lessonCode ? { lessonCode } : {}),
+    };
+  }
+
+  private assertDemoAttemptEntitlement(
+    user: AppUser,
+    attempt: Attempt,
+    lookup: TopicLookup,
+  ): void {
+    const accessibleCourseIds = new Set(
+      this.getAccessibleCoursesForUser(user).map((c) => c.id),
+    );
+    if (!accessibleCourseIds.has(lookup.course.id)) {
+      throw new Error('Bạn không còn quyền truy cập khóa học của bài làm này.');
+    }
+    const mode = attempt.mode === 'exam' ? 'exam' : 'practice';
+    if (mode === 'practice') {
+      const access = this.resolveTopicAccessForUser(
+        user,
+        lookup.course,
+        attempt.topicId,
+      );
+      if (access.isLocked) {
+        throw new Error(
+          access.lockReason ?? 'Bài học này đã bị khóa quyền truy cập.',
+        );
       }
     }
-    return { isLocked: false, lessonCode };
   }
 
   private getQuestionsForTopic(topicId: string): Question[] {
@@ -463,6 +490,10 @@ export class MockDataService implements IDataService {
           topicId: attempt.topicId,
           topicTitle: lookup?.topic.title ?? 'Chủ đề không xác định',
           courseTitle: lookup?.course.title ?? 'Khóa học',
+          mode:
+            attempt.mode === 'exam' || attempt.topicId.startsWith('topic-course-exam-')
+              ? 'exam'
+              : 'practice',
           status: attempt.status,
           totalQuestions: attempt.questionIds.length,
           answeredCount,
@@ -707,6 +738,7 @@ export class MockDataService implements IDataService {
       id: createId('att'),
       userId: user.id,
       topicId: input.topicId,
+      mode: 'practice',
       questionIds: blueprint.questionIds,
       optionOrders: blueprint.optionOrders,
       flaggedQuestionIds: [],
@@ -757,14 +789,16 @@ export class MockDataService implements IDataService {
     const pooledQuestions = this.demoQuestions.filter(
       (q) => unlockedTopicIds.has(q.topicId) && q.status === 'published',
     );
-    if (pooledQuestions.length === 0) {
+    if (pooledQuestions.length < requestedQuestionCount) {
       throw new Error(
-        'Các bài học đã mở khóa trong học phần này hiện chưa có câu hỏi nào.',
+        `Tổng số câu hỏi trong ${unlockedLookups.length} bài đã mở khóa hiện có ${pooledQuestions.length} câu, chưa đủ để tạo đề kiểm tra tổng hợp ${requestedQuestionCount} câu.`,
       );
     }
 
+    const firstUnlockedThreshold =
+      unlockedLookups[0]?.topic.defaultPassThresholdPercent ?? 80;
     const examTopicId = `topic-course-exam-${course.id}`;
-    const examTitle = `Đề kiểm tra tổng hợp (${requestedQuestionCount} câu) - ${course.title}`;
+    const examTitle = `Đề kiểm tra tổng hợp — ${course.title}`;
     const syntheticLookup: TopicLookup = {
       course,
       chapterTitle: 'Đề kiểm tra tổng hợp học phần',
@@ -776,9 +810,9 @@ export class MockDataService implements IDataService {
         lessonId: course.chapters[0]?.lessons[0]?.id ?? `les-${course.id}`,
         title: examTitle,
         description: `Đề kiểm tra tổng hợp từ ${unlockedLookups.length} bài học đã được cấp quyền trong học phần ${course.title}.`,
-        estimatedMinutes: requestedQuestionCount === 30 ? 40 : 25,
+        estimatedMinutes: requestedQuestionCount === 30 ? 35 : 25,
         defaultQuestionCount: requestedQuestionCount,
-        defaultPassThresholdPercent: 70,
+        defaultPassThresholdPercent: firstUnlockedThreshold,
         defaultRatios: DEFAULT_QUIZ_CONFIG.ratios,
       },
     };
@@ -792,7 +826,7 @@ export class MockDataService implements IDataService {
             a.userId === user.id &&
             a.topicId === examTopicId &&
             a.status === 'in_progress' &&
-            a.questionIds.length === Math.min(requestedQuestionCount, pooledQuestions.length),
+            a.questionIds.length === requestedQuestionCount,
         )
         .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
       if (existingInProgress) {
@@ -811,20 +845,17 @@ export class MockDataService implements IDataService {
 
     const feasible = resolveFeasibleQuizConfig({
       availableCounts,
-      preferredQuestionCount: Math.min(
-        requestedQuestionCount,
-        pooledQuestions.length,
-      ),
+      preferredQuestionCount: requestedQuestionCount,
       preferredRatios: input.ratios ?? DEFAULT_QUIZ_CONFIG.ratios,
     });
 
     const config: QuizConfig = {
-      questionCount: feasible.questionCount,
+      questionCount: requestedQuestionCount,
       ratios: feasible.ratios,
-      passThresholdPercent: 70,
+      passThresholdPercent: firstUnlockedThreshold,
     };
 
-    const blueprint = generateAttemptBlueprint(
+    const blueprint = generateCourseExamBlueprint(
       pooledQuestions,
       config,
       this.rng,
@@ -834,6 +865,7 @@ export class MockDataService implements IDataService {
       id: createId('att-exam'),
       userId: user.id,
       topicId: examTopicId,
+      mode: 'exam',
       questionIds: blueprint.questionIds,
       optionOrders: blueprint.optionOrders,
       flaggedQuestionIds: [],
@@ -860,6 +892,9 @@ export class MockDataService implements IDataService {
     if (!lookup) {
       throw new Error('Không tìm thấy thông tin chủ đề của bài làm.');
     }
+    if (attempt.status === 'in_progress') {
+      this.assertDemoAttemptEntitlement(user, attempt, lookup);
+    }
     return this.buildActivePayload(attempt, lookup);
   }
 
@@ -876,6 +911,10 @@ export class MockDataService implements IDataService {
     }
     if (attempt.userId !== user.id) {
       throw new Error('Bạn không có quyền chỉnh sửa bài làm này.');
+    }
+    const lookup = this.findTopicLookup(attempt.topicId);
+    if (lookup) {
+      this.assertDemoAttemptEntitlement(user, attempt, lookup);
     }
     if (attempt.status !== 'in_progress') {
       throw new Error('Bài làm đã nộp, không thể chỉnh sửa đáp án.');
@@ -942,6 +981,10 @@ export class MockDataService implements IDataService {
     if (attempt.userId !== user.id) {
       throw new Error('Bạn không có quyền chỉnh sửa bài làm này.');
     }
+    const lookup = this.findTopicLookup(attempt.topicId);
+    if (lookup) {
+      this.assertDemoAttemptEntitlement(user, attempt, lookup);
+    }
     if (attempt.status !== 'in_progress') {
       throw new Error('Bài làm đã nộp, không thể thay đổi đánh dấu câu hỏi.');
     }
@@ -977,6 +1020,11 @@ export class MockDataService implements IDataService {
     if (attempt.userId !== user.id) {
       throw new Error('Bạn không có quyền nộp bài làm này.');
     }
+    const lookup = this.findTopicLookup(attempt.topicId);
+    const effectiveMode =
+      attempt.mode === 'exam' || attempt.topicId.startsWith('topic-course-exam-')
+        ? 'exam'
+        : 'practice';
 
     // Idempotent check: if already submitted, return existing result without duplicating
     const existingResults = this.store.getHistoryResults();
@@ -984,17 +1032,24 @@ export class MockDataService implements IDataService {
       (r) => r.attemptId === attemptId
     );
     if (attempt.status === 'submitted' && existingResult) {
-      return existingResult;
+      return applyAttemptResultReviewPolicy(
+        existingResult,
+        effectiveMode,
+        user.role,
+      );
     }
 
-    const lookup = this.findTopicLookup(attempt.topicId);
+    if (lookup) {
+      this.assertDemoAttemptEntitlement(user, attempt, lookup);
+    }
+
     const responses = this.store
       .getResponses()
       .filter((r) => r.attemptId === attempt.id);
     const submittedAt = attempt.submittedAt ?? new Date().toISOString();
 
     const graded = gradeAttempt({
-      attempt,
+      attempt: { ...attempt, mode: effectiveMode },
       topicTitle: lookup?.topic.title ?? 'Chủ đề',
       courseTitle: lookup?.course.title ?? 'Khóa học',
       questionBank: this.demoQuestions,
@@ -1004,6 +1059,7 @@ export class MockDataService implements IDataService {
 
     attempts[attemptIndex] = {
       ...attempt,
+      mode: effectiveMode,
       status: 'submitted',
       submittedAt,
     };
@@ -1014,7 +1070,7 @@ export class MockDataService implements IDataService {
     );
     this.store.saveHistoryResults([graded, ...dedupedResults]);
 
-    return graded;
+    return applyAttemptResultReviewPolicy(graded, effectiveMode, user.role);
   }
 
   public async getAttemptResult(
@@ -1035,7 +1091,14 @@ export class MockDataService implements IDataService {
     ) {
       throw new Error('Bạn không có quyền xem kết quả bài làm của người khác.');
     }
-    return result;
+    const attempt = this.store.getAttempts().find((a) => a.id === attemptId);
+    const effectiveMode =
+      attempt?.mode === 'exam' ||
+      result.attemptMode === 'exam' ||
+      result.topicId.startsWith('topic-course-exam-')
+        ? 'exam'
+        : 'practice';
+    return applyAttemptResultReviewPolicy(result, effectiveMode, user.role);
   }
 
   public async listMyAttempts(): Promise<AttemptHistoryRow[]> {
@@ -1548,12 +1611,41 @@ export class MockDataService implements IDataService {
         .map((sc) => sc.id),
     );
     if (linkedStudentClassIds.size > 0) {
-      this.demoStudentMembers = this.demoStudentMembers.map((m) =>
-        linkedStudentClassIds.has(m.studentClassId) &&
-        normalizeEmail(m.email) === normalizedEmail
-          ? { ...m, status: 'active', updatedAt: now }
-          : m,
-      );
+      for (const scId of linkedStudentClassIds) {
+        const existingIdx = this.demoStudentMembers.findIndex(
+          (m) =>
+            m.studentClassId === scId &&
+            normalizeEmail(m.email) === normalizedEmail,
+        );
+        if (existingIdx >= 0) {
+          this.demoStudentMembers[existingIdx] = {
+            ...this.demoStudentMembers[existingIdx],
+            lastName: reqNameParts.lastName,
+            firstName: reqNameParts.firstName,
+            fullName: reqNameParts.fullName || request.displayName,
+            studentCode:
+              request.studentCode?.trim() ||
+              this.demoStudentMembers[existingIdx].studentCode,
+            status: 'active',
+            updatedAt: now,
+          };
+        } else {
+          this.demoStudentMembers.push({
+            id: createId('scm'),
+            studentClassId: scId,
+            studentCode:
+              request.studentCode?.trim() ||
+              `SV-${request.id.slice(-6).toUpperCase()}`,
+            lastName: reqNameParts.lastName,
+            firstName: reqNameParts.firstName,
+            fullName: reqNameParts.fullName || request.displayName,
+            email: normalizedEmail,
+            status: 'active',
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+      }
     }
     return resultEntry;
   }

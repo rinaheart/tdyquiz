@@ -104,7 +104,7 @@ export function ModalDialog({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`mt-auto max-h-[90dvh] w-full ${maxWidthClass} overflow-y-auto rounded-t-lg border-t border-[#BEC9C6]/70 bg-white px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xl outline-none sm:my-auto sm:max-h-[92vh] sm:rounded-lg sm:border sm:p-6`}
+        className={`mt-auto max-h-[90dvh] w-full ${maxWidthClass} overflow-y-auto rounded-t-xl border-t border-[#BEC9C6]/70 bg-white px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xs outline-none sm:my-auto sm:max-h-[92vh] sm:rounded-xl sm:border sm:p-6`}
       >
         <div
           className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#BEC9C6] sm:hidden"
@@ -127,7 +127,7 @@ export function ModalDialog({
             onClick={onClose}
             disabled={busy}
             aria-label={closeLabel}
-            className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[#3F4947] transition-colors duration-100 hover:bg-[#F2F4F2] hover:text-[#191C1C] focus-visible:outline-2 focus-visible:outline-[#00443E] disabled:opacity-50"
+            className="-mr-2 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#3F4947] transition-colors duration-100 hover:bg-[#F2F4F2] hover:text-[#191C1C] focus-visible:outline-2 focus-visible:outline-[#00443E] disabled:opacity-50"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

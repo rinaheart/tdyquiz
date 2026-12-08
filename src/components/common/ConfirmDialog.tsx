@@ -53,7 +53,7 @@ export function ConfirmDialog({
         }
       }}
     >
-      <div className="w-full max-w-md rounded-t-lg border-t border-[#BEC9C6]/70 bg-white px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-lg sm:border sm:p-6">
+      <div className="w-full max-w-md rounded-t-xl border-t border-[#BEC9C6]/70 bg-white px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xs sm:rounded-xl sm:border sm:p-6">
         <div
           className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#BEC9C6] sm:hidden"
           aria-hidden="true"
@@ -70,7 +70,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             disabled={busy}
             aria-label="Đóng hộp thoại"
-            className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[#3F4947] transition-colors duration-100 hover:bg-[#F2F4F2] hover:text-[#191C1C] focus-visible:outline-2 focus-visible:outline-[#00443E]"
+            className="-mr-2 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#3F4947] transition-colors duration-100 hover:bg-[#F2F4F2] hover:text-[#191C1C] focus-visible:outline-2 focus-visible:outline-[#00443E]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -87,7 +87,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="min-h-[48px] rounded-md border border-[#BEC9C6]/80 bg-white px-5 py-2.5 text-sm font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] focus-visible:outline-2 focus-visible:outline-[#00443E] disabled:opacity-50 whitespace-nowrap sm:min-h-[44px]"
+            className="min-h-[48px] rounded-lg border border-[#BEC9C6]/80 bg-white px-5 py-2.5 text-sm font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] focus-visible:outline-2 focus-visible:outline-[#00443E] disabled:opacity-50 whitespace-nowrap sm:min-h-[44px]"
           >
             {cancelLabel}
           </button>
@@ -95,9 +95,9 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className={`min-h-[48px] rounded-md px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 whitespace-nowrap sm:min-h-[44px] ${
+            className={`min-h-[48px] rounded-lg px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 whitespace-nowrap sm:min-h-[44px] ${
               tone === 'danger'
-                ? 'bg-[#BA1A1A] hover:bg-[#93000A] focus-visible:outline-[#BA1A1A]'
+                ? 'bg-[#A30E0E] hover:bg-[#93000A] focus-visible:outline-[#A30E0E]'
                 : 'bg-[#00443E] hover:bg-[#0B5D56] focus-visible:outline-[#00443E]'
             }`}
           >

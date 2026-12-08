@@ -12,18 +12,18 @@ import type {
   QuestionImportCommitResult,
   QuestionImportPreview,
   QuestionInput,
+  QuestionListFilter,
   QuestionOption,
   QuestionStatus,
   Topic,
   TopicSetupInput,
   TopicWithStats,
   UserRole,
-} from '../../src/types/domain';
-import type { QuestionListFilter } from '../../src/services/interfaces/dataService';
+} from '../../shared/types';
 import { ApiHttpError } from '../api/httpError';
 import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
 import type { VerifiedPrincipal } from '../middleware/authMiddleware';
-import { parseSemicolonTags } from '../utils/csvParser';
+import { parseSemicolonTags } from '../../shared/domain/csv';
 import {
   validateAndBuildQuestionImportPreview,
   type CourseLessonLookupInfo,

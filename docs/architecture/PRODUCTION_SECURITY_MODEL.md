@@ -1,7 +1,7 @@
 # Mô hình Bảo mật & Ranh giới Tin cậy Production (`PRODUCTION_SECURITY_MODEL`)
 
-**Dự án:** TdyQuiz — Phase B.0.2 Final Security & Architecture Documentation Fixes  
-**Ngày cập nhật:** `2026-12-04`  
+**Dự án:** TdyQuiz — Phase B.0.2 & Deep Architecture Hardening  
+**Ngày cập nhật:** `2026-12-07`  
 **Kiến trúc tham chiếu:** Firebase Authentication (Spark) + Cloudflare Workers (Static Assets + Worker API) + Cloudflare D1 trên `https://quiz.tdy.io.vn`.  
 **Quy mô MVP mục tiêu:** 1 môn học (~10 bài × ~50 câu = ~500 câu hỏi), ~10 lớp × ~30 sinh viên = ~300 sinh viên.
 
@@ -344,11 +344,12 @@ RETURNING id, action, created_at;
 
 ---
 
-### 2.6. Bảo vệ Tuyệt đối Đáp án & Giải thích (`Question & Answer Key Protection`)
+### 2.6. Bảo vệ Tuyệt đối Đáp án, Giải thích & Phân quyền Bài học 3 Cấp (`Question, Answer Key & 3-Level Lesson Authorization`)
 - **Kiểm soát:**
-  - Ngân hàng ~500 câu hỏi của môn học chỉ nằm trong bảng `questions` trên Cloudflare D1, tách khỏi frontend bundle.
-  - Khi sinh đề (`POST /api/attempts/start`) hoặc tải lại bài đang làm (`GET /api/attempts/:id`), truy vấn SQL dành cho sinh viên chỉ lấy các cột `id, topic_id, difficulty, stem` và các phương án trả lời (`StudentQuestionPayload`). Cột `correct_option_id` và `explanation` **không bao giờ được đưa vào payload trả về cho client** khi `attempt.status === 'in_progress'`.
-  - Chỉ sau khi `POST /api/attempts/:id/submit` chuyển trạng thái bài làm sang `submitted`, API `GET /api/attempts/:id/result` mới trả về `AttemptResultPayload` có đáp án đúng và giải thích.
+  - Ngân hàng câu hỏi của môn học chỉ nằm trong bảng `questions` trên Cloudflare D1, tách khỏi frontend bundle.
+  - Mọi endpoint danh mục, bài học, khởi tạo bài ôn tập (`/api/attempts`), đề kiểm tra tổng hợp (`/api/attempts/start-course-exam`) và làm bài đang dở (`/api/attempts/:id` chế độ `practice`) đều bắt buộc đánh giá cùng một hàm kiểm soát `evaluateThreeLevelTopicAccess`: `Access = CourseAllowed AND SectionAllowed AND EnrollmentAllowed`. Khóa ở cấp Course hoặc Section luôn có hiệu lực cao nhất, không thể bị vượt qua bởi danh sách `unlocked_topic_ids` ở cấp Enrollment.
+  - Khi sinh đề (`POST /api/attempts`, `POST /api/attempts/start-course-exam`) hoặc tải lại bài đang làm (`GET /api/attempts/:id`), truy vấn SQL dành cho sinh viên chỉ lấy các cột `id, topic_id, difficulty, stem` và các phương án trả lời (`StudentQuestionPayload`), đồng thời đóng băng `question_snapshot_json` và `question_version` vào `attempt_items`. Cột `correct_option_id` và `explanation` **không bao giờ được đưa vào payload trả về cho client** khi `attempt.status === 'in_progress'`.
+  - Sau khi `POST /api/attempts/:id/submit` chuyển trạng thái bài làm sang `submitted`, kết quả áp dụng chính sách phân biệt chế độ: `mode = 'practice'` (hoặc người xem là `teacher`/`owner`) nhận `reviewPolicy = 'full_review'` (kèm đáp án đúng và giải thích), còn sinh viên ở `mode = 'exam'` nhận `reviewPolicy = 'exam_summary_only'` (`correctOptionId: null`, `explanation: ''`).
 
 ### 2.7. Phòng chống SQL Injection Chính xác (Parameterized Queries + Whitelisting)
 - **Nguyên tắc kỹ thuật chuẩn xác:**

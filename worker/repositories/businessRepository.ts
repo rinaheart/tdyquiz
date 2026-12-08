@@ -8,6 +8,7 @@ export {
   buildAuditLogStatement,
   buildTopicAccessResolverForPrincipal,
   checkDatabaseReadiness,
+  evaluateThreeLevelTopicAccess,
   readCourseLockedTopicIdsMap,
   readEnrollmentUnlockedTopicIdsMap,
   readSectionUnlockedTopicIdsMap,

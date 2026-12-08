@@ -16,7 +16,7 @@ import {
   type SplitVietnameseName,
   type StudentMemberParseResult,
   type StudentRoster4ColParseResult,
-} from '../../src/utils/lessonParser';
+} from '../../shared/domain/lesson';
 
 export {
   combineVietnameseName,

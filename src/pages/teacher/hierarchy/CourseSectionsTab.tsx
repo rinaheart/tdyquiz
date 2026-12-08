@@ -4,10 +4,10 @@ import {
   Ban,
   CheckCircle2,
   Lock,
+  LockOpen,
   Plus,
   ShieldCheck,
   Trash2,
-  Unlock,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -264,11 +264,23 @@ export function CourseSectionsTab() {
     if (!selectedSection) return;
     setError(null);
     setNotice(null);
+    const lesson = courseLessons.find((l) => l.backingTopicId === topicId);
+    const sectionAllowed = Array.isArray(selectedSection.unlockedTopicIds)
+      ? selectedSection.unlockedTopicIds.includes(topicId)
+      : true;
+    if (lesson?.isLocked || !sectionAllowed) {
+      setError(
+        lesson?.isLocked
+          ? 'Bài học này đang bị khóa ở cấp Học phần; quyền cá nhân không thể vượt cấp trên.'
+          : 'Bài học này đang bị khóa ở cấp Lớp học phần (LHP); hãy mở ở cấp LHP trước khi cấp cho từng sinh viên.',
+      );
+      return;
+    }
     const baseSectionList = Array.isArray(selectedSection.unlockedTopicIds)
       ? selectedSection.unlockedTopicIds
       : allCourseTopicIds;
     const currentList = Array.isArray(enr.unlockedTopicIds)
-      ? enr.unlockedTopicIds
+      ? enr.unlockedTopicIds.filter((id) => baseSectionList.includes(id))
       : baseSectionList;
     const exists = currentList.includes(topicId);
     const nextList = exists
@@ -328,7 +340,7 @@ export function CourseSectionsTab() {
     <div className="space-y-6">
       {notice ? (
         <div
-          className="flex items-center gap-2 rounded-lg border border-[#C6E4DC] bg-[#EBF5F3] px-4 py-3 text-sm text-[#0B5D56]"
+          className="flex items-center gap-2 rounded-lg border border-[#BEC9C6] bg-[#CAE5E0] px-4 py-3 text-sm text-[#00443E]"
           role="status"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -338,7 +350,7 @@ export function CourseSectionsTab() {
 
       {error ? (
         <div
-          className="flex items-center gap-2 rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]"
+          className="flex items-center gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-4 py-3 text-sm text-[#93000A]"
           role="alert"
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
@@ -352,16 +364,16 @@ export function CourseSectionsTab() {
           {isOwner ? (
             <form
               onSubmit={(e) => void handleCreateSection(e)}
-              className="rounded-xl border border-[#DFE6E3] bg-white p-5 space-y-3"
+              className="rounded-lg border border-[#BEC9C6] bg-white p-5 space-y-3"
             >
-              <h2 className="text-base font-semibold text-[#172422]">
+              <h2 className="text-base font-semibold text-[#191C1C]">
                 Tạo Lớp học phần (LHP) mới (Owner)
               </h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="cs-sec-code"
-                    className="block text-xs font-medium text-[#5A6B68]"
+                    className="block text-xs font-medium text-[#3F4947]"
                   >
                     Mã LHP
                   </label>
@@ -371,14 +383,14 @@ export function CourseSectionsTab() {
                     value={secCode}
                     onChange={(e) => setSecCode(e.target.value)}
                     placeholder="LHP-DTH-N1"
-                    className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DFE6E3] px-3 text-sm uppercase focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                    className="mt-1 min-h-[38px] w-full rounded-lg border border-[#BEC9C6] px-3 text-sm uppercase focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
                     required
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="cs-sec-size"
-                    className="block text-xs font-medium text-[#5A6B68]"
+                    className="block text-xs font-medium text-[#3F4947]"
                   >
                     Sĩ số
                   </label>
@@ -389,7 +401,7 @@ export function CourseSectionsTab() {
                     max={10000}
                     value={secSize}
                     onChange={(e) => setSecSize(e.target.value)}
-                    className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DFE6E3] px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                    className="mt-1 min-h-[38px] w-full rounded-lg border border-[#BEC9C6] px-3 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
                     required
                   />
                 </div>
@@ -397,7 +409,7 @@ export function CourseSectionsTab() {
               <div>
                 <label
                   htmlFor="cs-sec-name"
-                  className="block text-xs font-medium text-[#5A6B68]"
+                  className="block text-xs font-medium text-[#3F4947]"
                 >
                   Tên Lớp học phần
                 </label>
@@ -407,14 +419,14 @@ export function CourseSectionsTab() {
                   value={secName}
                   onChange={(e) => setSecName(e.target.value)}
                   placeholder="Dịch tễ học & THNCKH - Nhóm 1"
-                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DFE6E3] px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#BEC9C6] px-3 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
                   required
                 />
               </div>
               <div>
                 <label
                   htmlFor="cs-sec-course"
-                  className="block text-xs font-medium text-[#5A6B68]"
+                  className="block text-xs font-medium text-[#3F4947]"
                 >
                   Thuộc Học phần
                 </label>
@@ -422,7 +434,7 @@ export function CourseSectionsTab() {
                   id="cs-sec-course"
                   value={secCourseId}
                   onChange={(e) => setSecCourseId(e.target.value)}
-                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
                   required
                 >
                   <option value="">-- Chọn Học phần --</option>
@@ -436,26 +448,26 @@ export function CourseSectionsTab() {
               <button
                 type="submit"
                 disabled={creatingSec}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#0B5D56] px-4 py-1.5 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#00443E] px-4 py-1.5 text-sm font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {creatingSec ? 'Đang tạo...' : 'Tạo Lớp học phần'}
               </button>
             </form>
           ) : (
-            <div className="rounded-xl border border-[#DFE6E3] bg-[#F6F8F7] p-4 text-xs text-[#5A6B68]">
+            <div className="rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-4 text-xs text-[#3F4947]">
               Chỉ <strong>Owner</strong> mới được tạo/xóa LHP và gán danh sách SV. Giảng viên có quyền chấp nhận hoặc cấm Gmail SV trong LHP.
             </div>
           )}
 
-          <div className="rounded-xl border border-[#DFE6E3] bg-white p-5">
-            <h2 className="text-sm font-semibold text-[#172422]">
+          <div className="rounded-xl border border-[#BEC9C6]/70 bg-white p-5">
+            <h2 className="text-sm font-semibold text-[#191C1C]">
               Danh sách Lớp học phần ({sections.length})
             </h2>
             {loading ? (
-              <p className="mt-3 text-xs text-[#5A6B68]">Đang tải...</p>
+              <p className="mt-3 text-xs text-[#3F4947]">Đang tải...</p>
             ) : sections.length === 0 ? (
-              <p className="mt-3 text-xs text-[#5A6B68]">Chưa có Lớp học phần nào.</p>
+              <p className="mt-3 text-xs text-[#3F4947]">Chưa có Lớp học phần nào.</p>
             ) : (
               <div className="mt-3 space-y-2">
                 {sections.map((sec) => {
@@ -463,11 +475,10 @@ export function CourseSectionsTab() {
                   return (
                     <div
                       key={sec.id}
-                      className={`flex items-center justify-between gap-2 rounded-lg border p-3 transition-colors ${
-                        selected
-                          ? 'border-[#0B5D56] bg-[#EBF5F3]'
-                          : 'border-[#EBF0EE] bg-white hover:bg-[#F6F8F7]'
-                      }`}
+                      className={`flex items-center justify-between gap-2 rounded-lg border p-3 transition-colors ${selected
+                        ? 'border-[#00443E] bg-[#CAE5E0]'
+                        : 'border-[#ECEEED] bg-white hover:bg-[#F8FAF8]'
+                        }`}
                     >
                       <button
                         type="button"
@@ -475,17 +486,17 @@ export function CourseSectionsTab() {
                         className="flex-1 text-left"
                       >
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-[#0B5D56]">
+                          <span className="font-mono text-xs font-bold text-[#00443E]">
                             {sec.code}
                           </span>
-                          <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#5A6B68]">
+                          <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#3F4947]">
                             {sec.courseCode}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-sm font-medium text-[#172422]">{sec.name}</p>
-                        <p className="mt-1 text-xs text-[#5A6B68]">
+                        <p className="mt-0.5 text-sm font-medium text-[#191C1C]">{sec.name}</p>
+                        <p className="mt-1 text-xs text-[#3F4947]">
                           Sĩ số: <strong>{sec.declaredSize}</strong> · Số tài khoản:{' '}
-                          <strong className="text-[#0B5D56]">{sec.accountCount}</strong>
+                          <strong className="text-[#00443E]">{sec.accountCount}</strong>
                         </p>
                       </button>
                       {isOwner ? (
@@ -493,7 +504,7 @@ export function CourseSectionsTab() {
                           type="button"
                           onClick={() => void handleDeleteSection(sec)}
                           aria-label={`Xóa ${sec.code}`}
-                          className="rounded p-1.5 text-[#B91C1C] hover:bg-white"
+                          className="rounded p-1.5 text-[#A30E0E] hover:bg-white"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -509,18 +520,18 @@ export function CourseSectionsTab() {
         {/* Right: Ghi danh & Chọn Lớp SV nguồn */}
         <div className="min-w-0 space-y-4 lg:col-span-7">
           {selectedSection ? (
-            <div className="rounded-xl border border-[#DFE6E3] bg-white p-5 space-y-4">
+            <div className="rounded-lg border border-[#BEC9C6] bg-white p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-semibold text-[#172422]">
+                  <h2 className="text-base font-semibold text-[#191C1C]">
                     {selectedSection.code} — {selectedSection.name}
                   </h2>
-                  <p className="text-xs text-[#5A6B68]">
+                  <p className="text-xs text-[#3F4947]">
                     Học phần: <strong>{selectedSection.courseCode}</strong> ({selectedSection.courseTitle})
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EBF5F3] px-2.5 py-1 text-xs font-medium text-[#0B5D56]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#CAE5E0] px-2.5 py-1 text-xs font-medium text-[#00443E]">
                     <Users className="h-3.5 w-3.5" />
                     {selectedSection.accountCount}/{selectedSection.declaredSize} tài khoản
                   </span>
@@ -528,7 +539,7 @@ export function CourseSectionsTab() {
                     <button
                       type="button"
                       onClick={() => setEnrollModalOpen(true)}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#0B5D56] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#084741]"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#00443E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5D56]"
                     >
                       <UserPlus className="h-4 w-4" />
                       Gán SV từ Lớp SV
@@ -539,13 +550,13 @@ export function CourseSectionsTab() {
 
               {/* Phân quyền bài học B01..Bxx cấp Lớp học phần (LHP) */}
               {courseLessons.length > 0 ? (
-                <div className="rounded-xl border border-[#C6E4DC] bg-[#F6FBF9] p-3.5 space-y-2.5">
+                <div className="rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-bold text-[#0B5D56]">
+                      <p className="text-xs font-bold text-[#00443E]">
                         Phân quyền truy cập theo từng Bài học cho cả LHP ({courseLessons.length} bài)
                       </p>
-                      <p className="text-[11px] text-[#5A6B68]">
+                      <p className="text-[11px] text-[#3F4947]">
                         Bấm vào từng mã bài (<code className="font-mono">B01..Bxx</code>) để cấp hoặc thu hồi quyền làm bài cho toàn bộ sinh viên trong LHP này.
                       </p>
                     </div>
@@ -568,12 +579,12 @@ export function CourseSectionsTab() {
                               );
                             })
                         }
-                        className="rounded-lg border border-[#0B5D56] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B5D56] hover:bg-[#EBF5F3]"
+                        className="rounded-lg border border-[#00443E] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#00443E] hover:bg-[#CAE5E0]"
                       >
                         Mở tất cả bài
                       </button>
                     ) : (
-                      <span className="rounded-full bg-[#EBF5F3] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B5D56]">
+                      <span className="rounded-full bg-[#CAE5E0] px-2.5 py-0.5 text-[11px] font-semibold text-[#00443E]">
                         Đang mở tất cả bài học
                       </span>
                     )}
@@ -581,32 +592,40 @@ export function CourseSectionsTab() {
 
                   <div className="flex flex-wrap gap-1.5">
                     {courseLessons.map((lesson) => {
-                      const unlocked = Array.isArray(
+                      const courseLocked = Boolean(lesson.isLocked);
+                      const sectionAllowed = Array.isArray(
                         selectedSection.unlockedTopicIds,
                       )
                         ? selectedSection.unlockedTopicIds.includes(
-                            lesson.backingTopicId,
-                          )
-                        : !lesson.isLocked;
+                          lesson.backingTopicId,
+                        )
+                        : true;
+                      const unlocked = !courseLocked && sectionAllowed;
                       return (
                         <button
                           key={lesson.id}
                           type="button"
+                          disabled={courseLocked}
                           data-testid={`section-lesson-chip-${lesson.lessonCode}`}
                           onClick={() =>
                             void handleToggleSectionTopicAccess(
                               lesson.backingTopicId,
                             )
                           }
-                          title={`${lesson.lessonCode} - ${lesson.lessonName}`}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                            unlocked
-                              ? 'border-[#0B5D56] bg-[#0B5D56] text-white'
-                              : 'border-[#DFE6E3] bg-white text-[#5A6B68] hover:border-[#B91C1C] hover:text-[#B91C1C]'
-                          }`}
+                          title={
+                            courseLocked
+                              ? `${lesson.lessonCode} - ${lesson.lessonName} (Đang khóa ở cấp Học phần)`
+                              : `${lesson.lessonCode} - ${lesson.lessonName}`
+                          }
+                          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${courseLocked
+                            ? 'cursor-not-allowed border-[#BEC9C6]/70 bg-[#F2F4F2] text-[#3F4947] opacity-65'
+                            : unlocked
+                              ? 'border-[#00443E] bg-[#00443E] text-white'
+                              : 'border-[#BEC9C6]/85 bg-white text-[#3F4947] hover:border-[#A30E0E] hover:text-[#A30E0E]'
+                            }`}
                         >
                           {unlocked ? (
-                            <Unlock className="h-3 w-3" aria-hidden="true" />
+                            <LockOpen className="h-3 w-3" aria-hidden="true" />
                           ) : (
                             <Lock className="h-3 w-3" aria-hidden="true" />
                           )}
@@ -619,15 +638,15 @@ export function CourseSectionsTab() {
               ) : null}
 
               {enrollLoading ? (
-                <p className="text-xs text-[#5A6B68]">Đang tải danh sách sinh viên...</p>
+                <p className="text-xs text-[#3F4947]">Đang tải danh sách sinh viên...</p>
               ) : enrollments.length === 0 ? (
-                <p className="text-xs text-[#5A6B68]">
+                <p className="text-xs text-[#3F4947]">
                   LHP chưa có sinh viên nào. Nhấn &quot;Gán SV từ Lớp SV&quot; để nạp toàn bộ lớp hoặc chia nhóm.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#EBF0EE] text-[#5A6B68]">
+                    <thead className="border-b border-[#ECEEED] text-[#3F4947]">
                       <tr>
                         <th className="py-2 pr-3 font-medium">Mã SV</th>
                         <th className="py-2 pr-3 font-medium">Họ tên</th>
@@ -637,7 +656,7 @@ export function CourseSectionsTab() {
                         <th className="py-2 text-right font-medium">Thao tác</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#EBF0EE]">
+                    <tbody className="divide-y divide-[#ECEEED]">
                       {enrollments.map((enr) => {
                         const baseSectionList = Array.isArray(
                           selectedSection.unlockedTopicIds,
@@ -653,25 +672,35 @@ export function CourseSectionsTab() {
 
                         return (
                           <tr key={enr.id}>
-                            <td className="py-2.5 pr-3 font-mono font-medium text-[#172422]">
+                            <td className="py-2.5 pr-3 font-mono font-medium text-[#191C1C]">
                               {enr.studentCode || '—'}
                             </td>
-                            <td className="py-2.5 pr-3 text-[#172422]">{enr.fullName}</td>
-                            <td className="py-2.5 pr-3 font-mono text-[#5A6B68]">{enr.email}</td>
+                            <td className="py-2.5 pr-3 text-[#191C1C]">{enr.fullName}</td>
+                            <td className="py-2.5 pr-3 font-mono text-[#3F4947]">{enr.email}</td>
                             <td className="py-2.5 pr-3">
                               {courseLessons.length === 0 ? (
-                                <span className="text-[11px] text-[#5A6B68]">Mặc định</span>
+                                <span className="text-[11px] text-[#3F4947]">Mặc định</span>
                               ) : (
                                 <div className="flex flex-wrap items-center gap-1">
                                   {courseLessons.map((lesson) => {
-                                    const isTopicUnlocked =
+                                    const sectionAllowed =
+                                      baseSectionList.includes(
+                                        lesson.backingTopicId,
+                                      );
+                                    const enrollmentAllowed =
                                       effectiveList.includes(
                                         lesson.backingTopicId,
-                                      ) && !lesson.isLocked;
+                                      );
+                                    const blockedByParent =
+                                      Boolean(lesson.isLocked) ||
+                                      !sectionAllowed;
+                                    const isTopicUnlocked =
+                                      !blockedByParent && enrollmentAllowed;
                                     return (
                                       <button
                                         key={lesson.id}
                                         type="button"
+                                        disabled={blockedByParent}
                                         data-testid={`enrollment-lesson-chip-${enr.id}-${lesson.lessonCode}`}
                                         onClick={() =>
                                           void handleToggleEnrollmentTopicAccess(
@@ -679,14 +708,22 @@ export function CourseSectionsTab() {
                                             lesson.backingTopicId,
                                           )
                                         }
-                                        title={`${
-                                          isTopicUnlocked ? 'Đang mở' : 'Đang khóa'
-                                        }: ${lesson.lessonCode} - ${lesson.lessonName} (Nhấn để bật/tắt riêng cho ${enr.fullName})`}
-                                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold transition-colors ${
-                                          isTopicUnlocked
-                                            ? 'bg-[#EBF5F3] text-[#0B5D56] hover:bg-[#D5ECE6]'
-                                            : 'bg-[#FEF2F2] text-[#B91C1C] line-through hover:bg-[#FEE2E2]'
-                                        }`}
+                                        title={
+                                          lesson.isLocked
+                                            ? `Khóa ở cấp Học phần: ${lesson.lessonCode} - ${lesson.lessonName}`
+                                            : !sectionAllowed
+                                              ? `Khóa ở cấp LHP: ${lesson.lessonCode} - ${lesson.lessonName}`
+                                              : `${isTopicUnlocked
+                                                ? 'Đang mở'
+                                                : 'Đang khóa'
+                                              }: ${lesson.lessonCode} - ${lesson.lessonName} (Nhấn để bật/tắt riêng cho ${enr.fullName})`
+                                        }
+                                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold transition-colors ${blockedByParent
+                                          ? 'cursor-not-allowed bg-[#F2F4F2] text-[#3F4947] line-through opacity-60'
+                                          : isTopicUnlocked
+                                            ? 'bg-[#CAE5E0]/75 text-[#00443E] hover:bg-[#CAE5E0]'
+                                            : 'bg-[#FFDAD6]/55 text-[#A30E0E] line-through hover:bg-[#FFDAD6]'
+                                          }`}
                                       >
                                         {lesson.lessonCode}
                                       </button>
@@ -698,7 +735,7 @@ export function CourseSectionsTab() {
                                       onClick={() =>
                                         void handleResetEnrollmentTopicAccess(enr)
                                       }
-                                      className="ml-1 text-[10px] font-medium text-[#5A6B68] underline hover:text-[#172422]"
+                                      className="ml-1 text-[10px] font-medium text-[#3F4947] underline hover:text-[#191C1C]"
                                       title="Đặt lại theo quyền chung của LHP"
                                     >
                                       Mặc định
@@ -709,13 +746,12 @@ export function CourseSectionsTab() {
                             </td>
                             <td className="py-2.5 pr-3">
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                                  enr.status === 'active'
-                                    ? 'bg-[#EBF5F3] text-[#0B5D56]'
-                                    : enr.status === 'blocked'
-                                      ? 'bg-[#FEF2F2] text-[#B91C1C]'
-                                      : 'bg-[#FEF3C7] text-[#B45309]'
-                                }`}
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${enr.status === 'active'
+                                  ? 'bg-[#CAE5E0] text-[#00443E]'
+                                  : enr.status === 'blocked'
+                                    ? 'bg-[#FFDAD6] text-[#A30E0E]'
+                                    : 'bg-[#FFF3EE] text-[#602E19]'
+                                  }`}
                               >
                                 {enr.status === 'active'
                                   ? 'Được phép'
@@ -730,7 +766,7 @@ export function CourseSectionsTab() {
                                   <button
                                     type="button"
                                     onClick={() => void handleUpdateEnrollmentStatus(enr, 'active')}
-                                    className="inline-flex items-center gap-1 rounded border border-[#C6E4DC] px-2 py-1 text-[11px] font-medium text-[#0B5D56] hover:bg-[#EBF5F3]"
+                                    className="inline-flex items-center gap-1 rounded border border-[#BEC9C6] px-2 py-1 text-[11px] font-medium text-[#00443E] hover:bg-[#CAE5E0]"
                                   >
                                     <ShieldCheck className="h-3 w-3" /> Accept
                                   </button>
@@ -738,7 +774,7 @@ export function CourseSectionsTab() {
                                   <button
                                     type="button"
                                     onClick={() => void handleUpdateEnrollmentStatus(enr, 'blocked')}
-                                    className="inline-flex items-center gap-1 rounded border border-[#F5C6C6] px-2 py-1 text-[11px] font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
+                                    className="inline-flex items-center gap-1 rounded border border-[#A30E0E] px-2 py-1 text-[11px] font-medium text-[#A30E0E] hover:bg-[#FFDAD6]"
                                   >
                                     <Ban className="h-3 w-3" /> Cấm
                                   </button>
@@ -748,7 +784,7 @@ export function CourseSectionsTab() {
                                     type="button"
                                     onClick={() => void handleDeleteEnrollment(enr)}
                                     aria-label={`Xóa ${enr.email}`}
-                                    className="rounded p-1 text-[#B91C1C] hover:bg-[#FEF2F2]"
+                                    className="rounded p-1 text-[#A30E0E] hover:bg-[#FFDAD6]"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
@@ -764,7 +800,7 @@ export function CourseSectionsTab() {
               )}
             </div>
           ) : (
-            <div className="rounded-xl border border-[#DFE6E3] bg-white p-6 text-sm text-[#5A6B68]">
+            <div className="rounded-lg border border-[#BEC9C6] bg-white p-6 text-sm text-[#3F4947]">
               Chọn hoặc tạo một Lớp học phần (LHP) ở bên trái để gán sinh viên.
             </div>
           )}
@@ -780,87 +816,87 @@ export function CourseSectionsTab() {
         maxWidthClass="max-w-2xl"
         closeLabel="Đóng hộp thoại gán sinh viên"
       >
-            <div className="space-y-3">
-              <div>
-                <label
-                  htmlFor="cs-source-class"
-                  className="block text-xs font-medium text-[#5A6B68]"
-                >
-                  Chọn Lớp SV nguồn
-                </label>
-                <select
-                  id="cs-source-class"
-                  value={sourceClassId}
-                  onChange={(e) => setSourceClassId(e.target.value)}
-                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-sm focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20"
-                >
-                  {studentClasses.map((sc) => (
-                    <option key={sc.id} value={sc.id}>
-                      {sc.code} — {sc.name} ({sc.accountCount} SV)
-                    </option>
-                  ))}
-                </select>
-              </div>
+        <div className="space-y-3">
+          <div>
+            <label
+              htmlFor="cs-source-class"
+              className="block text-xs font-medium text-[#3F4947]"
+            >
+              Chọn Lớp SV nguồn
+            </label>
+            <select
+              id="cs-source-class"
+              value={sourceClassId}
+              onChange={(e) => setSourceClassId(e.target.value)}
+              className="mt-1 min-h-[38px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+            >
+              {studentClasses.map((sc) => (
+                <option key={sc.id} value={sc.id}>
+                  {sc.code} — {sc.name} ({sc.accountCount} SV)
+                </option>
+              ))}
+            </select>
+          </div>
 
-              <div className="max-h-64 overflow-y-auto rounded-lg border border-[#DFE6E3] p-2 space-y-1">
-                {sourceMembers.length === 0 ? (
-                  <p className="p-3 text-xs text-[#5A6B68]">Lớp SV nguồn chưa có sinh viên.</p>
-                ) : (
-                  sourceMembers.map((m) => {
-                    const checked = selectedMemberIds.includes(m.id);
-                    return (
-                      <label
-                        key={m.id}
-                        className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-xs hover:bg-[#F6F8F7]"
-                      >
-                        <span className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => {
-                              setSelectedMemberIds((prev) =>
-                                e.target.checked
-                                  ? [...prev, m.id]
-                                  : prev.filter((id) => id !== m.id),
-                              );
-                            }}
-                          />
-                          <span className="font-mono font-medium">{m.studentCode}</span>
-                          <span>{m.fullName}</span>
-                        </span>
-                        <span className="font-mono text-[#5A6B68]">{m.email}</span>
-                      </label>
-                    );
-                  })
-                )}
-              </div>
-            </div>
+          <div className="max-h-64 overflow-y-auto rounded-lg border border-[#BEC9C6] p-2 space-y-1">
+            {sourceMembers.length === 0 ? (
+              <p className="p-3 text-xs text-[#3F4947]">Lớp SV nguồn chưa có sinh viên.</p>
+            ) : (
+              sourceMembers.map((m) => {
+                const checked = selectedMemberIds.includes(m.id);
+                return (
+                  <label
+                    key={m.id}
+                    className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-xs hover:bg-[#F8FAF8]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          setSelectedMemberIds((prev) =>
+                            e.target.checked
+                              ? [...prev, m.id]
+                              : prev.filter((id) => id !== m.id),
+                          );
+                        }}
+                      />
+                      <span className="font-mono font-medium">{m.studentCode}</span>
+                      <span>{m.fullName}</span>
+                    </span>
+                    <span className="font-mono text-[#3F4947]">{m.email}</span>
+                  </label>
+                );
+              })
+            )}
+          </div>
+        </div>
 
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEnrollModalOpen(false)}
-                className="min-h-[40px] rounded-lg border border-[#DFE6E3] px-4 py-2 text-sm text-[#172422]"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                disabled={enrolling || selectedMemberIds.length === 0}
-                onClick={() => void handleEnrollFromClass('selected')}
-                className="min-h-[40px] rounded-lg border border-[#0B5D56] bg-white px-4 py-2 text-sm font-medium text-[#0B5D56] hover:bg-[#EBF5F3] disabled:opacity-50"
-              >
-                Gán nhóm đã tick ({selectedMemberIds.length})
-              </button>
-              <button
-                type="button"
-                disabled={enrolling || sourceMembers.length === 0}
-                onClick={() => void handleEnrollFromClass('all')}
-                className="min-h-[40px] rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
-              >
-                Gán toàn bộ lớp
-              </button>
-            </div>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setEnrollModalOpen(false)}
+            className="min-h-[40px] rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm text-[#191C1C]"
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            disabled={enrolling || selectedMemberIds.length === 0}
+            onClick={() => void handleEnrollFromClass('selected')}
+            className="min-h-[40px] rounded-lg border border-[#00443E] bg-white px-4 py-2 text-sm font-medium text-[#00443E] hover:bg-[#CAE5E0] disabled:opacity-50"
+          >
+            Gán nhóm đã tick ({selectedMemberIds.length})
+          </button>
+          <button
+            type="button"
+            disabled={enrolling || sourceMembers.length === 0}
+            onClick={() => void handleEnrollFromClass('all')}
+            className="min-h-[40px] rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
+          >
+            Gán toàn bộ lớp
+          </button>
+        </div>
       </ModalDialog>
     </div>
   );

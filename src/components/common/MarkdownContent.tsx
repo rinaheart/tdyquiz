@@ -50,7 +50,7 @@ function renderInlineTokens(tokens: Token[] | undefined, keyPrefix: string): Rea
       case 'strong': {
         const strong = token as Tokens.Strong;
         return (
-          <strong key={key} className="font-semibold text-[#172422]">
+          <strong key={key} className="font-semibold text-[#191C1C]">
             {renderInlineTokens(strong.tokens, key)}
           </strong>
         );
@@ -76,7 +76,7 @@ function renderInlineTokens(tokens: Token[] | undefined, keyPrefix: string): Rea
         return (
           <code
             key={key}
-            className="break-words rounded bg-[#F0F4F3] px-1.5 py-0.5 font-mono text-[0.9em] text-[#0B5D56]"
+            className="break-words rounded bg-[#F2F4F2] px-1.5 py-0.5 font-mono text-[0.9em] text-[#00443E]"
           >
             {code.text}
           </code>
@@ -96,7 +96,7 @@ function renderInlineTokens(tokens: Token[] | undefined, keyPrefix: string): Rea
             href={link.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="break-words font-medium text-[#0B5D56] underline underline-offset-2 hover:text-[#084741]"
+            className="break-words font-medium text-[#00443E] underline underline-offset-2 hover:text-[#0B5D56]"
           >
             {label}
           </a>
@@ -143,7 +143,7 @@ function renderBlockToken(
     case 'heading': {
       const h = token as Tokens.Heading;
       return (
-        <p key={key} className="font-semibold text-[#172422]">
+        <p key={key} className="font-semibold text-[#191C1C]">
           {renderInlineTokens(h.tokens, key)}
         </p>
       );
@@ -155,22 +155,22 @@ function renderBlockToken(
       return (
         <div key={key} className={`${compact ? 'my-2.5' : 'my-3.5'} w-full max-w-full`}>
           {isWideTable ? (
-            <p className="mb-1 text-[11px] font-medium text-[#5A6B68] sm:hidden">
+            <p className="mb-1 text-[11px] font-medium text-[#3F4947] sm:hidden">
               Vuốt ngang để xem hết bảng số liệu
             </p>
           ) : null}
           <div
             data-testid="gfm-table-wrapper"
-            className="w-full max-w-full touch-pan-x overflow-x-auto overscroll-x-contain rounded-lg border border-[#DFE6E3] bg-white"
+            className="w-full max-w-full touch-pan-x overflow-x-auto overscroll-x-contain rounded-lg border border-[#BEC9C6]/80 bg-white"
           >
             <table className="w-full min-w-[260px] border-collapse text-xs sm:text-sm tabular-nums">
               <thead>
-                <tr className="border-b border-[#DFE6E3] bg-[#F6F8F7] text-[#172422]">
+                <tr className="border-b border-[#BEC9C6]/80 bg-[#F2F4F2] text-[#191C1C]">
                   {table.header.map((cell, colIdx) => (
                     <th
                       key={`${key}-th-${colIdx}`}
                       scope="col"
-                      className={`border-r border-[#DFE6E3] last:border-r-0 px-2.5 py-2 font-semibold align-middle sm:px-3 sm:py-2.5 ${getAlignmentClass(table.align[colIdx] ?? cell.align)}`}
+                      className={`border-r border-[#BEC9C6]/70 last:border-r-0 px-2.5 py-2 font-semibold align-middle sm:px-3 sm:py-2.5 ${getAlignmentClass(table.align[colIdx] ?? cell.align)}`}
                     >
                       {cell.tokens && cell.tokens.length > 0
                         ? renderInlineTokens(cell.tokens, `${key}-th-${colIdx}`)
@@ -179,7 +179,7 @@ function renderBlockToken(
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#EBF0EE]">
+              <tbody className="divide-y divide-[#ECEEED]">
                 {table.rows.map((row, rowIdx) => {
                   const isTotalRow = isSummaryTableRow(row);
                   return (
@@ -188,14 +188,14 @@ function renderBlockToken(
                       data-summary-row={isTotalRow ? 'true' : undefined}
                       className={
                         isTotalRow
-                          ? 'bg-[#EBF5F3] font-semibold text-[#0B5D56]'
-                          : 'bg-white text-[#172422] transition-colors hover:bg-[#F9FBFA]'
+                          ? 'bg-[#CAE5E0]/45 font-semibold text-[#00443E]'
+                          : 'bg-white text-[#191C1C] transition-colors hover:bg-[#F8FAF8]'
                       }
                     >
                       {row.map((cell, colIdx) => (
                         <td
                           key={`${key}-td-${rowIdx}-${colIdx}`}
-                          className={`border-r border-[#EBF0EE] last:border-r-0 px-2.5 py-2 align-middle sm:px-3 ${getAlignmentClass(table.align[colIdx] ?? cell.align)}`}
+                          className={`border-r border-[#ECEEED] last:border-r-0 px-2.5 py-2 align-middle sm:px-3 ${getAlignmentClass(table.align[colIdx] ?? cell.align)}`}
                         >
                           {cell.tokens && cell.tokens.length > 0
                             ? renderInlineTokens(
@@ -250,7 +250,7 @@ function renderBlockToken(
       return (
         <blockquote
           key={key}
-          className="rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] px-3.5 py-2.5 text-[#3A5A56]"
+          className="rounded-md border border-[#BEC9C6]/80 bg-[#F8FAF8] px-3.5 py-2.5 text-[#3F4947]"
         >
           {quote.tokens.map((sub, subIdx) => renderBlockToken(sub, subIdx, true))}
         </blockquote>
@@ -262,7 +262,7 @@ function renderBlockToken(
       return (
         <pre
           key={key}
-          className="my-2 overflow-x-auto rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-3 font-mono text-xs text-[#172422]"
+          className="my-2 overflow-x-auto rounded-md border border-[#BEC9C6]/80 bg-[#F8FAF8] p-3 font-mono text-xs text-[#191C1C]"
         >
           <code>{code.text}</code>
         </pre>
@@ -270,7 +270,7 @@ function renderBlockToken(
     }
 
     case 'hr':
-      return <hr key={key} className="my-3 border-[#EBF0EE]" />;
+      return <hr key={key} className="my-3 border-[#ECEEED]" />;
 
     case 'html': {
       const html = token as Tokens.HTML;

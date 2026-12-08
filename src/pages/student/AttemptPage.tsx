@@ -10,14 +10,15 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   CloudCheck,
   Flag,
-  Grid,
+  Info,
+  LayoutGrid,
   Loader2,
   RefreshCw,
-  Send,
   X,
 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -364,7 +365,7 @@ export function AttemptPage() {
       if (!flushResult.ok) {
         setSubmitError(
           flushResult.errorMessage ??
-            'Chưa thể nộp bài vì một số câu trả lời chưa được lưu thành công. Hãy nhấn "Thử lưu lại" rồi nộp lại.',
+          'Chưa thể nộp bài vì một số câu trả lời chưa được lưu thành công. Hãy nhấn "Thử lưu lại" rồi nộp lại.',
         );
         return;
       }
@@ -478,9 +479,21 @@ export function AttemptPage() {
     return payload.questions.filter((q) => selections[q.id] != null).length;
   }, [payload, selections]);
 
-  const unansweredCount = payload
-    ? payload.questions.length - answeredCount
-    : 0;
+  const unansweredNumbers = useMemo(() => {
+    if (!payload) return [];
+    return payload.questions
+      .map((q, idx) => (selections[q.id] == null ? idx + 1 : null))
+      .filter((num): num is number => num !== null);
+  }, [payload, selections]);
+
+  const unansweredCount = unansweredNumbers.length;
+  const unansweredPreviewText = useMemo(() => {
+    if (unansweredNumbers.length === 0) return '';
+    const shown = unansweredNumbers.slice(0, 8).join(', ');
+    return unansweredNumbers.length > 8
+      ? `câu ${shown}, ...`
+      : `câu ${shown}`;
+  }, [unansweredNumbers]);
 
   const progressPercent = payload
     ? Math.round((answeredCount / Math.max(1, payload.questions.length)) * 100)
@@ -508,15 +521,15 @@ export function AttemptPage() {
           type="button"
           onClick={handleExitAttempt}
           aria-label="Quay lại chủ đề"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#5A6B68] transition-colors hover:bg-[#F6F8F7] hover:text-[#172422] active:bg-[#EBF0EE]"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[#3F4947] transition-colors duration-100 hover:bg-[#F2F4F2] hover:text-[#191C1C] active:bg-[#ECEEED]"
         >
           <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </button>
 
         <div className="min-w-0 flex-1 text-center">
-          <p className="truncate text-xs font-semibold text-[#191C1C]">
+          <h1 className="truncate text-xs font-semibold text-[#191C1C]">
             {payload.topic.title}
-          </p>
+          </h1>
           <div className="mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-[#3F4947] tabular-nums">
             <span className="font-semibold text-[#191C1C]">
               Câu {currentIndex + 1}/{payload.questions.length}
@@ -531,16 +544,16 @@ export function AttemptPage() {
               {autosave.status === 'saving' ? (
                 <>
                   <Loader2
-                    className="h-3 w-3 animate-spin text-[#B45309]"
+                    className="h-3 w-3 animate-spin text-[#602E19]"
                     aria-hidden="true"
                   />
-                  <span className="text-[#B45309]">Đang lưu</span>
+                  <span className="text-[#602E19]">Đang lưu</span>
                 </>
               ) : autosave.status === 'error' ? (
                 <button
                   type="button"
                   onClick={() => void handleRetrySave()}
-                  className="inline-flex min-h-[32px] items-center gap-0.5 font-semibold text-[#BA1A1A] underline"
+                  className="inline-flex min-h-[32px] items-center gap-0.5 font-semibold text-[#A30E0E] underline"
                 >
                   <RefreshCw className="h-3 w-3" aria-hidden="true" />
                   <span>Lỗi lưu</span>
@@ -561,10 +574,10 @@ export function AttemptPage() {
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          aria-label="Mở danh sách câu hỏi"
-          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md border border-[#BEC9C6]/85 bg-white px-3 text-xs font-semibold tabular-nums text-[#191C1C] active:bg-[#F2F4F2]"
+          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-[#BEC9C6]/85 bg-white px-3 text-xs font-semibold tabular-nums text-[#191C1C] active:bg-[#F2F4F2]"
         >
-          <Grid className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
+          <LayoutGrid className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
+          <span className="sr-only">Mở danh sách câu hỏi </span>
           <span>
             {answeredCount}/{payload.questions.length}
           </span>
@@ -613,7 +626,7 @@ export function AttemptPage() {
           {/* Mobile-only error banners when autosave/flag fails */}
           {autosave.errorMessage ? (
             <div
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 px-3.5 py-2.5 text-xs text-[#93000A] lg:hidden"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#A30E0E]/25 bg-[#FFDAD6]/45 px-3.5 py-2.5 text-xs text-[#93000A] lg:hidden"
               role="alert"
             >
               <span className="flex items-center gap-1.5">
@@ -631,18 +644,24 @@ export function AttemptPage() {
           ) : null}
 
           {flagError ? (
-            <p className="text-xs text-[#BA1A1A] lg:hidden" role="alert">
+            <p className="text-xs text-[#A30E0E] lg:hidden" role="alert">
               {flagError}
             </p>
           ) : null}
 
           {/* Desktop Header Summary Bar (hidden on mobile where focus top bar handles status) */}
-          <div className="hidden rounded-lg border border-[#BEC9C6]/80 bg-white p-5 shadow-xs lg:block">
+          <div className="hidden rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs lg:block">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#00443E]">
-                  {payload.courseTitle}
-                </p>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#00443E]">
+                  <span className="rounded bg-[#CAE5E0]/70 px-2 py-0.5 text-[11px] font-bold text-[#00443E]">
+                    {payload.attempt.mode === 'exam' ||
+                      payload.attempt.topicId.startsWith('topic-course-exam-')
+                      ? 'Kiểm tra tổng hợp'
+                      : 'Ôn tập'}
+                  </span>
+                  <span>{payload.courseTitle}</span>
+                </div>
                 <h1 className="mt-1 text-xl font-bold tracking-tight text-[#191C1C]">
                   {payload.topic.title}
                 </h1>
@@ -659,16 +678,16 @@ export function AttemptPage() {
                   {autosave.status === 'saving' ? (
                     <>
                       <Loader2
-                        className="h-3.5 w-3.5 animate-spin text-[#B45309]"
+                        className="h-3.5 w-3.5 animate-spin text-[#602E19]"
                         aria-hidden="true"
                       />
-                      <span className="text-[#B45309]">Đang lưu...</span>
+                      <span className="text-[#602E19]">Đang lưu...</span>
                     </>
                   ) : autosave.status === 'error' ? (
                     <button
                       type="button"
                       onClick={() => void handleRetrySave()}
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[#BA1A1A]/30 bg-[#FFDAD6]/45 px-3 text-[#93000A] hover:bg-[#FFDAD6]/75"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[#A30E0E]/30 bg-[#FFDAD6]/45 px-3 text-[#93000A] hover:bg-[#FFDAD6]/75"
                     >
                       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Lỗi lưu · Thử lưu lại</span>
@@ -720,7 +739,7 @@ export function AttemptPage() {
 
             {autosave.errorMessage ? (
               <div
-                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 px-3.5 py-2.5 text-xs text-[#93000A]"
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#A30E0E]/25 bg-[#FFDAD6]/45 px-3.5 py-2.5 text-xs text-[#93000A]"
                 role="alert"
               >
                 <span className="flex items-center gap-1.5">
@@ -738,7 +757,7 @@ export function AttemptPage() {
             ) : null}
 
             {flagError ? (
-              <p className="mt-2 text-xs text-[#BA1A1A]" role="alert">
+              <p className="mt-2 text-xs text-[#A30E0E]" role="alert">
                 {flagError}
               </p>
             ) : null}
@@ -751,7 +770,7 @@ export function AttemptPage() {
               aria-labelledby="active-question-stem"
               onTouchStart={handleCardTouchStart}
               onTouchEnd={handleCardTouchEnd}
-              className="min-w-0 rounded-lg border border-[#BEC9C6]/80 bg-white p-5 shadow-xs sm:p-6 lg:col-span-8"
+              className="min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs sm:p-6 lg:col-span-8"
               data-testid="question-card"
               data-question-id={currentQuestion.id}
             >
@@ -768,11 +787,10 @@ export function AttemptPage() {
                   type="button"
                   onClick={() => void handleToggleFlag(currentQuestion.id)}
                   aria-pressed={flaggedIds.includes(currentQuestion.id)}
-                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition-colors duration-100 ${
-                    flaggedIds.includes(currentQuestion.id)
-                      ? 'border-[#D97706] bg-[#FEF3C7] text-[#92400E]'
-                      : 'border-[#BEC9C6]/85 bg-white text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
-                  }`}
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors duration-100 ${flaggedIds.includes(currentQuestion.id)
+                      ? 'border-[#00443E]/40 bg-[#CAE5E0] text-[#00443E]'
+                      : 'border-[#BEC9C6]/60 bg-[#F2F4F2] text-[#3F4947] hover:text-[#00443E]'
+                    }`}
                 >
                   <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                   <span className="sm:hidden">
@@ -790,13 +808,13 @@ export function AttemptPage() {
 
               <div
                 id="active-question-stem"
-                className="mt-4 text-[16px] font-semibold leading-relaxed text-[#191C1C] sm:mt-5 sm:text-lg"
+                className="mt-4 font-display text-[17px] font-semibold leading-relaxed text-[#191C1C] sm:mt-5 sm:text-[19px]"
               >
                 <MarkdownContent content={currentQuestion.stem} />
               </div>
 
               <div
-                className="mt-5 space-y-3"
+                className="mt-5 space-y-2.5"
                 role="radiogroup"
                 aria-labelledby="active-question-stem"
               >
@@ -814,22 +832,20 @@ export function AttemptPage() {
                       onClick={() =>
                         handleSelectOption(currentQuestion.id, option.id)
                       }
-                      className={`flex min-h-[54px] w-full items-start gap-3.5 rounded-md border px-4 py-3.5 text-left transition-all duration-100 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] sm:px-5 sm:py-4 ${
-                        isSelected
-                          ? 'border-[#00443E] bg-[#CAE5E0]/45 text-[#191C1C] ring-1 ring-[#00443E]/25'
-                          : 'border-[#BEC9C6]/75 bg-white text-[#191C1C] hover:border-[#00443E]/45 hover:bg-[#F8FAF8]'
-                      }`}
+                      className={`flex min-h-[54px] w-full items-start gap-3.5 rounded-xl px-4 py-3.5 text-left transition-colors duration-100 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] sm:px-5 sm:py-4 ${isSelected
+                          ? 'border-2 border-[#00443E] bg-[#CAE5E0]/45 text-[#191C1C]'
+                          : 'border border-[#BEC9C6]/70 bg-white text-[#191C1C] hover:bg-[#F2F4F2]'
+                        }`}
                     >
                       <span
-                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded font-mono text-xs font-bold ${
-                          isSelected
+                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold ${isSelected
                             ? 'bg-[#00443E] text-white'
-                            : 'bg-[#F2F4F2] text-[#3F4947]'
-                        }`}
+                            : 'bg-[#00443E]/90 text-white'
+                          }`}
                       >
                         {letter}
                       </span>
-                      <span className="flex-1 text-sm leading-relaxed sm:text-[15px]">
+                      <span className="flex-1 text-[15px] leading-relaxed sm:text-base">
                         {option.text}
                       </span>
                       {isSelected ? (
@@ -849,7 +865,7 @@ export function AttemptPage() {
                   type="button"
                   disabled={currentIndex === 0}
                   onClick={() => handleNavigateToQuestion(currentIndex - 1)}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-md border border-[#BEC9C6]/85 bg-white px-4 py-2 text-sm font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6]/60 bg-[#F2F4F2] px-5 py-2 text-[15px] font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#ECEEED] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   Câu trước
@@ -860,7 +876,7 @@ export function AttemptPage() {
                     <button
                       type="button"
                       onClick={() => handleNavigateToQuestion(currentIndex + 1)}
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-md bg-[#00443E] px-5 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#00443E] px-5 py-2 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
                     >
                       Câu sau
                       <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -869,9 +885,9 @@ export function AttemptPage() {
                     <button
                       type="button"
                       onClick={handleOpenSubmitDialog}
-                      className="inline-flex min-h-[42px] items-center gap-2 rounded-md bg-[#00443E] px-5 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#00443E] px-5 py-2 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
                     >
-                      <Send className="h-4 w-4" aria-hidden="true" />
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                       Nộp bài
                     </button>
                   )}
@@ -882,17 +898,22 @@ export function AttemptPage() {
             {/* Desktop Question Navigator Sidebar */}
             <aside
               aria-label="Danh sách câu hỏi"
-              className="hidden rounded-lg border border-[#BEC9C6]/80 bg-white p-5 shadow-xs lg:col-span-4 lg:block"
+              className="hidden rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs lg:col-span-4 lg:block"
             >
-              <h2 className="text-base font-bold tracking-tight text-[#191C1C]">
-                Danh sách câu hỏi
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base font-bold tracking-tight text-[#191C1C]">
+                  Bảng câu hỏi
+                </h2>
+                <span className="font-mono text-[11px] font-medium text-[#3F4947] tabular-nums">
+                  {payload.questions.length} câu
+                </span>
+              </div>
               <p className="mt-1 text-xs leading-relaxed text-[#3F4947]">
                 Chọn số câu để chuyển nhanh. Đáp án và giải thích chỉ hiển thị
                 sau khi nộp bài.
               </p>
 
-              <div className="mt-4 grid grid-cols-5 gap-2">
+              <div className="mt-4 grid grid-cols-5 gap-1.5">
                 {payload.questions.map((q, idx) => {
                   const answered = selections[q.id] != null;
                   const flagged = flaggedIds.includes(q.id);
@@ -903,18 +924,17 @@ export function AttemptPage() {
                       type="button"
                       onClick={() => handleNavigateToQuestion(idx)}
                       aria-label={`Câu ${idx + 1}${answered ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đã đánh dấu' : ''}`}
-                      className={`relative flex h-10 items-center justify-center rounded-md border font-mono text-xs font-bold tabular-nums transition-colors duration-100 ${
-                        isCurrent
-                          ? 'border-[#00443E] bg-[#00443E] text-white'
+                      className={`relative flex h-10 items-center justify-center rounded-lg font-mono text-[14px] font-semibold tabular-nums transition-colors duration-100 ${isCurrent
+                          ? 'border-2 border-[#00443E] bg-[#CAE5E0] text-[#223C39]'
                           : answered
-                            ? 'border-[#00443E]/25 bg-[#CAE5E0]/55 text-[#00443E]'
-                            : 'border-[#BEC9C6]/80 bg-white text-[#3F4947] hover:bg-[#F2F4F2]'
-                      }`}
+                            ? 'bg-[#00443E] text-white'
+                            : 'border-2 border-[#00443E] bg-white text-[#191C1C] hover:bg-[#F2F4F2]'
+                        }`}
                     >
                       {idx + 1}
                       {flagged ? (
                         <span
-                          className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#D97706]"
+                          className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#A30E0E] ring-2 ring-white"
                           aria-hidden="true"
                         />
                       ) : null}
@@ -923,19 +943,50 @@ export function AttemptPage() {
                 })}
               </div>
 
-              <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#3F4947] tabular-nums">
-                <span>Đã trả lời: {answeredCount}</span>
-                <span>Chưa trả lời: {unansweredCount}</span>
-                <span>Xem lại: {flaggedIds.length}</span>
+              <div className="mt-4 grid grid-cols-3 gap-1.5 border-t border-[#ECEEED] pt-3 text-center">
+                <div className="rounded-lg border border-[#BEC9C6]/60 bg-[#F8FAF8] p-2">
+                  <p className="text-[11px] text-[#3F4947]">Đã làm</p>
+                  <p className="font-display text-base font-bold tabular-nums text-[#00443E]">
+                    {answeredCount}/{payload.questions.length}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-[#BEC9C6]/60 bg-[#F8FAF8] p-2">
+                  <p className="text-[11px] text-[#3F4947]">Chưa làm</p>
+                  <p className="font-display text-base font-bold tabular-nums text-[#A30E0E]">
+                    {unansweredCount}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-[#BEC9C6]/60 bg-[#F8FAF8] p-2">
+                  <p className="text-[11px] text-[#3F4947]">Đánh dấu</p>
+                  <p className="font-display text-base font-bold tabular-nums text-[#191C1C]">
+                    {flaggedIds.length}
+                  </p>
+                </div>
               </div>
+
+              {unansweredCount > 0 ? (
+                <div
+                  className="mt-3 flex items-start gap-2 rounded-xl border border-[#A30E0E]/30 bg-[#FFDAD6]/50 px-3 py-2.5 text-xs leading-relaxed text-[#93000A]"
+                  data-testid="unanswered-callout"
+                >
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#A30E0E]" aria-hidden="true" />
+                  <span>
+                    Bạn còn{' '}
+                    <strong className="font-mono font-bold tabular-nums">
+                      {unansweredCount}
+                    </strong>{' '}
+                    câu chưa chọn đáp án ({unansweredPreviewText}).
+                  </span>
+                </div>
+              ) : null}
 
               <button
                 type="button"
                 onClick={handleOpenSubmitDialog}
-                className="mt-5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#00443E] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-5 py-2.5 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
               >
-                <Send className="h-4 w-4" aria-hidden="true" />
-                Nộp bài ({answeredCount}/{payload.questions.length})
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                Nộp bài ngay ({answeredCount}/{payload.questions.length})
               </button>
             </aside>
           </div>
@@ -948,7 +999,7 @@ export function AttemptPage() {
                 disabled={currentIndex === 0}
                 onClick={() => handleNavigateToQuestion(currentIndex - 1)}
                 aria-label="Câu trước"
-                className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1 rounded-md border border-[#BEC9C6]/85 bg-white px-3.5 text-xs font-semibold text-[#191C1C] active:bg-[#F2F4F2] disabled:opacity-40 whitespace-nowrap"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-lg border border-[#BEC9C6]/60 bg-[#F2F4F2] px-3.5 text-xs font-semibold text-[#00443E] active:bg-[#ECEEED] disabled:opacity-40 whitespace-nowrap"
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 <span>Trước</span>
@@ -959,17 +1010,17 @@ export function AttemptPage() {
                   <button
                     type="button"
                     onClick={handleOpenSubmitDialog}
-                    className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#BEC9C6]/85 bg-[#F2F4F2] px-3.5 text-xs font-semibold text-[#191C1C] active:bg-[#ECEEED] whitespace-nowrap"
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6]/85 bg-white px-3.5 text-xs font-semibold text-[#191C1C] active:bg-[#F2F4F2] whitespace-nowrap"
                   >
-                    <Send className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
                     <span>Nộp bài</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleNavigateToQuestion(currentIndex + 1)}
-                    aria-label="Câu sau"
-                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1 rounded-md bg-[#00443E] px-5 text-sm font-semibold text-white active:bg-[#0B5D56] whitespace-nowrap"
+                    aria-label="Câu tiếp theo"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-lg bg-[#00443E] px-5 text-sm font-semibold text-white active:bg-[#0B5D56] whitespace-nowrap"
                   >
                     <span>Câu tiếp</span>
                     <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -980,9 +1031,9 @@ export function AttemptPage() {
                   <button
                     type="button"
                     onClick={() => setDrawerOpen(true)}
-                    className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#BEC9C6]/85 bg-white px-3.5 text-xs font-semibold tabular-nums text-[#191C1C] active:bg-[#F2F4F2] whitespace-nowrap"
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6]/85 bg-white px-3.5 text-xs font-semibold tabular-nums text-[#191C1C] active:bg-[#F2F4F2] whitespace-nowrap"
                   >
-                    <Grid className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
+                    <LayoutGrid className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
                     <span>
                       {answeredCount}/{payload.questions.length}
                     </span>
@@ -991,9 +1042,9 @@ export function AttemptPage() {
                   <button
                     type="button"
                     onClick={handleOpenSubmitDialog}
-                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-md bg-[#00443E] px-5 text-sm font-semibold text-white active:bg-[#0B5D56] whitespace-nowrap"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-5 text-sm font-semibold text-white active:bg-[#0B5D56] whitespace-nowrap"
                   >
-                    <Send className="h-4 w-4" aria-hidden="true" />
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     <span>
                       Nộp bài ({answeredCount}/{payload.questions.length})
                     </span>
@@ -1016,27 +1067,27 @@ export function AttemptPage() {
                 }
               }}
             >
-              <div className="flex max-h-[82dvh] w-full flex-col rounded-t-lg border-t border-[#BEC9C6]/80 bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <div className="flex max-h-[82dvh] w-full flex-col rounded-t-xl border-t border-[#BEC9C6]/80 bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                 <div
-                  className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-sm bg-[#BEC9C6]"
+                  className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-[#BEC9C6]"
                   aria-hidden="true"
                 />
 
                 <div className="flex shrink-0 items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-base font-bold text-[#191C1C]">
-                      Danh sách câu hỏi
+                    <h2 className="font-display text-base font-bold text-[#191C1C]">
+                      Tổng hợp bài làm
                     </h2>
                     <p className="text-xs text-[#3F4947] tabular-nums">
                       Đã trả lời {answeredCount}/{payload.questions.length} ·
-                      Xem lại {flaggedIds.length}
+                      Đánh dấu {flaggedIds.length}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setDrawerOpen(false)}
                     aria-label="Đóng danh sách câu hỏi"
-                    className="flex h-10 w-10 items-center justify-center rounded-md text-[#3F4947] hover:bg-[#F2F4F2]"
+                    className="flex h-10 w-10 items-center justify-center rounded-full text-[#3F4947] hover:bg-[#F2F4F2]"
                   >
                     <X className="h-5 w-5" />
                   </button>
@@ -1044,40 +1095,37 @@ export function AttemptPage() {
 
                 {/* Sheet filter bar */}
                 <div
-                  className="mt-3 grid shrink-0 grid-cols-3 gap-1 rounded-md border border-[#BEC9C6]/65 bg-[#F2F4F2] p-1"
+                  className="mt-3 grid shrink-0 grid-cols-3 gap-1 rounded-lg border border-[#BEC9C6]/65 bg-[#F2F4F2] p-1"
                   role="group"
                   aria-label="Lọc danh sách câu hỏi"
                 >
                   <button
                     type="button"
                     onClick={() => setSheetFilter('all')}
-                    className={`min-h-[38px] rounded px-2 text-xs font-semibold tabular-nums transition-colors ${
-                      sheetFilter === 'all'
+                    className={`min-h-[38px] rounded-md px-2 text-xs font-semibold tabular-nums transition-colors ${sheetFilter === 'all'
                         ? 'bg-white text-[#00443E] shadow-xs'
                         : 'text-[#3F4947]'
-                    }`}
+                      }`}
                   >
                     Tất cả ({payload.questions.length})
                   </button>
                   <button
                     type="button"
                     onClick={() => setSheetFilter('unanswered')}
-                    className={`min-h-[38px] rounded px-2 text-xs font-semibold tabular-nums transition-colors ${
-                      sheetFilter === 'unanswered'
+                    className={`min-h-[38px] rounded-md px-2 text-xs font-semibold tabular-nums transition-colors ${sheetFilter === 'unanswered'
                         ? 'bg-white text-[#00443E] shadow-xs'
                         : 'text-[#3F4947]'
-                    }`}
+                      }`}
                   >
                     Chưa làm ({unansweredCount})
                   </button>
                   <button
                     type="button"
                     onClick={() => setSheetFilter('flagged')}
-                    className={`min-h-[38px] rounded px-2 text-xs font-semibold tabular-nums transition-colors ${
-                      sheetFilter === 'flagged'
+                    className={`min-h-[38px] rounded-md px-2 text-xs font-semibold tabular-nums transition-colors ${sheetFilter === 'flagged'
                         ? 'bg-white text-[#00443E] shadow-xs'
                         : 'text-[#3F4947]'
-                    }`}
+                      }`}
                   >
                     Xem lại ({flaggedIds.length})
                   </button>
@@ -1104,22 +1152,17 @@ export function AttemptPage() {
                               setDrawerOpen(false);
                             }}
                             aria-label={`Câu ${idx + 1}${answered ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đã đánh dấu' : ''}`}
-                            className={`relative flex h-10 items-center justify-center rounded-md border font-mono text-sm font-bold tabular-nums transition-colors ${
-                              isCurrent
-                                ? 'border-[#00443E] bg-[#00443E] text-white'
+                            className={`relative flex h-12 items-center justify-center rounded-lg font-mono text-base font-semibold tabular-nums transition-colors ${isCurrent
+                                ? 'border-2 border-[#00443E] bg-[#CAE5E0] text-[#223C39]'
                                 : answered
-                                  ? 'border-[#00443E]/25 bg-[#CAE5E0]/55 text-[#00443E]'
-                                  : 'border-[#BEC9C6]/80 bg-white text-[#3F4947]'
-                            }`}
+                                  ? 'bg-[#00443E] text-white'
+                                  : 'border-2 border-[#00443E] bg-white text-[#191C1C]'
+                              }`}
                           >
                             {idx + 1}
                             {flagged ? (
-                              <Flag
-                                className={`absolute right-1.5 top-1.5 h-2.5 w-2.5 ${
-                                  isCurrent
-                                    ? 'text-[#FDE68A]'
-                                    : 'text-[#D97706]'
-                                }`}
+                              <span
+                                className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-[#A30E0E] ring-2 ring-white"
                                 aria-hidden="true"
                               />
                             ) : null}
@@ -1134,33 +1177,46 @@ export function AttemptPage() {
                 <div className="mt-3 shrink-0 space-y-3 border-t border-[#ECEEED] pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#3F4947]">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#00443E]" />
+                      <span className="inline-block h-2.5 w-2.5 rounded-xs border-2 border-[#00443E] bg-[#CAE5E0]" />
                       Đang xem
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-xs border border-[#00443E]/25 bg-[#CAE5E0]/55" />
-                      Đã trả lời
+                      <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#00443E]" />
+                      Đã làm
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-xs border border-[#BEC9C6]/75 bg-white" />
+                      <span className="inline-block h-2.5 w-2.5 rounded-xs border-2 border-[#00443E] bg-white" />
                       Chưa làm
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Flag
-                        className="h-2.5 w-2.5 text-[#D97706]"
-                        aria-hidden="true"
-                      />
-                      Xem lại
+                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#A30E0E]" />
+                      Đánh dấu
                     </span>
                   </div>
+
+                  {unansweredCount > 0 ? (
+                    <div
+                      className="flex items-start gap-2 rounded-xl border border-[#A30E0E]/30 bg-[#FFDAD6]/50 px-3 py-2 text-xs leading-relaxed text-[#93000A]"
+                      data-testid="unanswered-callout"
+                    >
+                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#A30E0E]" aria-hidden="true" />
+                      <span>
+                        Bạn còn{' '}
+                        <strong className="font-mono font-bold tabular-nums">
+                          {unansweredCount}
+                        </strong>{' '}
+                        câu chưa chọn đáp án ({unansweredPreviewText}).
+                      </span>
+                    </div>
+                  ) : null}
 
                   <button
                     type="button"
                     onClick={handleOpenSubmitDialog}
-                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#00443E] px-5 py-2.5 text-sm font-semibold text-white active:bg-[#0B5D56]"
+                    className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-5 py-2.5 text-[15px] font-semibold text-white active:bg-[#0B5D56]"
                   >
-                    <Send className="h-4 w-4" aria-hidden="true" />
-                    Nộp bài ({answeredCount}/{payload.questions.length})
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    Nộp bài ngay ({answeredCount}/{payload.questions.length})
                   </button>
                 </div>
               </div>
@@ -1172,8 +1228,8 @@ export function AttemptPage() {
             title="Xác nhận nộp bài?"
             description={
               answeredCount < payload.questions.length
-                ? `Bạn mới trả lời ${answeredCount}/${payload.questions.length} câu (còn ${unansweredCount} câu chưa chọn). Sau khi nộp bài sẽ không thể chỉnh sửa đáp án.`
-                : `Bạn đã trả lời đủ ${answeredCount}/${payload.questions.length} câu. Xác nhận nộp bài để chấm điểm và xem giải thích chi tiết.`
+                ? `Bạn mới trả lời ${answeredCount}/${payload.questions.length} câu (còn ${unansweredCount} câu chưa chọn: ${unansweredPreviewText}). Sau khi nộp bài sẽ không thể chỉnh sửa đáp án.`
+                : `Bạn đã trả lời đủ ${answeredCount}/${payload.questions.length} câu. Xác nhận nộp bài để chấm điểm và xem kết quả.`
             }
             confirmLabel="Xác nhận nộp bài"
             busy={submitting}
@@ -1186,7 +1242,7 @@ export function AttemptPage() {
           >
             {submitError || autosave.failedQuestionIds.length > 0 ? (
               <div
-                className="rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]"
+                className="rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6]/50 p-3 text-xs text-[#93000A]"
                 role="alert"
               >
                 <p>

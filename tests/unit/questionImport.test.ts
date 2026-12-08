@@ -6,7 +6,7 @@ import {
 } from '../../src/services/production/apiDataService';
 import { createServices } from '../../src/services/serviceFactory';
 import { createMemoryStorage } from '../../src/utils/persistence';
-import { parseCsvMatrix } from '../../worker/utils/csvParser';
+import { parseCsvMatrix } from '../../shared/domain/csv';
 import {
   validateAndBuildQuestionImportPreview,
   type TopicLookupInfo,

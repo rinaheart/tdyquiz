@@ -7,6 +7,7 @@ import type {
   AssignTeacherInput,
   AttemptHistoryRow,
   AttemptResultPayload,
+  BulkAddAllowlistResult,
   BulkStudentClassMembersResult,
   BulkStudentRosterImportInput,
   BulkStudentRosterImportResult,
@@ -30,6 +31,7 @@ import type {
   QuestionImportCommitResult,
   QuestionImportPreview,
   QuestionInput,
+  QuestionListFilter,
   QuestionStatus,
   SaveResponseInput,
   SaveResponseResult,
@@ -46,23 +48,9 @@ import type {
   Topic,
   TopicSetupInput,
   TopicWithStats,
-} from '../../types/domain';
+} from '../../../shared/types';
 
-export interface BulkAddAllowlistResult {
-  added: AllowlistEntry[];
-  skippedDuplicates: string[];
-  invalidEmails: string[];
-}
-
-export interface QuestionListFilter {
-  courseId?: string;
-  lessonId?: string;
-  topicId?: string;
-  difficulty?: Difficulty;
-  status?: QuestionStatus;
-  tag?: string;
-  search?: string;
-}
+export type { BulkAddAllowlistResult, QuestionListFilter };
 
 export interface IDataService {
   listClasses(): Promise<DemoClass[]>;

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
-  Ban,
+  BadgeCheck,
   CheckCircle2,
   Clock,
+  Lock,
   LogOut,
   RefreshCw,
+  Send,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAppServices } from '../app/providers';
@@ -191,28 +193,30 @@ export function PendingAccessPage() {
   return (
     <div className="min-h-screen bg-[#F8FAF8] text-[#191C1C]">
       <header className="pt-safe border-b border-[#BEC9C6]/60 bg-white">
-        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2.5">
-            <TdyQuizLogo className="h-8 w-8 shrink-0" />
-            <span className="text-lg font-bold tracking-tight">TdyQuiz</span>
+            <TdyQuizLogo className="h-9 w-9 shrink-0" />
+            <span className="font-display text-[20px] font-bold tracking-tight text-[#00443E]">
+              TdyQuiz
+            </span>
           </div>
           <button
             type="button"
             onClick={() => void handleSignOut()}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-[#BEC9C6]/85 bg-white px-4 py-2 text-xs font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2]"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold text-[#3F4947] transition-colors duration-100 hover:bg-[#FFDAD6] hover:text-[#93000A]"
           >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            Đổi tài khoản
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            Đăng xuất
           </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-5xl px-5 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8 lg:px-8">
         <DemoModeBanner compact />
 
         {session.emailMismatch && session.tokenEmail ? (
           <div
-            className="mt-4 flex flex-col gap-3 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm text-[#92400E] sm:flex-row sm:items-center sm:justify-between"
+            className="mt-4 flex flex-col gap-3 rounded-xl border border-[#602E19]/30 bg-[#FFF3EE] p-4 text-sm text-[#602E19] sm:flex-row sm:items-center sm:justify-between"
             role="status"
           >
             <p>
@@ -225,7 +229,7 @@ export function PendingAccessPage() {
               type="button"
               disabled={syncingEmail}
               onClick={() => void handleSyncEmail()}
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-md bg-[#B45309] px-4 py-2 text-xs font-semibold text-white hover:bg-[#92400E] disabled:opacity-60"
+              className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg bg-[#602E19] px-4 py-2 text-xs font-semibold text-white hover:bg-[#602E19] disabled:opacity-60"
             >
               {syncingEmail ? 'Đang đồng bộ...' : 'Đồng bộ email Google mới'}
             </button>
@@ -237,32 +241,27 @@ export function PendingAccessPage() {
             <LoadingState label="Đang kiểm tra trạng thái truy cập..." />
           </div>
         ) : session.status === 'blocked' ? (
-          <section className="mt-6 rounded-lg border border-[#BA1A1A]/35 bg-white p-6 shadow-xs sm:p-7">
+          <section className="mt-6 rounded-xl border border-[#A30E0E]/30 bg-[#FFDAD6] p-6 shadow-xs sm:p-8">
             <div className="flex items-start gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#FFDAD6] text-[#BA1A1A]">
-                <Ban className="h-5 w-5" aria-hidden="true" />
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/80 text-[#93000A]">
+                <Lock className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
               </div>
               <div className="min-w-0 flex-1">
-                <h1 className="text-xl font-bold text-[#93000A]">
-                  Tài khoản đang bị khóa quyền truy cập
+                <h1 className="font-display text-xl font-bold text-[#93000A]">
+                  Tài khoản đang bị tạm khóa quyền truy cập
                 </h1>
-                <p className="mt-2 text-sm leading-relaxed text-[#3F4947]">
+                <p className="mt-2 text-sm leading-relaxed text-[#93000A]">
                   Email{' '}
-                  <span className="font-mono font-medium text-[#191C1C]">
-                    {session.email}
-                  </span>{' '}
+                  <span className="font-mono font-semibold">{session.email}</span>{' '}
                   hiện có trạng thái{' '}
-                  <strong className="text-[#BA1A1A]">Bị khóa (blocked)</strong>{' '}
-                  trong Accept List. Bạn không thể truy cập khóa học, ngân hàng
-                  câu hỏi hoặc lịch sử làm bài cho đến khi giảng viên kích hoạt
-                  lại.
+                  <strong>Bị khóa (blocked)</strong> trong Accept List. Bạn không thể truy cập khóa học, ngân hàng câu hỏi hoặc lịch sử làm bài cho đến khi giảng viên kích hoạt lại.
                 </p>
 
                 <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
                   <button
                     type="button"
                     onClick={() => void handleRefresh()}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md border border-[#BEC9C6]/85 bg-white px-5 py-2 text-sm font-semibold text-[#191C1C] hover:bg-[#F2F4F2] sm:w-auto"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#A30E0E]/25 bg-white px-5 py-2 text-sm font-semibold text-[#93000A] hover:bg-[#F8FAF8] sm:w-auto"
                   >
                     <RefreshCw className="h-4 w-4" aria-hidden="true" />
                     Kiểm tra lại trạng thái
@@ -270,7 +269,7 @@ export function PendingAccessPage() {
                   <button
                     type="button"
                     onClick={() => void handleSignOut()}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#00443E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] sm:w-auto"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] sm:w-auto"
                   >
                     Quay lại trang đăng nhập
                   </button>
@@ -279,105 +278,109 @@ export function PendingAccessPage() {
             </div>
           </section>
         ) : session.status === 'pending' ? (
-          <section className="mt-6 rounded-lg border border-[#BEC9C6]/80 bg-white p-6 shadow-xs sm:p-7">
-            <div className="flex items-start gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#FEF3C7] text-[#B45309]">
-                <Clock className="h-5 w-5" aria-hidden="true" />
+          <section className="mt-6 rounded-xl border border-[#602E19]/40 bg-white p-6 shadow-xs sm:p-8">
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F2F4F2] px-3 py-1 text-xs font-semibold text-[#602E19]">
+                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  Đang chờ giảng viên duyệt
+                </span>
+                <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-[#CAE5E0] px-3 py-1 font-mono text-xs font-medium text-[#223C39]">
+                  <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#00443E]" strokeWidth={2.25} aria-hidden="true" />
+                  <span className="truncate">{session.email}</span>
+                </span>
               </div>
-              <div className="min-w-0 flex-1">
-                <h1 className="text-xl font-bold text-[#191C1C]">
+
+              <div>
+                <h1 className="font-display text-xl font-bold text-[#191C1C]">
                   Tài khoản đang chờ giảng viên phê duyệt
                 </h1>
-                <p className="mt-2 text-sm leading-relaxed text-[#3F4947]">
-                  Email{' '}
-                  <span className="font-mono font-medium text-[#191C1C]">
-                    {session.email}
-                  </span>{' '}
-                  đã được ghi nhận với trạng thái{' '}
-                  <strong className="text-[#B45309]">Chờ duyệt (pending)</strong>.
-                  Sau khi giảng viên chấp nhận trong mục Yêu cầu chờ duyệt, bạn
-                  có thể truy cập đầy đủ các khóa học được phân công.
+                <p className="mt-1.5 text-sm leading-relaxed text-[#3F4947]">
+                  Hồ sơ của bạn đã được ghi nhận với trạng thái{' '}
+                  <strong className="text-[#602E19]">Chờ duyệt (pending)</strong>.
+                  Sau khi giảng viên chấp nhận trong mục Yêu cầu chờ duyệt, bạn có thể truy cập đầy đủ các khóa học được phân công.
                 </p>
+              </div>
 
-                {successMessage ? (
-                  <div
-                    className="mt-4 flex items-center gap-2 rounded-md border border-[#00443E]/25 bg-[#CAE5E0]/50 px-4 py-3 text-sm text-[#00443E]"
-                    role="status"
-                  >
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    <span>{successMessage}</span>
-                  </div>
-                ) : null}
-
-                {existingRequest ? (
-                  <dl className="mt-5 grid gap-3 rounded-md border border-[#BEC9C6]/65 bg-[#F8FAF8] p-4 text-sm sm:grid-cols-2">
-                    <div>
-                      <dt className="text-xs text-[#3F4947]">Họ và tên</dt>
-                      <dd className="mt-0.5 font-semibold text-[#191C1C]">
-                        {existingRequest.displayName}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-[#3F4947]">Lớp đăng ký</dt>
-                      <dd className="mt-0.5 font-semibold text-[#191C1C]">
-                        {classMap.get(existingRequest.requestedClassId)?.code ??
-                          existingRequest.requestedClassId}{' '}
-                        —{' '}
-                        {classMap.get(existingRequest.requestedClassId)?.name ??
-                          ''}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-[#3F4947]">Mã sinh viên</dt>
-                      <dd className="mt-0.5 font-mono text-[#191C1C]">
-                        {existingRequest.studentCode ?? 'Không cung cấp'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-[#3F4947]">Thời điểm gửi</dt>
-                      <dd className="mt-0.5 tabular-nums text-[#191C1C]">
-                        {formatDateTimeVi(existingRequest.createdAt)}
-                      </dd>
-                    </div>
-                  </dl>
-                ) : null}
-
-                <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
-                  <button
-                    type="button"
-                    onClick={() => void handleRefresh()}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#00443E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] sm:w-auto"
-                  >
-                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                    Kiểm tra trạng thái duyệt
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleSignOut()}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md border border-[#BEC9C6]/85 bg-white px-5 py-2 text-sm font-semibold text-[#191C1C] hover:bg-[#F2F4F2] sm:w-auto"
-                  >
-                    {isDemoMode
-                      ? 'Đăng xuất để thử tài khoản Giảng viên'
-                      : 'Đăng xuất để đổi tài khoản'}
-                  </button>
+              {successMessage ? (
+                <div
+                  className="flex items-center gap-2 rounded-lg border border-[#00443E]/25 bg-[#CAE5E0]/50 px-4 py-3 text-sm text-[#00443E]"
+                  role="status"
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{successMessage}</span>
                 </div>
+              ) : null}
+
+              {existingRequest ? (
+                <dl className="grid gap-3 rounded-xl border border-[#BEC9C6]/65 bg-[#F2F4F2] p-4 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs text-[#3F4947]">Họ và tên</dt>
+                    <dd className="mt-0.5 font-semibold text-[#191C1C]">
+                      {existingRequest.displayName}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#3F4947]">Lớp đăng ký</dt>
+                    <dd className="mt-0.5 font-semibold text-[#191C1C]">
+                      {classMap.get(existingRequest.requestedClassId)?.code ??
+                        existingRequest.requestedClassId}{' '}
+                      —{' '}
+                      {classMap.get(existingRequest.requestedClassId)?.name ??
+                        ''}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#3F4947]">Mã sinh viên</dt>
+                    <dd className="mt-0.5 font-mono text-[#191C1C]">
+                      {existingRequest.studentCode ?? 'Không cung cấp'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#3F4947]">Thời điểm gửi</dt>
+                    <dd className="mt-0.5 tabular-nums text-[#191C1C]">
+                      {formatDateTimeVi(existingRequest.createdAt)}
+                    </dd>
+                  </div>
+                </dl>
+              ) : null}
+
+              <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:flex-wrap sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => void handleRefresh()}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-5 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] sm:w-auto"
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  Kiểm tra lại trạng thái
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#BEC9C6]/85 bg-[#F2F4F2] px-5 py-2 text-sm font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#ECEEED] sm:w-auto"
+                >
+                  {isDemoMode
+                    ? 'Đăng xuất để thử tài khoản Giảng viên'
+                    : 'Đăng xuất để đổi tài khoản'}
+                </button>
               </div>
             </div>
           </section>
         ) : (
           /* Unregistered Email -> Access Request Form */
-          <section className="mt-6 rounded-lg border border-[#BEC9C6]/80 bg-white p-6 shadow-xs sm:p-7">
-            <h1 className="text-xl font-bold tracking-tight text-[#191C1C]">
-              Email chưa có trong danh sách truy cập — Tự đăng ký Lớp SV hành chính
+          <section className="mt-6 rounded-xl border border-[#BEC9C6]/70 bg-white p-6 shadow-xs sm:p-8">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-[#191C1C]">
+              Tài khoản chưa có hồ sơ — Tự đăng ký Lớp SV hành chính
             </h1>
-            <p className="mt-2 text-sm leading-relaxed text-[#3F4947]">
+            <div className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full bg-[#CAE5E0] px-4 py-1.5 font-mono text-[13px] font-medium text-[#223C39]">
+              <BadgeCheck className="h-4 w-4 shrink-0 text-[#00443E]" strokeWidth={2.25} aria-hidden="true" />
+              <span className="truncate">{session.email}</span>
+            </div>
+            <p className="mt-3 text-sm leading-relaxed text-[#3F4947]">
               {isDemoMode
-                ? 'Bạn đang đăng nhập mô phỏng bằng '
-                : 'Bạn đang đăng nhập bằng tài khoản Google '}
-              <span className="font-mono font-medium text-[#191C1C]">
-                {session.email}
-              </span>
-              . Khi đăng nhập lần đầu mà chưa có trong Accept List, bạn hãy chọn{' '}
+                ? 'Bạn đang đăng nhập mô phỏng. '
+                : 'Bạn đang đăng nhập bằng tài khoản Google đã xác thực. '}
+              Khi đăng nhập lần đầu mà chưa có trong Accept List, bạn hãy chọn{' '}
               <strong className="text-[#00443E]">
                 Lớp sinh viên hành chính / niên khóa (Lớp SV)
               </strong>{' '}
@@ -387,7 +390,7 @@ export function PendingAccessPage() {
 
             {existingRequest?.status === 'rejected' ? (
               <div
-                className="mt-4 flex items-start gap-2.5 rounded-md border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 p-3.5 text-sm text-[#93000A]"
+                className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#A30E0E]/30 bg-[#FFDAD6]/45 p-3.5 text-sm text-[#93000A]"
                 role="alert"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -407,9 +410,9 @@ export function PendingAccessPage() {
               <div>
                 <label
                   htmlFor="req-fullname"
-                  className="block text-sm font-semibold text-[#191C1C]"
+                  className="block text-[13px] font-semibold text-[#191C1C]"
                 >
-                  Họ và tên <span className="text-[#BA1A1A]">*</span>
+                  Họ và tên <span className="text-[#A30E0E]">*</span>
                 </label>
                 <input
                   id="req-fullname"
@@ -418,7 +421,7 @@ export function PendingAccessPage() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Nguyễn Minh Khôi"
-                  className="mt-1.5 min-h-[42px] w-full rounded-md border border-[#BEC9C6]/85 bg-white px-3.5 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-4 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
                 />
               </div>
 
@@ -426,15 +429,15 @@ export function PendingAccessPage() {
                 <div>
                   <label
                     htmlFor="req-class"
-                    className="block text-sm font-semibold text-[#191C1C]"
+                    className="block text-[13px] font-semibold text-[#191C1C]"
                   >
-                    Lớp SV hành chính (Niên khóa) <span className="text-[#BA1A1A]">*</span>
+                    Lớp SV hành chính (Niên khóa) <span className="text-[#A30E0E]">*</span>
                   </label>
                   <select
                     id="req-class"
                     value={selectedClassId}
                     onChange={(e) => setSelectedClassId(e.target.value)}
-                    className="mt-1.5 min-h-[42px] w-full rounded-md border border-[#BEC9C6]/85 bg-white px-3.5 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F2F4F2] px-4 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:text-sm"
                   >
                     {classes.map((cls) => (
                       <option key={cls.id} value={cls.id}>
@@ -447,7 +450,7 @@ export function PendingAccessPage() {
                 <div>
                   <label
                     htmlFor="req-student-code"
-                    className="block text-sm font-semibold text-[#191C1C]"
+                    className="block text-[13px] font-semibold text-[#191C1C]"
                   >
                     Mã sinh viên (không bắt buộc)
                   </label>
@@ -457,7 +460,7 @@ export function PendingAccessPage() {
                     value={studentCode}
                     onChange={(e) => setStudentCode(e.target.value)}
                     placeholder="Ví dụ: YK24099"
-                    className="mt-1.5 min-h-[42px] w-full rounded-md border border-[#BEC9C6]/85 bg-white px-3.5 py-2 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-4 py-2 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
                   />
                 </div>
               </div>
@@ -465,7 +468,7 @@ export function PendingAccessPage() {
               <div>
                 <label
                   htmlFor="req-note"
-                  className="block text-sm font-semibold text-[#191C1C]"
+                  className="block text-[13px] font-semibold text-[#191C1C]"
                 >
                   Ghi chú cho giảng viên (không bắt buộc)
                 </label>
@@ -475,13 +478,13 @@ export function PendingAccessPage() {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Ví dụ: Em học nhóm thực hành chiều thứ Tư..."
-                  className="mt-1.5 w-full rounded-md border border-[#BEC9C6]/85 bg-white px-3.5 py-2.5 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+                  className="mt-1.5 w-full rounded-lg border border-[#BEC9C6] bg-white px-4 py-2.5 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
                 />
               </div>
 
               {error ? (
                 <div
-                  className="flex items-start gap-2 rounded-md border border-[#BA1A1A]/25 bg-[#FFDAD6]/45 px-4 py-3 text-xs text-[#93000A]"
+                  className="flex items-start gap-2 rounded-lg border border-[#A30E0E]/25 bg-[#FFDAD6]/45 px-4 py-3 text-xs text-[#93000A]"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -493,16 +496,17 @@ export function PendingAccessPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-md bg-[#00443E] px-5 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] disabled:opacity-60 sm:w-auto"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-5 py-2 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] disabled:opacity-60 sm:w-auto"
                 >
+                  <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
                   {submitting
                     ? 'Đang gửi yêu cầu...'
-                    : 'Gửi yêu cầu quyền truy cập'}
+                    : 'Gửi yêu cầu tham gia lớp'}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-md border border-[#BEC9C6]/85 bg-white px-5 py-2 text-sm font-semibold text-[#191C1C] hover:bg-[#F2F4F2] sm:w-auto"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[#BEC9C6]/85 bg-white px-5 py-2 text-sm font-semibold text-[#191C1C] hover:bg-[#F2F4F2] sm:w-auto"
                 >
                   Hủy &amp; Quay lại
                 </button>

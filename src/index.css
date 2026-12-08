@@ -1,29 +1,39 @@
 @import "tailwindcss";
+@source not "../docs";
 
 @theme {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Instrument Sans", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, monospace;
 
   /* Stitch TdyQuiz Design System Tokens */
+  --color-brand-teal: #0B5D56;
   --color-canvas: #F8FAF8;
   --color-surface: #FFFFFF;
   --color-surface-low: #F2F4F2;
   --color-surface-mid: #ECEEED;
+  --color-surface-high: #E6E9E7;
+  --color-surface-highest: #E0E3E1;
+  --color-surface-variant: #DAE5E2;
   --color-border-subtle: #BEC9C6;
   --color-outline-strong: #6F7977;
 
   --color-primary: #00443E;
   --color-primary-hover: #0B5D56;
   --color-primary-soft: #CAE5E0;
+  --color-secondary: #4A635F;
   --color-secondary-container: #CAE5E0;
   --color-on-secondary: #4E6764;
+  --color-on-secondary-container: #223C39;
+  --color-tertiary: #602E19;
+  --color-tertiary-container: #7C442E;
+  --color-on-tertiary-container: #FFB69B;
   --color-accent: #2DD4BF;
 
   --color-ink: #191C1C;
   --color-ink-muted: #3F4947;
 
-  --color-error: #BA1A1A;
+  --color-error: #A30E0E;
   --color-error-container: #FFDAD6;
   --color-on-error-container: #93000A;
 }
@@ -94,15 +104,6 @@
   padding-top: env(safe-area-inset-top, 0px);
 }
 
-/* Prevent iOS Safari auto-zoom when focusing form controls on mobile viewports */
-@media (max-width: 639px) {
-  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
-  select,
-  textarea {
-    font-size: 16px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -110,5 +111,15 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Prevent iOS Safari auto-zoom when focusing form controls on mobile viewports */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
   }
 }

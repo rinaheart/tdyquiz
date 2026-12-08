@@ -3,13 +3,13 @@ import type {
   MissingImportLessonError,
   QuestionOption,
   QuestionStatus,
-} from '../../src/types/domain';
+} from '../../shared/types';
 import { ApiHttpError } from '../api/httpError';
 import {
   normalizeEscapedNewlines,
   parseCsvMatrix,
   parseSemicolonTags,
-} from '../utils/csvParser';
+} from '../../shared/domain/csv';
 
 export interface TopicLookupInfo {
   id: string;

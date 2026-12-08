@@ -29,15 +29,28 @@ test('resolveAppRuntimeMode defaults to demo and switches to production strictly
   assert.equal(resolveAppRuntimeMode('production-app'), 'production');
 });
 
-test('resolveFirebaseClientConfig resolves Firebase Web App config from env or firebase-applet-config.json and rejects empty explicit override', () => {
-  const defaultResolved = resolveFirebaseClientConfig();
-  assert.equal(defaultResolved.projectId, 'tdyquiz');
-  assert.equal(defaultResolved.authDomain, 'tdyquiz.firebaseapp.com');
-  assert.ok(defaultResolved.apiKey.length > 10);
-  assert.ok(defaultResolved.appId.includes(':web:'));
+test('resolveFirebaseClientConfig resolves Firebase Web App config from import.meta.env / override and rejects missing required fields', () => {
+  const resolved = resolveFirebaseClientConfig({
+    VITE_FIREBASE_API_KEY: 'AIzaTestKey123456',
+    VITE_FIREBASE_AUTH_DOMAIN: 'tdyquiz.firebaseapp.com',
+    VITE_FIREBASE_PROJECT_ID: 'tdyquiz',
+    VITE_FIREBASE_STORAGE_BUCKET: 'tdyquiz.firebasestorage.app',
+    VITE_FIREBASE_MESSAGING_SENDER_ID: '123456789012',
+    VITE_FIREBASE_APP_ID: '1:123456789012:web:abc123',
+  });
+  assert.equal(resolved.projectId, 'tdyquiz');
+  assert.equal(resolved.authDomain, 'tdyquiz.firebaseapp.com');
+  assert.equal(resolved.apiKey, 'AIzaTestKey123456');
+  assert.equal(resolved.storageBucket, 'tdyquiz.firebasestorage.app');
+  assert.equal(resolved.messagingSenderId, '123456789012');
+  assert.equal(resolved.appId, '1:123456789012:web:abc123');
 
   assert.throws(
     () => resolveFirebaseClientConfig({}),
+    /Thiếu cấu hình Firebase Web App/,
+  );
+  assert.throws(
+    () => resolveFirebaseClientConfig(),
     /Thiếu cấu hình Firebase Web App/,
   );
 });

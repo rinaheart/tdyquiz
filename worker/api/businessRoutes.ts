@@ -17,7 +17,7 @@ import type {
   StudentClassMemberInput,
   TopicSetupInput,
   UserRole,
-} from '../../src/types/domain';
+} from '../../shared/types';
 import type {
   NormalizedTokenIdentity,
   TokenVerifier,

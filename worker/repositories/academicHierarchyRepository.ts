@@ -21,8 +21,8 @@ import type {
   StudentClassMember,
   StudentClassMemberInput,
   StudentMemberStatus,
-} from '../../src/types/domain';
-import { isValidEmail, normalizeEmail } from '../../src/utils/email';
+} from '../../shared/types';
+import { isValidEmail, normalizeEmail } from '../../shared/domain/email';
 import { ApiHttpError } from '../api/httpError';
 import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
 import type { VerifiedPrincipal } from '../middleware/authMiddleware';
@@ -35,10 +35,9 @@ import {
 } from '../utils/lessonParser';
 import {
   assertOwnerOnly,
+  assertTeacherCourseManagePermission,
   assertTeacherOrOwner,
   buildAuditLogStatement,
-} from './businessRepository';
-import {
   readCourseLockedTopicIdsMap,
   readEnrollmentUnlockedTopicIdsMap,
   readSectionUnlockedTopicIdsMap,
@@ -1896,7 +1895,7 @@ export async function updateCourseLessonLockRecord(
   topicId: string,
   isLocked: boolean,
 ): Promise<{ courseId: string; lockedTopicIds: string[] }> {
-  assertTeacherOrOwner(principal);
+  await assertTeacherCourseManagePermission(db, principal, courseId);
   const topicRow = await db
     .prepare(
       `SELECT id, course_id FROM topics WHERE id = ?1 AND course_id = ?2 AND is_archived = 0 LIMIT 1`,
@@ -2307,6 +2306,7 @@ export async function updateCourseSection(
   if (!existing) {
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
   }
+  await assertTeacherCourseManagePermission(db, principal, existing.course_id);
 
   const nextCode =
     input.code !== undefined
@@ -2717,9 +2717,10 @@ export async function updateSectionEnrollmentStatus(
 
   const existing = await db
     .prepare(
-      `SELECT id, section_id, student_member_id, email, student_code, last_name, first_name, full_name, status, created_at
-       FROM section_enrollments
-       WHERE id = ?1 AND section_id = ?2
+      `SELECT se.id, se.section_id, se.student_member_id, se.email, se.student_code, se.last_name, se.first_name, se.full_name, se.status, se.created_at, cs.course_id
+       FROM section_enrollments se
+       INNER JOIN course_sections cs ON cs.id = se.section_id
+       WHERE se.id = ?1 AND se.section_id = ?2
        LIMIT 1`,
     )
     .bind(enrollmentId, sectionId)
@@ -2734,11 +2735,13 @@ export async function updateSectionEnrollmentStatus(
       full_name: string;
       status: AccessStatus;
       created_at: string;
+      course_id: string;
     }>();
 
   if (!existing) {
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy sinh viên trong Lớp học phần.');
   }
+  await assertTeacherCourseManagePermission(db, principal, existing.course_id);
 
   const nextStatus: AccessStatus = status ?? existing.status;
   const nowIso = new Date().toISOString();

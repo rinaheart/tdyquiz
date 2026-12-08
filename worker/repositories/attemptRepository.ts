@@ -2,6 +2,7 @@ import type {
   ActiveAttemptPayload,
   Attempt,
   AttemptHistoryRow,
+  AttemptMode,
   AttemptResponse,
   AttemptResultPayload,
   Difficulty,
@@ -16,14 +17,18 @@ import type {
   StudentDashboardSummary,
   StudentQuestionPayload,
   TeacherDashboardSummary,
-} from '../../src/types/domain';
+} from '../../shared/types';
 import {
   DEFAULT_QUIZ_CONFIG,
   InsufficientQuestionsError,
   generateAttemptBlueprint,
+  generateCourseExamBlueprint,
   resolveFeasibleQuizConfig,
-} from '../../src/utils/quiz';
-import { gradeAttempt } from '../../src/utils/scoring';
+} from '../../shared/domain/quiz';
+import {
+  applyAttemptResultReviewPolicy,
+  gradeAttempt,
+} from '../../shared/domain/scoring';
 import { ApiHttpError } from '../api/httpError';
 import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
 import type { VerifiedPrincipal } from '../middleware/authMiddleware';
@@ -51,6 +56,7 @@ async function buildSanitizedActiveAttemptPayload(
     id: string;
     user_id: string;
     topic_id: string;
+    mode?: AttemptMode;
     status: 'in_progress' | 'submitted';
     config_json: string;
     started_at: string;
@@ -171,6 +177,7 @@ async function buildSanitizedActiveAttemptPayload(
     id: attemptRow.id,
     userId: attemptRow.user_id,
     topicId: attemptRow.topic_id,
+    mode: attemptRow.mode === 'exam' ? 'exam' : 'practice',
     questionIds,
     optionOrders,
     flaggedQuestionIds,
@@ -548,6 +555,7 @@ export async function startPracticeAttempt(
     id: attemptId,
     user_id: principal.userId,
     topic_id: input.topicId,
+    mode: 'practice',
     status: 'in_progress',
     config_json: configJson,
     started_at: nowIso,
@@ -628,9 +636,10 @@ export async function startCourseExamAttempt(
     );
   }
 
-  // Ensure backing synthetic topic for course-level comprehensive exam (is_published = 0 so it never pollutes regular lesson lists)
+  // Ensure stable backing synthetic topic for course-level comprehensive exam
+  // (is_published = 0 so it never pollutes regular lesson lists; stable title avoids mutating prior attempts)
   const syntheticTopicId = `topic-course-exam-${courseId}`;
-  const syntheticTitle = `Đề kiểm tra tổng hợp (${requestedCount} câu) — ${courseRow.title}`;
+  const syntheticTitle = `Đề kiểm tra tổng hợp — ${courseRow.title}`;
   const firstApproved = approvedTopics[0];
   const nowIso = new Date().toISOString();
 
@@ -644,9 +653,6 @@ export async function startCourseExamAttempt(
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 30, 50, 20, ?9, 999, 0, 0, ?10, ?10)
        ON CONFLICT(id) DO UPDATE SET
          title = excluded.title,
-         description = excluded.description,
-         estimated_minutes = excluded.estimated_minutes,
-         default_question_count = excluded.default_question_count,
          updated_at = excluded.updated_at`,
     )
     .bind(
@@ -655,9 +661,9 @@ export async function startCourseExamAttempt(
       firstApproved.chapter_id,
       firstApproved.lesson_id,
       syntheticTitle,
-      `Tổng hợp ngẫu nhiên từ ${approvedTopics.length} bài học đã được duyệt của học phần ${courseRow.title}.`,
-      requestedCount === 30 ? 35 : 25,
-      requestedCount,
+      `Đề kiểm tra tổng hợp các bài học đã mở quyền trong học phần ${courseRow.title}.`,
+      30,
+      20,
       firstApproved.default_pass_threshold_percent || 80,
       nowIso,
     )
@@ -665,12 +671,13 @@ export async function startCourseExamAttempt(
 
   const existingInProgress = await db
     .prepare(
-      `SELECT id, user_id, topic_id, status, config_json, started_at, submitted_at
+      `SELECT id, user_id, topic_id, mode, status, config_json, started_at, submitted_at
        FROM attempts
        WHERE user_id = ?1
          AND topic_id = ?2
          AND status = 'in_progress'
-         AND mode = 'practice'
+         AND mode = 'exam'
+       ORDER BY started_at DESC
        LIMIT 1`,
     )
     .bind(principal.userId, syntheticTopicId)
@@ -678,6 +685,7 @@ export async function startCourseExamAttempt(
       id: string;
       user_id: string;
       topic_id: string;
+      mode: AttemptMode;
       status: 'in_progress' | 'submitted';
       config_json: string;
       started_at: string;
@@ -785,7 +793,7 @@ export async function startCourseExamAttempt(
 
   let blueprint;
   try {
-    blueprint = generateAttemptBlueprint(questionPool, config);
+    blueprint = generateCourseExamBlueprint(questionPool, config);
   } catch (err) {
     if (err instanceof InsufficientQuestionsError) {
       throw new ApiHttpError(409, 'INSUFFICIENT_QUESTIONS', err.message, {
@@ -800,7 +808,7 @@ export async function startCourseExamAttempt(
   }
 
   const poolById = new Map(questionPool.map((q) => [q.id, q]));
-  const attemptId = `att-${crypto.randomUUID()}`;
+  const attemptId = `att-exam-${crypto.randomUUID()}`;
   const configJson = JSON.stringify(config);
 
   const batchStmts: D1PreparedStatement[] = [
@@ -809,7 +817,7 @@ export async function startCourseExamAttempt(
         `INSERT INTO attempts (
            id, user_id, topic_id, exam_session_id, mode, status, config_json, started_at, expires_at, submitted_at
          )
-         VALUES (?1, ?2, ?3, NULL, 'practice', 'in_progress', ?4, ?5, NULL, NULL)`,
+         VALUES (?1, ?2, ?3, NULL, 'exam', 'in_progress', ?4, ?5, NULL, NULL)`,
       )
       .bind(attemptId, principal.userId, syntheticTopicId, configJson, nowIso),
   ];
@@ -853,6 +861,7 @@ export async function startCourseExamAttempt(
     id: attemptId,
     user_id: principal.userId,
     topic_id: syntheticTopicId,
+    mode: 'exam',
     status: 'in_progress',
     config_json: configJson,
     started_at: nowIso,
@@ -864,6 +873,7 @@ async function assertAttemptCourseEntitlement(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
   topicId: string,
+  mode: AttemptMode = 'practice',
 ): Promise<void> {
   const topicRow = await db
     .prepare(`SELECT course_id FROM topics WHERE id = ?1 LIMIT 1`)
@@ -872,13 +882,28 @@ async function assertAttemptCourseEntitlement(
   if (!topicRow) {
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy chủ đề của bài làm.');
   }
-  const accessibleCourses = await resolveAccessibleCourseIds(db, principal);
+  const [accessibleCourses, resolveTopicAccess] = await Promise.all([
+    resolveAccessibleCourseIds(db, principal),
+    mode === 'practice'
+      ? buildTopicAccessResolverForPrincipal(db, principal)
+      : Promise.resolve(null),
+  ]);
   if (!accessibleCourses.has(topicRow.course_id)) {
     throw new ApiHttpError(
       403,
       'FORBIDDEN',
       'Bạn không còn quyền truy cập khóa học của bài làm này.',
     );
+  }
+  if (mode === 'practice' && resolveTopicAccess) {
+    const lessonAccess = resolveTopicAccess(topicRow.course_id, topicId);
+    if (lessonAccess.isLocked) {
+      throw new ApiHttpError(
+        403,
+        'FORBIDDEN',
+        lessonAccess.lockReason ?? 'Bài học này đã bị khóa quyền truy cập.',
+      );
+    }
   }
 }
 
@@ -889,7 +914,7 @@ export async function getActiveAttemptForPrincipal(
 ): Promise<ActiveAttemptPayload> {
   const attemptRow = await db
     .prepare(
-      `SELECT id, user_id, topic_id, status, config_json, started_at, submitted_at
+      `SELECT id, user_id, topic_id, mode, status, config_json, started_at, submitted_at
        FROM attempts
        WHERE id = ?1
        LIMIT 1`,
@@ -899,6 +924,7 @@ export async function getActiveAttemptForPrincipal(
       id: string;
       user_id: string;
       topic_id: string;
+      mode: AttemptMode;
       status: 'in_progress' | 'submitted';
       config_json: string;
       started_at: string;
@@ -922,7 +948,7 @@ export async function getActiveAttemptForPrincipal(
   }
 
   if (attemptRow.status === 'in_progress') {
-    await assertAttemptCourseEntitlement(db, principal, attemptRow.topic_id);
+    await assertAttemptCourseEntitlement(db, principal, attemptRow.topic_id, attemptRow.mode);
   }
 
   return buildSanitizedActiveAttemptPayload(db, attemptRow);
@@ -961,7 +987,7 @@ export async function saveAttemptResponseMonotonic(
 
   const attemptRow = await db
     .prepare(
-      `SELECT id, user_id, topic_id, status, submission_started_at
+      `SELECT id, user_id, topic_id, mode, status, submission_started_at
        FROM attempts
        WHERE id = ?1
        LIMIT 1`,
@@ -971,6 +997,7 @@ export async function saveAttemptResponseMonotonic(
       id: string;
       user_id: string;
       topic_id: string;
+      mode: AttemptMode;
       status: 'in_progress' | 'submitted';
       submission_started_at: string | null;
     }>();
@@ -991,7 +1018,7 @@ export async function saveAttemptResponseMonotonic(
     );
   }
 
-  await assertAttemptCourseEntitlement(db, principal, attemptRow.topic_id);
+  await assertAttemptCourseEntitlement(db, principal, attemptRow.topic_id, attemptRow.mode);
 
   if (attemptRow.status !== 'in_progress' || attemptRow.submission_started_at !== null) {
     throw new ApiHttpError(
@@ -1149,7 +1176,7 @@ export async function toggleAttemptQuestionFlag(
 ): Promise<string[]> {
   const attemptRow = await db
     .prepare(
-      `SELECT id, user_id, topic_id, status, submission_started_at
+      `SELECT id, user_id, topic_id, mode, status, submission_started_at
        FROM attempts
        WHERE id = ?1
        LIMIT 1`,
@@ -1159,6 +1186,7 @@ export async function toggleAttemptQuestionFlag(
       id: string;
       user_id: string;
       topic_id: string;
+      mode: AttemptMode;
       status: 'in_progress' | 'submitted';
       submission_started_at: string | null;
     }>();
@@ -1179,7 +1207,7 @@ export async function toggleAttemptQuestionFlag(
     );
   }
 
-  await assertAttemptCourseEntitlement(db, principal, attemptRow.topic_id);
+  await assertAttemptCourseEntitlement(db, principal, attemptRow.topic_id, attemptRow.mode);
 
   if (attemptRow.status !== 'in_progress' || attemptRow.submission_started_at !== null) {
     throw new ApiHttpError(
@@ -1250,6 +1278,7 @@ async function readStoredAttemptResultPayload(
   db: D1DatabaseLike,
   attemptId: string,
   userId: string,
+  viewerRole: 'owner' | 'teacher' | 'student' = 'student',
 ): Promise<AttemptResultPayload | null> {
   const row = await db
     .prepare(
@@ -1266,6 +1295,7 @@ async function readStoredAttemptResultPayload(
          ar.passed,
          ar.graded_items_json,
          ar.submitted_at,
+         a.mode AS attempt_mode,
          a.started_at,
          t.title AS topic_title,
          c.title AS course_title
@@ -1291,6 +1321,7 @@ async function readStoredAttemptResultPayload(
       passed: number;
       graded_items_json: string;
       submitted_at: string;
+      attempt_mode: AttemptMode;
       started_at: string;
       topic_title: string;
       course_title: string;
@@ -1300,12 +1331,13 @@ async function readStoredAttemptResultPayload(
     return null;
   }
 
-  return {
+  const rawPayload: AttemptResultPayload = {
     attemptId: row.attempt_id,
     userId: row.user_id,
     topicId: row.topic_id,
     topicTitle: row.topic_title,
     courseTitle: row.course_title,
+    attemptMode: row.attempt_mode === 'exam' ? 'exam' : 'practice',
     totalQuestions: row.total_questions,
     correctCount: row.correct_count,
     incorrectCount: row.incorrect_count,
@@ -1317,6 +1349,12 @@ async function readStoredAttemptResultPayload(
     submittedAt: row.submitted_at,
     items: JSON.parse(row.graded_items_json) as GradedQuestionItem[],
   };
+
+  return applyAttemptResultReviewPolicy(
+    rawPayload,
+    row.attempt_mode === 'exam' ? 'exam' : 'practice',
+    viewerRole,
+  );
 }
 
 export const DEFAULT_SUBMISSION_LEASE_TTL_MS = 30_000;
@@ -1345,6 +1383,7 @@ export async function submitPracticeAttemptWithOptions(
          a.id,
          a.user_id,
          a.topic_id,
+         a.mode,
          a.status,
          a.config_json,
          a.started_at,
@@ -1362,6 +1401,7 @@ export async function submitPracticeAttemptWithOptions(
       id: string;
       user_id: string;
       topic_id: string;
+      mode: AttemptMode;
       status: 'in_progress' | 'submitted';
       config_json: string;
       started_at: string;
@@ -1387,13 +1427,23 @@ export async function submitPracticeAttemptWithOptions(
   }
 
   if (attemptMeta.status === 'submitted') {
-    const existingResult = await readStoredAttemptResultPayload(db, attemptId, principal.userId);
+    const existingResult = await readStoredAttemptResultPayload(
+      db,
+      attemptId,
+      principal.userId,
+      principal.role,
+    );
     if (existingResult) {
       return existingResult;
     }
   }
 
-  await assertAttemptCourseEntitlement(db, principal, attemptMeta.topic_id);
+  await assertAttemptCourseEntitlement(
+    db,
+    principal,
+    attemptMeta.topic_id,
+    attemptMeta.mode,
+  );
 
   // Acquire exclusive finalization lease BEFORE reading attempt_items/attempt_responses
   let acquiredLeaseToken: string | null = null;
@@ -1427,7 +1477,12 @@ export async function submitPracticeAttemptWithOptions(
       break;
     }
 
-    const existingResult = await readStoredAttemptResultPayload(db, attemptId, principal.userId);
+    const existingResult = await readStoredAttemptResultPayload(
+      db,
+      attemptId,
+      principal.userId,
+      principal.role,
+    );
     if (existingResult) {
       return existingResult;
     }
@@ -1438,7 +1493,12 @@ export async function submitPracticeAttemptWithOptions(
   }
 
   if (!acquiredLeaseToken) {
-    const lateResult = await readStoredAttemptResultPayload(db, attemptId, principal.userId);
+    const lateResult = await readStoredAttemptResultPayload(
+      db,
+      attemptId,
+      principal.userId,
+      principal.role,
+    );
     if (lateResult) {
       return lateResult;
     }
@@ -1501,7 +1561,7 @@ export async function submitPracticeAttemptWithOptions(
   const questionIds: string[] = [];
   const optionOrders: Record<string, string[]> = {};
   const flaggedQuestionIds: string[] = [];
-  const frozenQuestionBank: Question[] = [];
+  const frozenQuestionBank: Array<Question & { version?: number }> = [];
 
   for (const item of itemsRes.results ?? []) {
     const snap = JSON.parse(item.question_snapshot_json) as FrozenQuestionSnapshot;
@@ -1516,6 +1576,7 @@ export async function submitPracticeAttemptWithOptions(
     frozenQuestionBank.push({
       id: snap.id,
       topicId: snap.topicId,
+      version: snap.version,
       difficulty: snap.difficulty,
       stem: snap.stem,
       options: snap.options,
@@ -1540,6 +1601,7 @@ export async function submitPracticeAttemptWithOptions(
       id: attemptMeta.id,
       userId: attemptMeta.user_id,
       topicId: attemptMeta.topic_id,
+      mode: attemptMeta.mode === 'exam' ? 'exam' : 'practice',
       questionIds,
       optionOrders,
       flaggedQuestionIds,
@@ -1615,7 +1677,12 @@ export async function submitPracticeAttemptWithOptions(
       ),
   ]);
 
-  const storedResult = await readStoredAttemptResultPayload(db, attemptId, principal.userId);
+  const storedResult = await readStoredAttemptResultPayload(
+    db,
+    attemptId,
+    principal.userId,
+    principal.role,
+  );
   if (storedResult) {
     return storedResult;
   }
@@ -1687,7 +1754,12 @@ export async function getAttemptResultForPrincipal(
     );
   }
 
-  const stored = await readStoredAttemptResultPayload(db, attemptId, principal.userId);
+  const stored = await readStoredAttemptResultPayload(
+    db,
+    attemptId,
+    principal.userId,
+    principal.role,
+  );
   if (!stored) {
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy bản ghi kết quả chấm điểm.');
   }
@@ -1705,6 +1777,7 @@ export async function listAttemptHistoryForPrincipal(
          a.id AS attempt_id,
          a.user_id,
          a.topic_id,
+         a.mode,
          a.status,
          a.started_at,
          a.submitted_at,
@@ -1728,6 +1801,7 @@ export async function listAttemptHistoryForPrincipal(
       attempt_id: string;
       user_id: string;
       topic_id: string;
+      mode: AttemptMode;
       status: 'in_progress' | 'submitted';
       started_at: string;
       submitted_at: string | null;
@@ -1746,6 +1820,7 @@ export async function listAttemptHistoryForPrincipal(
     topicId: row.topic_id,
     topicTitle: row.topic_title,
     courseTitle: row.course_title,
+    mode: row.mode === 'exam' ? 'exam' : 'practice',
     status: row.status,
     totalQuestions: Number(row.total_questions) || 0,
     answeredCount: Number(row.answered_count) || 0,

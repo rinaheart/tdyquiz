@@ -56,11 +56,37 @@ test('businessRepository barrel re-exports all public symbols from domain reposi
 test('repository layout keeps docs categorized, student pages grouped, authSession in worker/auth, and no temp aistudio assets', () => {
   const root = process.cwd();
 
-  // 1. docs/ root contains only categorized subdirectories (no stray files)
+  // 1. docs/ root contains only README.md and approved categorized subdirectories
   const docsEntries = fs.readdirSync(path.join(root, 'docs'), { withFileTypes: true });
-  const docsRootFiles = docsEntries.filter((e) => !e.isDirectory()).map((e) => e.name);
-  assert.deepEqual(docsRootFiles, []);
-  for (const dir of ['architecture', 'archive', 'go-live', 'runbooks', 'templates']) {
+  const docsRootFiles = docsEntries
+    .filter((e) => !e.isDirectory())
+    .map((e) => e.name);
+  assert.deepEqual(docsRootFiles, ['README.md']);
+  assert.equal(fs.existsSync(path.join(root, 'docs/README.md')), true);
+  assert.equal(
+    fs.existsSync(path.join(root, 'docs/architecture/TDYQUIZ_ARCHITECTURE_UX_AUDIT.md')),
+    true,
+  );
+  assert.equal(
+    fs.existsSync(path.join(root, 'docs/TDYQUIZ_ARCHITECTURE_UX_AUDIT.md')),
+    false,
+  );
+  assert.equal(
+    fs.existsSync(path.join(root, 'docs/stitch_tdyquiz_uiux_redesign/README.md')),
+    true,
+  );
+  assert.equal(
+    fs.existsSync(path.join(root, 'stitch_tdyquiz_uiux_redesign')),
+    false,
+  );
+  for (const dir of [
+    'architecture',
+    'archive',
+    'go-live',
+    'runbooks',
+    'stitch_tdyquiz_uiux_redesign',
+    'templates',
+  ]) {
     assert.equal(
       fs.existsSync(path.join(root, 'docs', dir)),
       true,
@@ -68,16 +94,29 @@ test('repository layout keeps docs categorized, student pages grouped, authSessi
     );
   }
 
-  // 2. Every markdown link to docs/... in README.md resolves to an existing file
-  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf-8');
-  const docLinkMatches = readme.matchAll(/\]\((docs\/[^)]+)\)/g);
-  for (const match of docLinkMatches) {
-    const relTarget = match[1];
-    assert.equal(
-      fs.existsSync(path.join(root, relTarget)),
-      true,
-      `Broken docs link in README.md: ${relTarget}`,
-    );
+  // 2. Local markdown links in README.md, docs/README.md, and Stitch README resolve to existing files
+  for (const mdRel of [
+    'README.md',
+    'docs/README.md',
+    'docs/stitch_tdyquiz_uiux_redesign/README.md',
+  ]) {
+    const mdFull = path.join(root, mdRel);
+    const mdDir = path.dirname(mdFull);
+    const content = fs.readFileSync(mdFull, 'utf-8');
+    const links = content.matchAll(/\[[^\]]+\]\(([^)\s]+)\)/g);
+    for (const match of links) {
+      const target = match[1];
+      if (/^(https?:|mailto:|tel:|#)/i.test(target)) continue;
+      const resolvedTarget = path.resolve(
+        mdDir,
+        decodeURIComponent(target.split('#')[0].split('?')[0]),
+      );
+      assert.equal(
+        fs.existsSync(resolvedTarget),
+        true,
+        `Broken markdown link in ${mdRel}: ${target}`,
+      );
+    }
   }
 
   // 3. authSession lives under worker/auth/ and not at worker root

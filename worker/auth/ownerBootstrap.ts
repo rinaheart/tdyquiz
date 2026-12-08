@@ -1,4 +1,4 @@
-import { isValidEmail, normalizeEmail } from '../../src/utils/email';
+import { isValidEmail, normalizeEmail } from '../../shared/domain/email';
 import { apiErrorResponse, ApiHttpError } from '../api/httpError';
 import {
   enforceRateLimit,

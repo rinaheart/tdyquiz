@@ -3,8 +3,8 @@ import type {
   AppUser,
   AuthResolutionStatus,
   UserRole,
-} from '../../src/types/domain';
-import { isValidEmail, normalizeEmail } from '../../src/utils/email';
+} from '../../shared/types';
+import { isValidEmail, normalizeEmail } from '../../shared/domain/email';
 import { ApiHttpError } from '../api/httpError';
 import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
 import type { NormalizedTokenIdentity } from './authSession';

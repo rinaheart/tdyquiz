@@ -1,6 +1,5 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
-import firebaseAppletConfig from '../../../firebase-applet-config.json';
 
 export interface FirebaseClientConfig {
   apiKey: string;
@@ -11,44 +10,45 @@ export interface FirebaseClientConfig {
   appId: string;
 }
 
+function readViteFirebaseEnv(): Record<string, string | undefined> {
+  if (typeof import.meta === 'undefined') {
+    return {};
+  }
+  const env = (import.meta as { env?: Record<string, unknown> }).env;
+  if (!env || typeof env !== 'object') {
+    return {};
+  }
+  return {
+    VITE_FIREBASE_API_KEY:
+      typeof env.VITE_FIREBASE_API_KEY === 'string' ? env.VITE_FIREBASE_API_KEY : undefined,
+    VITE_FIREBASE_AUTH_DOMAIN:
+      typeof env.VITE_FIREBASE_AUTH_DOMAIN === 'string' ? env.VITE_FIREBASE_AUTH_DOMAIN : undefined,
+    VITE_FIREBASE_PROJECT_ID:
+      typeof env.VITE_FIREBASE_PROJECT_ID === 'string' ? env.VITE_FIREBASE_PROJECT_ID : undefined,
+    VITE_FIREBASE_STORAGE_BUCKET:
+      typeof env.VITE_FIREBASE_STORAGE_BUCKET === 'string'
+        ? env.VITE_FIREBASE_STORAGE_BUCKET
+        : undefined,
+    VITE_FIREBASE_MESSAGING_SENDER_ID:
+      typeof env.VITE_FIREBASE_MESSAGING_SENDER_ID === 'string'
+        ? env.VITE_FIREBASE_MESSAGING_SENDER_ID
+        : undefined,
+    VITE_FIREBASE_APP_ID:
+      typeof env.VITE_FIREBASE_APP_ID === 'string' ? env.VITE_FIREBASE_APP_ID : undefined,
+  };
+}
+
 export function resolveFirebaseClientConfig(
   envOverride?: Record<string, string | undefined>,
 ): FirebaseClientConfig {
-  const hasExplicitOverride = envOverride !== undefined;
-  const metaEnv =
-    envOverride ??
-    (typeof import.meta !== 'undefined' &&
-    typeof (import.meta as { env?: Record<string, string | undefined> }).env !==
-      'undefined'
-      ? (import.meta as { env: Record<string, string | undefined> }).env
-      : {});
+  const metaEnv = envOverride ?? readViteFirebaseEnv();
 
-  const fallback = hasExplicitOverride
-    ? undefined
-    : (firebaseAppletConfig as Partial<FirebaseClientConfig>);
-
-  const apiKey = (metaEnv.VITE_FIREBASE_API_KEY ?? fallback?.apiKey ?? '').trim();
-  const authDomain = (
-    metaEnv.VITE_FIREBASE_AUTH_DOMAIN ??
-    fallback?.authDomain ??
-    ''
-  ).trim();
-  const projectId = (
-    metaEnv.VITE_FIREBASE_PROJECT_ID ??
-    fallback?.projectId ??
-    ''
-  ).trim();
-  const storageBucket = (
-    metaEnv.VITE_FIREBASE_STORAGE_BUCKET ??
-    fallback?.storageBucket ??
-    ''
-  ).trim();
-  const messagingSenderId = (
-    metaEnv.VITE_FIREBASE_MESSAGING_SENDER_ID ??
-    fallback?.messagingSenderId ??
-    ''
-  ).trim();
-  const appId = (metaEnv.VITE_FIREBASE_APP_ID ?? fallback?.appId ?? '').trim();
+  const apiKey = (metaEnv.VITE_FIREBASE_API_KEY ?? '').trim();
+  const authDomain = (metaEnv.VITE_FIREBASE_AUTH_DOMAIN ?? '').trim();
+  const projectId = (metaEnv.VITE_FIREBASE_PROJECT_ID ?? '').trim();
+  const storageBucket = (metaEnv.VITE_FIREBASE_STORAGE_BUCKET ?? '').trim();
+  const messagingSenderId = (metaEnv.VITE_FIREBASE_MESSAGING_SENDER_ID ?? '').trim();
+  const appId = (metaEnv.VITE_FIREBASE_APP_ID ?? '').trim();
 
   if (!apiKey || !authDomain || !projectId || !appId) {
     throw new Error(

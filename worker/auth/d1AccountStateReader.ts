@@ -1,5 +1,5 @@
-import type { AccessStatus } from '../../src/types/domain';
-import { isValidEmail, normalizeEmail } from '../../src/utils/email';
+import type { AccessStatus } from '../../shared/types';
+import { isValidEmail, normalizeEmail } from '../../shared/domain/email';
 import {
   StaleAuthTimeError,
   type AccountStateReader,

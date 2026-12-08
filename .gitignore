@@ -51,9 +51,13 @@ staging-tokens*.json
 !.dev.vars.example
 .firebase/
 *firebase-adminsdk*.json
+firebase-applet-config.json
 serviceAccountKey*.json
+*credentials*.json
 *.pem
 *.key
+*.p12
+*.pfx
 
 # --- 5. AI Studio, Plans & Tài nguyên nháp cục bộ (không push GitHub) ---
 .aistudio/

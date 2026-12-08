@@ -5,8 +5,8 @@ import {
   Ban,
   CheckCircle2,
   ClipboardPaste,
-  Edit3,
-  FileSpreadsheet,
+  FileUp,
+  Pencil,
   Plus,
   ShieldCheck,
   Trash2,
@@ -201,10 +201,9 @@ export function StudentClassesTab() {
           : '';
       const statusText = res.initialStatus === 'pending' ? 'Chờ duyệt' : 'Hoạt động';
       setNotice(
-        `Đã import ${res.addedCount} sinh viên (${statusText}) và đồng bộ sang Accept List.${createdInfo}${
-          res.skippedDuplicates.length > 0
-            ? ` Bỏ qua ${res.skippedDuplicates.length} dòng trùng.`
-            : ''
+        `Đã import ${res.addedCount} sinh viên (${statusText}) và đồng bộ sang Accept List.${createdInfo}${res.skippedDuplicates.length > 0
+          ? ` Bỏ qua ${res.skippedDuplicates.length} dòng trùng.`
+          : ''
         }`,
       );
       setSyncedToAllowlist(true);
@@ -379,7 +378,7 @@ export function StudentClassesTab() {
     <div className="space-y-6">
       {notice ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#C6E4DC] bg-[#EBF5F3] px-4 py-3 text-sm text-[#0B5D56]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#BEC9C6] bg-[#CAE5E0] px-4 py-3 text-sm text-[#00443E]"
           role="status"
         >
           <div className="flex items-center gap-2">
@@ -389,7 +388,7 @@ export function StudentClassesTab() {
           {syncedToAllowlist ? (
             <Link
               to="/teacher/allowlist"
-              className="text-xs font-semibold underline underline-offset-2 hover:text-[#084741]"
+              className="text-xs font-semibold underline underline-offset-2 hover:text-[#00443E]"
             >
               Mở Accept List
             </Link>
@@ -399,7 +398,7 @@ export function StudentClassesTab() {
 
       {error ? (
         <div
-          className="flex items-center gap-2 rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]"
+          className="flex items-center gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-4 py-3 text-sm text-[#93000A]"
           role="alert"
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
@@ -410,37 +409,38 @@ export function StudentClassesTab() {
       {canManageRoster ? (
         <section
           aria-labelledby="roster-4col-heading"
-          className="rounded-xl border border-[#DFE6E3] bg-white p-5 space-y-4"
+          className="rounded-xl border border-[#BEC9C6]/70 bg-white p-5 space-y-4"
         >
           <div className="space-y-1.5">
             <h2
               id="roster-4col-heading"
-              className="flex items-center gap-2 text-base font-semibold text-[#172422]"
+              className="flex items-center gap-2 text-base font-semibold text-[#191C1C]"
             >
-              <FileSpreadsheet className="h-4 w-4 text-[#0B5D56]" aria-hidden="true" />
+              <FileUp className="h-4 w-4 text-[#00443E]" aria-hidden="true" />
               Import / Dán danh sách cả lớp (CSV / TSV từ UMS)
             </h2>
-            <p className="text-xs leading-relaxed text-[#5A6B68]">
-              Hỗ trợ dán trực tiếp từ UMS (<span className="font-mono text-[#172422]">Lớp SV · Mã SV · Họ lót · Tên · Email</span>) hoặc CSV (<span className="font-mono text-[#172422]">Lớp SV, Họ Tên, Mã SV, Email</span> / <span className="font-mono text-[#172422]">Họ, Tên</span>). Tự động tách <strong className="text-[#172422]">Họ (+ chữ lót)</strong> &amp; <strong className="text-[#172422]">Tên</strong> thống nhất, tạo Lớp SV mới nếu chưa có và đồng bộ sang Accept List.
+            <p className="text-xs leading-relaxed text-[#3F4947]">
+              Hỗ trợ dán trực tiếp từ UMS (<span className="font-mono text-[#191C1C]">Lớp SV · Mã SV · Họ lót · Tên · Email</span>) hoặc CSV (<span className="font-mono text-[#191C1C]">Lớp SV, Họ Tên, Mã SV, Email</span> / <span className="font-mono text-[#191C1C]">Họ, Tên</span>). Tự động tách <strong className="text-[#191C1C]">Họ (+ chữ lót)</strong> &amp; <strong className="text-[#191C1C]">Tên</strong> thống nhất, tạo Lớp SV mới nếu chưa có và đồng bộ sang Accept List.
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 border-t border-[#EBF0EE] pt-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3 border-t border-[#ECEEED] pt-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={fileInputRef}
                 id="roster-csv-file-input"
                 type="file"
+                aria-label="Chọn tệp CSV hoặc TSV danh sách sinh viên"
                 accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
                 onChange={handleSelectCsvFile}
-                className="sr-only"
+                className="hidden"
               />
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DFE6E3] bg-white px-3 text-xs font-medium text-[#172422] hover:bg-[#F6F8F7] whitespace-nowrap"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8] whitespace-nowrap"
               >
-                <Upload className="h-3.5 w-3.5 text-[#0B5D56]" aria-hidden="true" />
+                <Upload className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
                 Chọn tệp CSV / TSV
               </button>
               <button
@@ -450,7 +450,7 @@ export function StudentClassesTab() {
                   setCsvFileName(null);
                   setError(null);
                 }}
-                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#DFE6E3] bg-white px-3 text-xs font-medium text-[#0B5D56] hover:bg-[#EBF5F3] whitespace-nowrap"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#BEC9C6] bg-white px-3 text-xs font-medium text-[#00443E] hover:bg-[#CAE5E0] whitespace-nowrap"
               >
                 Mẫu UMS (TSV)
               </button>
@@ -461,45 +461,43 @@ export function StudentClassesTab() {
                   setCsvFileName(null);
                   setError(null);
                 }}
-                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#DFE6E3] bg-white px-3 text-xs font-medium text-[#5A6B68] hover:bg-[#F6F8F7] hover:text-[#172422] whitespace-nowrap"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#BEC9C6] bg-white px-3 text-xs font-medium text-[#3F4947] hover:bg-[#F8FAF8] hover:text-[#191C1C] whitespace-nowrap"
               >
                 Mẫu CSV (Họ Tên)
               </button>
               {csvFileName ? (
-                <span className="text-xs text-[#5A6B68]">
-                  Tệp: <strong className="text-[#172422]">{csvFileName}</strong>
+                <span className="text-xs text-[#3F4947]">
+                  Tệp: <strong className="text-[#191C1C]">{csvFileName}</strong>
                 </span>
               ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <span className="text-xs font-medium text-[#172422]">
+              <span className="text-xs font-medium text-[#191C1C]">
                 Trạng thái ban đầu:
               </span>
               <div
-                className="inline-flex items-center gap-1 rounded-lg bg-[#EBF0EE] p-1"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#ECEEED] p-1"
                 role="group"
                 aria-label="Trạng thái ban đầu khi import danh sách lớp"
               >
                 <button
                   type="button"
                   onClick={() => setInitialStatus('pending')}
-                  className={`min-h-[44px] rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-                    initialStatus === 'pending'
-                      ? 'bg-white text-[#B45309]'
-                      : 'text-[#5A6B68] hover:text-[#172422]'
-                  }`}
+                  className={`min-h-[44px] rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${initialStatus === 'pending'
+                      ? 'bg-white text-[#602E19]'
+                      : 'text-[#3F4947] hover:text-[#191C1C]'
+                    }`}
                 >
                   Chờ duyệt
                 </button>
                 <button
                   type="button"
                   onClick={() => setInitialStatus('active')}
-                  className={`min-h-[44px] rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-                    initialStatus === 'active'
-                      ? 'bg-white text-[#0B5D56]'
-                      : 'text-[#5A6B68] hover:text-[#172422]'
-                  }`}
+                  className={`min-h-[44px] rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${initialStatus === 'active'
+                      ? 'bg-white text-[#00443E]'
+                      : 'text-[#3F4947] hover:text-[#191C1C]'
+                    }`}
                 >
                   Hoạt động
                 </button>
@@ -517,26 +515,26 @@ export function StudentClassesTab() {
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
               placeholder={`${SAMPLE_ROSTER_UMS_TSV}\nĐD 19A, Nguyễn Văn An, 241010005, nguyenvanan@gmail.com`}
-              className="w-full rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-3 font-mono text-base text-[#172422] focus:border-[#0B5D56] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-xs"
+              className="w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-3 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-xs"
             />
           </div>
 
           {rosterPreview ? (
-            <div className="space-y-3 border-t border-[#EBF0EE] pt-3">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5A6B68] tabular-nums">
+            <div className="space-y-3 border-t border-[#ECEEED] pt-3">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#3F4947] tabular-nums">
                 <span>
-                  <strong className="text-[#0B5D56]">{rosterPreview.rows.length}</strong> dòng hợp lệ
+                  <strong className="text-[#00443E]">{rosterPreview.rows.length}</strong> dòng hợp lệ
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  <strong className={rosterPreview.errors.length > 0 ? 'text-[#B91C1C]' : 'text-[#172422]'}>
+                  <strong className={rosterPreview.errors.length > 0 ? 'text-[#A30E0E]' : 'text-[#191C1C]'}>
                     {rosterPreview.errors.length}
                   </strong>{' '}
                   dòng lỗi
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  <strong className="text-[#172422]">{rosterClassStats.length}</strong> Lớp SV
+                  <strong className="text-[#191C1C]">{rosterClassStats.length}</strong> Lớp SV
                 </span>
               </div>
 
@@ -545,13 +543,13 @@ export function StudentClassesTab() {
                   {rosterClassStats.map((cls) => (
                     <div
                       key={cls.code}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#DFE6E3] bg-[#F6F8F7] px-2.5 py-1 text-[#172422] tabular-nums"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#BEC9C6] bg-[#F8FAF8] px-2.5 py-1 text-[#191C1C] tabular-nums"
                     >
-                      <span className="font-mono font-semibold text-[#0B5D56]">{cls.code}</span>
-                      <span aria-hidden="true" className="text-[#94A3B8]">·</span>
+                      <span className="font-mono font-semibold text-[#00443E]">{cls.code}</span>
+                      <span aria-hidden="true" className="text-[#6F7977]">·</span>
                       <span>{cls.count} SV</span>
-                      <span aria-hidden="true" className="text-[#94A3B8]">·</span>
-                      <span className={cls.isNew ? 'font-medium text-[#B45309]' : 'text-[#5A6B68]'}>
+                      <span aria-hidden="true" className="text-[#6F7977]">·</span>
+                      <span className={cls.isNew ? 'font-medium text-[#602E19]' : 'text-[#3F4947]'}>
                         {cls.isNew ? 'Sẽ tạo lớp mới' : 'Lớp đã tồn tại'}
                       </span>
                     </div>
@@ -561,7 +559,7 @@ export function StudentClassesTab() {
 
               {rosterPreview.errors.length > 0 ? (
                 <div
-                  className="rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] p-3 text-xs text-[#991B1B] space-y-1"
+                  className="rounded-lg border border-[#A30E0E] bg-[#FFDAD6] p-3 text-xs text-[#93000A] space-y-1"
                   role="alert"
                 >
                   {rosterPreview.errors.slice(0, 5).map((err) => (
@@ -574,9 +572,9 @@ export function StudentClassesTab() {
               ) : null}
 
               {rosterPreview.rows.length > 0 ? (
-                <div className="overflow-x-auto rounded-lg border border-[#EBF0EE]">
+                <div className="overflow-x-auto rounded-lg border border-[#ECEEED]">
                   <table className="w-full text-left text-xs tabular-nums">
-                    <thead className="border-b border-[#EBF0EE] bg-[#F6F8F7] text-[#5A6B68]">
+                    <thead className="border-b border-[#ECEEED] bg-[#F8FAF8] text-[#3F4947]">
                       <tr>
                         <th className="px-3 py-2 font-medium whitespace-nowrap">Lớp SV</th>
                         <th className="px-3 py-2 font-medium whitespace-nowrap">Mã SV</th>
@@ -585,28 +583,28 @@ export function StudentClassesTab() {
                         <th className="px-3 py-2 font-medium">Email</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#EBF0EE]">
+                    <tbody className="divide-y divide-[#ECEEED]">
                       {rosterPreview.rows.slice(0, 8).map((row) => (
                         <tr key={`${row.lineNumber}-${row.email}`}>
-                          <td className="px-3 py-2 font-mono font-semibold text-[#0B5D56] whitespace-nowrap">
+                          <td className="px-3 py-2 font-mono font-semibold text-[#00443E] whitespace-nowrap">
                             {row.classCode}
                           </td>
-                          <td className="px-3 py-2 font-mono text-[#172422] whitespace-nowrap">
+                          <td className="px-3 py-2 font-mono text-[#191C1C] whitespace-nowrap">
                             {row.studentCode}
                           </td>
-                          <td className="px-3 py-2 text-[#172422] whitespace-nowrap">
+                          <td className="px-3 py-2 text-[#191C1C] whitespace-nowrap">
                             {row.lastName || '—'}
                           </td>
-                          <td className="px-3 py-2 font-medium text-[#172422] whitespace-nowrap">
+                          <td className="px-3 py-2 font-medium text-[#191C1C] whitespace-nowrap">
                             {row.firstName}
                           </td>
-                          <td className="px-3 py-2 font-mono text-[#5A6B68]">{row.email}</td>
+                          <td className="px-3 py-2 font-mono text-[#3F4947]">{row.email}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                   {rosterPreview.rows.length > 8 ? (
-                    <p className="border-t border-[#EBF0EE] bg-[#F6F8F7] px-3 py-1.5 text-[11px] text-[#5A6B68]">
+                    <p className="border-t border-[#ECEEED] bg-[#F8FAF8] px-3 py-1.5 text-[11px] text-[#3F4947]">
                       Hiển thị 8/{rosterPreview.rows.length} dòng đầu tiên.
                     </p>
                   ) : null}
@@ -616,7 +614,7 @@ export function StudentClassesTab() {
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <span className="text-xs text-[#5A6B68]">
+            <span className="text-xs text-[#3F4947]">
               Tự nhận diện CSV (phẩy/chấm phẩy) &amp; TSV (Tab từ UMS), 4 hoặc 5 cột; tối đa 500 dòng/lần.
             </span>
             <button
@@ -628,7 +626,7 @@ export function StudentClassesTab() {
                 rosterPreview.errors.length > 0
               }
               onClick={() => void handleImportRoster4Col()}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
             >
               {importingCsv
                 ? 'Đang import...'
@@ -644,16 +642,16 @@ export function StudentClassesTab() {
           {canManageRoster ? (
             <form
               onSubmit={(e) => void handleSaveClass(e)}
-              className="rounded-xl border border-[#DFE6E3] bg-white p-5 space-y-3"
+              className="rounded-lg border border-[#BEC9C6] bg-white p-5 space-y-3"
             >
-              <h2 className="text-base font-semibold text-[#172422]">
+              <h2 className="text-base font-semibold text-[#191C1C]">
                 {editingId ? 'Cập nhật Lớp SV' : 'Tạo Lớp SV mới'}
               </h2>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label
                     htmlFor="sc-cls-code"
-                    className="block text-xs font-medium text-[#5A6B68]"
+                    className="block text-xs font-medium text-[#3F4947]"
                   >
                     Mã Lớp SV
                   </label>
@@ -663,14 +661,14 @@ export function StudentClassesTab() {
                     value={clsCode}
                     onChange={(e) => setClsCode(e.target.value)}
                     placeholder="ĐD 19A"
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 text-base uppercase focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base uppercase focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
                     required
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="sc-cls-size"
-                    className="block text-xs font-medium text-[#5A6B68]"
+                    className="block text-xs font-medium text-[#3F4947]"
                   >
                     Sĩ số
                   </label>
@@ -681,14 +679,14 @@ export function StudentClassesTab() {
                     max={10000}
                     value={clsSize}
                     onChange={(e) => setClsSize(e.target.value)}
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 text-base tabular-nums focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base tabular-nums focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
                     required
                   />
                 </div>
                 <div className="col-span-2">
                   <label
                     htmlFor="sc-cls-name"
-                    className="block text-xs font-medium text-[#5A6B68]"
+                    className="block text-xs font-medium text-[#3F4947]"
                   >
                     Tên Lớp SV
                   </label>
@@ -698,7 +696,7 @@ export function StudentClassesTab() {
                     value={clsName}
                     onChange={(e) => setClsName(e.target.value)}
                     placeholder="Điều dưỡng 19A"
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 text-base focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
                     required
                   />
                 </div>
@@ -707,7 +705,7 @@ export function StudentClassesTab() {
                 <button
                   type="submit"
                   disabled={savingClass}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   {savingClass ? 'Đang lưu...' : editingId ? 'Lưu cập nhật' : 'Tạo Lớp SV'}
@@ -721,7 +719,7 @@ export function StudentClassesTab() {
                       setClsName('');
                       setClsSize('32');
                     }}
-                    className="inline-flex min-h-[44px] items-center rounded-lg border border-[#DFE6E3] px-3.5 py-2 text-sm text-[#5A6B68]"
+                    className="inline-flex min-h-[44px] items-center rounded-lg border border-[#BEC9C6] px-3.5 py-2 text-sm text-[#3F4947]"
                   >
                     Hủy
                   </button>
@@ -729,19 +727,19 @@ export function StudentClassesTab() {
               </div>
             </form>
           ) : (
-            <div className="rounded-xl border border-[#DFE6E3] bg-[#F6F8F7] p-4 text-xs text-[#5A6B68]">
+            <div className="rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-4 text-xs text-[#3F4947]">
               Chỉ tài khoản <strong>Owner</strong> mới được import CSV/TSV hoặc tạo/sửa/xóa Lớp SV gốc. Giảng viên có quyền Accept hoặc cấm tài khoản sinh viên.
             </div>
           )}
 
-          <div className="rounded-xl border border-[#DFE6E3] bg-white p-5">
-            <h2 className="text-sm font-semibold text-[#172422] tabular-nums">
+          <div className="rounded-lg border border-[#BEC9C6] bg-white p-5">
+            <h2 className="text-sm font-semibold text-[#191C1C] tabular-nums">
               Danh sách Lớp SV ({classes.length})
             </h2>
             {loading ? (
-              <p className="mt-3 text-xs text-[#5A6B68]">Đang tải...</p>
+              <p className="mt-3 text-xs text-[#3F4947]">Đang tải...</p>
             ) : classes.length === 0 ? (
-              <p className="mt-3 text-xs text-[#5A6B68]">Chưa có Lớp SV nào.</p>
+              <p className="mt-3 text-xs text-[#3F4947]">Chưa có Lớp SV nào.</p>
             ) : (
               <div className="mt-3 space-y-2">
                 {classes.map((sc) => {
@@ -749,11 +747,10 @@ export function StudentClassesTab() {
                   return (
                     <div
                       key={sc.id}
-                      className={`flex items-center justify-between gap-2 rounded-lg border p-3 transition-colors ${
-                        selected
-                          ? 'border-[#0B5D56] bg-[#EBF5F3]'
-                          : 'border-[#EBF0EE] bg-white hover:bg-[#F6F8F7]'
-                      }`}
+                      className={`flex items-center justify-between gap-2 rounded-lg border p-3 transition-colors ${selected
+                          ? 'border-[#00443E] bg-[#CAE5E0]'
+                          : 'border-[#ECEEED] bg-white hover:bg-[#F8FAF8]'
+                        }`}
                     >
                       <button
                         type="button"
@@ -761,16 +758,16 @@ export function StudentClassesTab() {
                         className="min-h-[44px] min-w-0 flex-1 text-left"
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-[#0B5D56]">
+                          <span className="font-mono text-xs font-bold text-[#00443E]">
                             {sc.code}
                           </span>
-                          <span className="truncate text-sm font-medium text-[#172422]">
+                          <span className="truncate text-sm font-medium text-[#191C1C]">
                             {sc.name}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs text-[#5A6B68] tabular-nums">
+                        <p className="mt-1 text-xs text-[#3F4947] tabular-nums">
                           Sĩ số: <strong>{sc.declaredSize}</strong> · Hoạt động:{' '}
-                          <strong className="text-[#0B5D56]">{sc.accountCount}</strong>
+                          <strong className="text-[#00443E]">{sc.accountCount}</strong>
                         </p>
                       </button>
                       {canManageRoster ? (
@@ -784,15 +781,15 @@ export function StudentClassesTab() {
                               setClsSize(String(sc.declaredSize));
                             }}
                             aria-label={`Sửa ${sc.code}`}
-                            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#5A6B68] hover:bg-white hover:text-[#172422]"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#3F4947] hover:bg-white hover:text-[#191C1C]"
                           >
-                            <Edit3 className="h-4 w-4" />
+                            <Pencil className="h-4 w-4" />
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleDeleteClass(sc)}
                             aria-label={`Xóa ${sc.code}`}
-                            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#B91C1C] hover:bg-white"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#A30E0E] hover:bg-white"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -811,16 +808,16 @@ export function StudentClassesTab() {
           {selectedClass ? (
             <>
               {canManageRoster ? (
-                <div className="rounded-xl border border-[#DFE6E3] bg-white p-5 space-y-4">
+                <div className="rounded-xl border border-[#BEC9C6]/70 bg-white p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-base font-semibold text-[#172422]">
+                    <h2 className="text-base font-semibold text-[#191C1C]">
                       Lớp {selectedClass.code} — {selectedClass.name}
                     </h2>
-                    <span className="text-xs font-medium text-[#5A6B68] tabular-nums">
-                      <strong className="text-[#0B5D56]">{selectedClass.accountCount}</strong>/{selectedClass.declaredSize} hoạt động
+                    <span className="text-xs font-medium text-[#3F4947] tabular-nums">
+                      <strong className="text-[#00443E]">{selectedClass.accountCount}</strong>/{selectedClass.declaredSize} hoạt động
                       {pendingCount > 0 ? (
                         <>
-                          {' '}· <strong className="text-[#B45309]">{pendingCount} chờ duyệt</strong>
+                          {' '}· <strong className="text-[#602E19]">{pendingCount} chờ duyệt</strong>
                         </>
                       ) : null}
                     </span>
@@ -834,7 +831,7 @@ export function StudentClassesTab() {
                       value={mCode}
                       onChange={(e) => setMCode(e.target.value)}
                       placeholder="Mã SV (VD: 241010001)"
-                      className="min-h-[44px] rounded-lg border border-[#DFE6E3] px-3 text-base focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+                      className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
                       required
                     />
                     <input
@@ -843,7 +840,7 @@ export function StudentClassesTab() {
                       value={mName}
                       onChange={(e) => setMName(e.target.value)}
                       placeholder="Họ Tên hoặc Họ, Tên"
-                      className="min-h-[44px] rounded-lg border border-[#DFE6E3] px-3 text-base focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+                      className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
                       required
                     />
                     <input
@@ -852,25 +849,25 @@ export function StudentClassesTab() {
                       value={mEmail}
                       onChange={(e) => setMEmail(e.target.value)}
                       placeholder="Email Google"
-                      className="min-h-[44px] rounded-lg border border-[#DFE6E3] px-3 text-base focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+                      className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
                       required
                     />
                     <button
                       type="submit"
                       disabled={addingMember}
-                      className="min-h-[44px] rounded-lg bg-[#0B5D56] px-3 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50"
+                      className="min-h-[44px] rounded-lg bg-[#00443E] px-3 text-sm font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50"
                     >
                       {addingMember ? 'Đang thêm...' : '+ Thêm 1 SV'}
                     </button>
                   </form>
 
                   {/* Quick paste for selected class (3-col or 4-col UMS TSV/CSV) */}
-                  <div className="border-t border-[#EBF0EE] pt-3 space-y-2">
+                  <div className="border-t border-[#ECEEED] pt-3 space-y-2">
                     <label
                       htmlFor="sc-bulk-paste"
-                      className="flex items-center gap-1.5 text-xs font-medium text-[#172422]"
+                      className="flex items-center gap-1.5 text-xs font-medium text-[#191C1C]"
                     >
-                      <ClipboardPaste className="h-4 w-4 text-[#0B5D56]" aria-hidden="true" />
+                      <ClipboardPaste className="h-4 w-4 text-[#00443E]" aria-hidden="true" />
                       Dán nhanh vào lớp {selectedClass.code} (Mã SV · Họ lót · Tên · Email hoặc Mã SV, Họ Tên, Email)
                     </label>
                     <textarea
@@ -879,17 +876,17 @@ export function StudentClassesTab() {
                       value={bulkText}
                       onChange={(e) => setBulkText(e.target.value)}
                       placeholder={'241010001\tNguyễn Thị Kim\tÂn\t241010001@huemed-univ.edu.vn\n241010005, Nguyễn Văn An, nguyenvanan@gmail.com'}
-                      className="w-full rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-2.5 font-mono text-base focus:border-[#0B5D56] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-xs"
+                      className="w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-2.5 font-mono text-base focus:border-[#00443E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-xs"
                     />
                     {bulkPreview && bulkPreview.errors.length > 0 ? (
-                      <div className="rounded-md border border-[#F5C6C6] bg-[#FEF2F2] p-2 text-xs text-[#991B1B]">
+                      <div className="rounded-md border border-[#A30E0E] bg-[#FFDAD6] p-2 text-xs text-[#93000A]">
                         {bulkPreview.errors.slice(0, 5).map((err) => (
                           <p key={err.lineNumber}>{err.message}</p>
                         ))}
                       </div>
                     ) : null}
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs text-[#5A6B68] tabular-nums">
+                      <span className="text-xs text-[#3F4947] tabular-nums">
                         {bulkPreview
                           ? `Nhận diện ${bulkPreview.members.length} dòng hợp lệ, ${bulkPreview.errors.length} dòng lỗi.`
                           : 'Hỗ trợ ngăn cách dấu phẩy (,), chấm phẩy (;) hoặc Tab.'}
@@ -903,7 +900,7 @@ export function StudentClassesTab() {
                           bulkPreview.errors.length > 0
                         }
                         onClick={() => void handleBulkPaste()}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#0B5D56] bg-white px-3.5 py-2 text-xs font-medium text-[#0B5D56] hover:bg-[#EBF5F3] disabled:opacity-50"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#00443E] bg-white px-3.5 py-2 text-xs font-medium text-[#00443E] hover:bg-[#CAE5E0] disabled:opacity-50"
                       >
                         {bulkSaving ? 'Đang nạp...' : `Nạp ${bulkPreview?.members.length ?? 0} sinh viên`}
                       </button>
@@ -912,9 +909,9 @@ export function StudentClassesTab() {
                 </div>
               ) : null}
 
-              <div className="rounded-xl border border-[#DFE6E3] bg-white p-5">
+              <div className="rounded-lg border border-[#BEC9C6] bg-white p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-sm font-semibold text-[#172422] tabular-nums">
+                  <h3 className="text-sm font-semibold text-[#191C1C] tabular-nums">
                     Thành viên lớp {selectedClass.code} ({members.length})
                   </h3>
 
@@ -923,7 +920,7 @@ export function StudentClassesTab() {
                       type="button"
                       disabled={acceptingAll}
                       onClick={() => void handleAcceptAllPending()}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0B5D56] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#084741] disabled:opacity-50"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#00443E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
                     >
                       <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                       {acceptingAll ? 'Đang duyệt...' : `Accept cả lớp (${pendingCount})`}
@@ -932,9 +929,9 @@ export function StudentClassesTab() {
                 </div>
 
                 {membersLoading ? (
-                  <p className="mt-3 text-xs text-[#5A6B68]">Đang tải danh sách...</p>
+                  <p className="mt-3 text-xs text-[#3F4947]">Đang tải danh sách...</p>
                 ) : members.length === 0 ? (
-                  <p className="mt-3 text-xs text-[#5A6B68]">
+                  <p className="mt-3 text-xs text-[#3F4947]">
                     Chưa có sinh viên nào trong Lớp SV này.
                   </p>
                 ) : (
@@ -942,7 +939,7 @@ export function StudentClassesTab() {
                     {/* Desktop table */}
                     <div className="mt-3 hidden overflow-x-auto md:block" data-testid="student-class-members-table-wrap">
                       <table className="w-full text-left text-xs tabular-nums">
-                        <thead className="border-b border-[#EBF0EE] text-[#5A6B68]">
+                        <thead className="border-b border-[#ECEEED] text-[#3F4947]">
                           <tr>
                             <th className="py-2 pr-2 font-medium whitespace-nowrap">Mã SV</th>
                             <th className="py-2 pr-2 font-medium whitespace-nowrap">Họ (+ chữ lót)</th>
@@ -952,30 +949,29 @@ export function StudentClassesTab() {
                             <th className="py-2 text-right font-medium whitespace-nowrap">Thao tác</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#EBF0EE]">
+                        <tbody className="divide-y divide-[#ECEEED]">
                           {members.map((m) => (
                             <tr key={m.id}>
-                              <td className="py-2.5 pr-2 font-mono font-medium text-[#172422] whitespace-nowrap">
+                              <td className="py-2.5 pr-2 font-mono font-medium text-[#191C1C] whitespace-nowrap">
                                 {m.studentCode}
                               </td>
-                              <td className="py-2.5 pr-2 text-[#5A6B68] whitespace-nowrap">
+                              <td className="py-2.5 pr-2 text-[#3F4947] whitespace-nowrap">
                                 {m.lastName || '—'}
                               </td>
-                              <td className="py-2.5 pr-2 font-medium text-[#172422] whitespace-nowrap">
+                              <td className="py-2.5 pr-2 font-medium text-[#191C1C] whitespace-nowrap">
                                 {m.firstName || m.fullName}
                               </td>
-                              <td className="max-w-[140px] truncate py-2.5 pr-2 font-mono text-[#5A6B68]" title={m.email}>
+                              <td className="max-w-[140px] truncate py-2.5 pr-2 font-mono text-[#3F4947]" title={m.email}>
                                 {m.email}
                               </td>
                               <td className="py-2.5 pr-2 whitespace-nowrap">
                                 <span
-                                  className={`font-semibold ${
-                                    m.status === 'active'
-                                      ? 'text-[#0B5D56]'
+                                  className={`font-semibold ${m.status === 'active'
+                                      ? 'text-[#00443E]'
                                       : m.status === 'pending'
-                                        ? 'text-[#B45309]'
-                                        : 'text-[#B91C1C]'
-                                  }`}
+                                        ? 'text-[#602E19]'
+                                        : 'text-[#A30E0E]'
+                                    }`}
                                 >
                                   {m.status === 'active'
                                     ? 'Hoạt động'
@@ -994,11 +990,10 @@ export function StudentClassesTab() {
                                         : `Accept ${m.email}`
                                     }
                                     onClick={() => void handleToggleMemberStatus(m)}
-                                    className={`inline-flex min-h-[32px] items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium ${
-                                      m.status === 'active'
-                                        ? 'border-[#F5C6C6] text-[#B91C1C] hover:bg-[#FEF2F2]'
-                                        : 'border-[#C6E4DC] text-[#0B5D56] hover:bg-[#EBF5F3]'
-                                    }`}
+                                    className={`inline-flex min-h-[32px] items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium ${m.status === 'active'
+                                        ? 'border-[#A30E0E] text-[#A30E0E] hover:bg-[#FFDAD6]'
+                                        : 'border-[#BEC9C6] text-[#00443E] hover:bg-[#CAE5E0]'
+                                      }`}
                                   >
                                     {m.status === 'active' ? (
                                       <>
@@ -1015,7 +1010,7 @@ export function StudentClassesTab() {
                                       type="button"
                                       onClick={() => void handleDeleteMember(m)}
                                       aria-label={`Xóa ${m.studentCode}`}
-                                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#B91C1C] hover:bg-[#FEF2F2]"
+                                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#A30E0E] hover:bg-[#FFDAD6]"
                                     >
                                       <Trash2 className="h-3.5 w-3.5" />
                                     </button>
@@ -1029,24 +1024,23 @@ export function StudentClassesTab() {
                     </div>
 
                     {/* Mobile list */}
-                    <div className="mt-3 divide-y divide-[#EBF0EE] md:hidden">
+                    <div className="mt-3 divide-y divide-[#ECEEED] md:hidden">
                       {members.map((m) => (
                         <div key={m.id} className="py-3 space-y-2">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="text-sm font-semibold text-[#172422]">{m.fullName}</p>
-                              <p className="font-mono text-xs text-[#5A6B68] tabular-nums">
+                              <p className="text-sm font-semibold text-[#191C1C]">{m.fullName}</p>
+                              <p className="font-mono text-xs text-[#3F4947] tabular-nums">
                                 {m.studentCode} · <span className="break-all">{m.email}</span>
                               </p>
                             </div>
                             <span
-                              className={`shrink-0 text-xs font-semibold ${
-                                m.status === 'active'
-                                  ? 'text-[#0B5D56]'
+                              className={`shrink-0 text-xs font-semibold ${m.status === 'active'
+                                  ? 'text-[#00443E]'
                                   : m.status === 'pending'
-                                    ? 'text-[#B45309]'
-                                    : 'text-[#B91C1C]'
-                              }`}
+                                    ? 'text-[#602E19]'
+                                    : 'text-[#A30E0E]'
+                                }`}
                             >
                               {m.status === 'active'
                                 ? 'Hoạt động'
@@ -1064,11 +1058,10 @@ export function StudentClassesTab() {
                                   : `Accept ${m.email}`
                               }
                               onClick={() => void handleToggleMemberStatus(m)}
-                              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3.5 text-xs font-medium ${
-                                m.status === 'active'
-                                  ? 'border-[#F5C6C6] text-[#B91C1C]'
-                                  : 'border-[#C6E4DC] text-[#0B5D56]'
-                              }`}
+                              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3.5 text-xs font-medium ${m.status === 'active'
+                                  ? 'border-[#A30E0E] text-[#A30E0E]'
+                                  : 'border-[#BEC9C6] text-[#00443E]'
+                                }`}
                             >
                               {m.status === 'active' ? (
                                 <>
@@ -1085,7 +1078,7 @@ export function StudentClassesTab() {
                                 type="button"
                                 onClick={() => void handleDeleteMember(m)}
                                 aria-label={`Xóa ${m.studentCode}`}
-                                className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#F5C6C6] px-3.5 text-xs font-medium text-[#B91C1C]"
+                                className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#A30E0E] px-3.5 text-xs font-medium text-[#A30E0E]"
                               >
                                 <Trash2 className="h-3.5 w-3.5" /> Xóa
                               </button>
@@ -1099,7 +1092,7 @@ export function StudentClassesTab() {
               </div>
             </>
           ) : (
-            <div className="rounded-xl border border-[#DFE6E3] bg-white p-6 text-sm text-[#5A6B68]">
+            <div className="rounded-lg border border-[#BEC9C6] bg-white p-6 text-sm text-[#3F4947]">
               Chọn, tạo mới hoặc import CSV một Lớp SV để quản lý danh sách sinh viên.
             </div>
           )}

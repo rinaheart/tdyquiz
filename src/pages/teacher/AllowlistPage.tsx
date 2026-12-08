@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  Edit3,
   ListPlus,
   Lock,
+  LockOpen,
+  Pencil,
   Plus,
   Search,
   Trash2,
-  Unlock,
 } from 'lucide-react';
 import { useAppServices } from '../../app/providers';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
@@ -241,8 +241,7 @@ export function AllowlistPage() {
         bulkClassId
       );
       setFeedback(
-        `Đã thêm ${result.added.length} email hợp lệ vào lớp ${
-          classMap.get(bulkClassId)?.code ?? bulkClassId
+        `Đã thêm ${result.added.length} email hợp lệ vào lớp ${classMap.get(bulkClassId)?.code ?? bulkClassId
         }.`
       );
       setBulkRawText('');
@@ -262,10 +261,10 @@ export function AllowlistPage() {
       <div className="space-y-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-xl">
-            <h1 className="text-2xl font-bold tracking-tight text-[#172422]">
+            <h1 className="text-2xl font-bold tracking-tight text-[#191C1C]">
               Quản lý Accept List
             </h1>
-            <p className="mt-1 text-sm text-[#5A6B68]">
+            <p className="mt-1 text-sm text-[#3F4947]">
               Email được chuẩn hóa (trim + lowercase) trước khi kiểm tra trùng
               lặp. Hỗ trợ Gmail và Google Workspace.
             </p>
@@ -278,7 +277,7 @@ export function AllowlistPage() {
                 setBulkRawText('');
                 setBulkOpen(true);
               }}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DFE6E3] bg-white px-4 py-2 text-sm font-medium text-[#172422] hover:bg-[#F6F8F7] whitespace-nowrap"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#BEC9C6] bg-white px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8] whitespace-nowrap"
             >
               <ListPlus className="h-4 w-4" aria-hidden="true" />
               Thêm nhiều email
@@ -286,7 +285,7 @@ export function AllowlistPage() {
             <button
               type="button"
               onClick={openAddModal}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0B5D56] px-4 py-2 text-sm font-medium text-white hover:bg-[#084741] whitespace-nowrap"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] whitespace-nowrap"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Thêm email
@@ -296,7 +295,7 @@ export function AllowlistPage() {
 
         {feedback ? (
           <div
-            className="flex items-center gap-2 rounded-lg border border-[#C6E4DC] bg-[#EBF5F3] px-4 py-3 text-sm text-[#0B5D56]"
+            className="flex items-center gap-2 rounded-lg border border-[#BEC9C6] bg-[#CAE5E0] px-4 py-3 text-sm text-[#00443E]"
             role="status"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -310,7 +309,7 @@ export function AllowlistPage() {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative flex-1 lg:max-w-sm">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6B68]"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F4947]"
               aria-hidden="true"
             />
             <label htmlFor="allowlist-search" className="sr-only">
@@ -322,7 +321,7 @@ export function AllowlistPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm email, họ tên, mã sinh viên..."
-              className="min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white pl-9 pr-3 text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-sm"
+              className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white pl-9 pr-3 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
             />
           </div>
 
@@ -334,7 +333,7 @@ export function AllowlistPage() {
               id="allowlist-class-filter"
               value={classFilter}
               onChange={(e) => setClassFilter(e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:w-auto sm:text-sm"
+              className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:w-auto sm:text-sm"
             >
               <option value="all">Tất cả lớp</option>
               {classes.map((cls) => (
@@ -345,7 +344,7 @@ export function AllowlistPage() {
             </select>
 
             <div
-              className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-lg bg-[#EBF0EE] p-1 sm:w-auto"
+              className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-lg bg-[#F2F4F2] p-1 sm:w-auto"
               role="group"
               aria-label="Lọc theo trạng thái tài khoản"
             >
@@ -361,11 +360,10 @@ export function AllowlistPage() {
                   key={val}
                   type="button"
                   onClick={() => setStatusFilter(val)}
-                  className={`min-h-[44px] shrink-0 snap-start rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-                    statusFilter === val
-                      ? 'bg-white text-[#172422] shadow-xs'
-                      : 'text-[#5A6B68] hover:text-[#172422]'
-                  }`}
+                  className={`min-h-[40px] shrink-0 snap-start rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${statusFilter === val
+                      ? 'bg-[#00443E] text-white shadow-xs'
+                      : 'text-[#3F4947] hover:text-[#191C1C]'
+                    }`}
                 >
                   {label}
                 </button>
@@ -382,12 +380,12 @@ export function AllowlistPage() {
             description="Thử xóa từ khóa tìm kiếm hoặc thêm email sinh viên mới vào danh sách."
           />
         ) : (
-          <div className="overflow-hidden rounded-xl border border-[#DFE6E3] bg-white">
+          <div className="overflow-hidden rounded-xl border border-[#BEC9C6]/70 bg-white">
             {/* Desktop Table */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-[#DFE6E3] bg-[#F6F8F7] text-xs font-semibold text-[#5A6B68]">
+                  <tr className="border-b border-[#BEC9C6]/60 bg-[#F8FAF8] text-xs font-semibold text-[#3F4947]">
                     <th className="px-5 py-3">Tài khoản</th>
                     <th className="px-4 py-3">Lớp / Mã SV</th>
                     <th className="px-4 py-3">Vai trò</th>
@@ -396,32 +394,32 @@ export function AllowlistPage() {
                     <th className="px-5 py-3 text-right">Thao tác</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EBF0EE]">
+                <tbody className="divide-y divide-[#ECEEED]">
                   {filteredEntries.map((entry) => {
                     const isSelf = entry.email === user?.email;
                     const cls = classMap.get(entry.classId);
                     return (
                       <tr
                         key={entry.id}
-                        className="transition-colors hover:bg-[#F6F8F7]/60"
+                        className="transition-colors hover:bg-[#F8FAF8]/60"
                       >
                         <td className="px-5 py-3.5">
-                          <p className="font-medium text-[#172422]">
+                          <p className="font-medium text-[#191C1C]">
                             {entry.displayName}
                           </p>
-                          <p className="font-mono text-xs text-[#5A6B68]">
+                          <p className="font-mono text-xs text-[#3F4947]">
                             {entry.email}
                           </p>
                         </td>
-                        <td className="px-4 py-3.5 text-xs text-[#172422]">
+                        <td className="px-4 py-3.5 text-xs text-[#191C1C]">
                           <p className="font-medium">
                             {cls?.code ?? entry.classId}
                           </p>
-                          <p className="font-mono text-[#5A6B68]">
+                          <p className="font-mono text-[#3F4947]">
                             {entry.studentCode ?? '—'}
                           </p>
                         </td>
-                        <td className="px-4 py-3.5 text-xs text-[#5A6B68]">
+                        <td className="px-4 py-3.5 text-xs text-[#3F4947]">
                           {entry.role === 'owner'
                             ? 'Owner'
                             : entry.role === 'teacher'
@@ -430,18 +428,17 @@ export function AllowlistPage() {
                         </td>
                         <td className="px-4 py-3.5 text-xs font-semibold">
                           <span
-                            className={
-                              entry.status === 'active'
-                                ? 'text-[#0B5D56]'
+                            className={`inline-flex rounded-full px-2.5 py-0.5 ${entry.status === 'active'
+                                ? 'bg-[#CAE5E0] text-[#00443E]'
                                 : entry.status === 'pending'
-                                  ? 'text-[#B45309]'
-                                  : 'text-[#B91C1C]'
-                            }
+                                  ? 'bg-[#FFF3E0] text-[#602E19]'
+                                  : 'bg-[#FFDAD6] text-[#93000A]'
+                              }`}
                           >
                             {getAccessStatusLabel(entry.status)}
                           </span>
                         </td>
-                        <td className="px-4 py-3.5 text-xs text-[#5A6B68] tabular-nums">
+                        <td className="px-4 py-3.5 text-xs text-[#3F4947] tabular-nums">
                           <p>{formatDateTimeVi(entry.approvedAt)}</p>
                           {entry.approvedBy ? (
                             <p className="truncate max-w-[160px] text-[11px]">
@@ -455,9 +452,9 @@ export function AllowlistPage() {
                               type="button"
                               onClick={() => openEditModal(entry)}
                               aria-label={`Sửa ${entry.email}`}
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#5A6B68] hover:bg-[#EBF0EE] hover:text-[#172422]"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#3F4947] hover:bg-[#ECEEED] hover:text-[#191C1C]"
                             >
-                              <Edit3 className="h-4 w-4" />
+                              <Pencil className="h-4 w-4" />
                             </button>
                             <button
                               type="button"
@@ -470,12 +467,12 @@ export function AllowlistPage() {
                                     ? `Duyệt ${entry.email}`
                                     : `Kích hoạt lại ${entry.email}`
                               }
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#5A6B68] hover:bg-[#EBF0EE] hover:text-[#172422] disabled:opacity-30"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#3F4947] hover:bg-[#ECEEED] hover:text-[#191C1C] disabled:opacity-30"
                             >
                               {entry.status === 'active' ? (
-                                <Lock className="h-4 w-4 text-[#B45309]" />
+                                <Lock className="h-4 w-4 text-[#602E19]" />
                               ) : (
-                                <Unlock className="h-4 w-4 text-[#0B5D56]" />
+                                <LockOpen className="h-4 w-4 text-[#00443E]" />
                               )}
                             </button>
                             <button
@@ -483,7 +480,7 @@ export function AllowlistPage() {
                               disabled={isSelf}
                               onClick={() => setDeleteTarget(entry)}
                               aria-label={`Xóa ${entry.email}`}
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#5A6B68] hover:bg-[#FEF2F2] hover:text-[#B91C1C] disabled:opacity-30"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#3F4947] hover:bg-[#FFDAD6] hover:text-[#A30E0E] disabled:opacity-30"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -497,7 +494,7 @@ export function AllowlistPage() {
             </div>
 
             {/* Mobile List */}
-            <div className="divide-y divide-[#EBF0EE] md:hidden">
+            <div className="divide-y divide-[#ECEEED] md:hidden">
               {filteredEntries.map((entry) => {
                 const isSelf = entry.email === user?.email;
                 const cls = classMap.get(entry.classId);
@@ -505,26 +502,25 @@ export function AllowlistPage() {
                   <div key={entry.id} className="p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#172422]">
+                        <p className="font-semibold text-[#191C1C]">
                           {entry.displayName}
                         </p>
-                        <p className="truncate font-mono text-xs text-[#5A6B68]">
+                        <p className="truncate font-mono text-xs text-[#3F4947]">
                           {entry.email}
                         </p>
                       </div>
                       <span
-                        className={`text-xs font-semibold whitespace-nowrap ${
-                          entry.status === 'active'
-                            ? 'text-[#0B5D56]'
+                        className={`text-xs font-semibold whitespace-nowrap ${entry.status === 'active'
+                            ? 'text-[#00443E]'
                             : entry.status === 'pending'
-                              ? 'text-[#B45309]'
-                              : 'text-[#B91C1C]'
-                        }`}
+                              ? 'text-[#602E19]'
+                              : 'text-[#A30E0E]'
+                          }`}
                       >
                         {getAccessStatusLabel(entry.status)}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-xs text-[#5A6B68]">
+                    <p className="mt-1.5 text-xs text-[#3F4947]">
                       {cls?.code ?? entry.classId}
                       {entry.studentCode ? ` · ${entry.studentCode}` : ''} ·{' '}
                       {entry.role === 'owner'
@@ -537,7 +533,7 @@ export function AllowlistPage() {
                       <button
                         type="button"
                         onClick={() => openEditModal(entry)}
-                        className="min-h-[44px] rounded-lg border border-[#DFE6E3] px-3.5 text-xs font-medium text-[#172422]"
+                        className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3.5 text-xs font-medium text-[#191C1C]"
                       >
                         Sửa
                       </button>
@@ -546,7 +542,7 @@ export function AllowlistPage() {
                           <button
                             type="button"
                             onClick={() => void handleToggleBlock(entry)}
-                            className="min-h-[44px] rounded-lg border border-[#DFE6E3] px-3.5 text-xs font-medium text-[#172422]"
+                            className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3.5 text-xs font-medium text-[#191C1C]"
                           >
                             {entry.status === 'active'
                               ? 'Khóa'
@@ -557,7 +553,7 @@ export function AllowlistPage() {
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(entry)}
-                            className="min-h-[44px] rounded-lg border border-[#F5C6C6] px-3.5 text-xs font-medium text-[#B91C1C]"
+                            className="min-h-[44px] rounded-lg border border-[#A30E0E] px-3.5 text-xs font-medium text-[#A30E0E]"
                           >
                             Xóa
                           </button>
@@ -581,133 +577,133 @@ export function AllowlistPage() {
         maxWidthClass="max-w-md"
         closeLabel="Đóng biểu mẫu"
       >
-            <form
-              onSubmit={(e) => void handleSaveForm(e)}
-              className="space-y-3.5"
-              noValidate
+        <form
+          onSubmit={(e) => void handleSaveForm(e)}
+          className="space-y-3.5"
+          noValidate
+        >
+          <div>
+            <label
+              htmlFor="al-email"
+              className="block text-xs font-medium text-[#191C1C]"
             >
-              <div>
-                <label
-                  htmlFor="al-email"
-                  className="block text-xs font-medium text-[#172422]"
-                >
-                  Email Google / Google Workspace *
-                </label>
-                <input
-                  id="al-email"
-                  type="email"
-                  required
-                  value={formEmail}
-                  onChange={(e) => setFormEmail(e.target.value)}
-                  placeholder="sinhvien@campus.edu.vn"
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 text-base text-[#172422] sm:text-sm"
-                />
-              </div>
+              Email Google / Google Workspace *
+            </label>
+            <input
+              id="al-email"
+              type="email"
+              required
+              value={formEmail}
+              onChange={(e) => setFormEmail(e.target.value)}
+              placeholder="sinhvien@campus.edu.vn"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base text-[#191C1C] sm:text-sm"
+            />
+          </div>
 
-              <div>
-                <label
-                  htmlFor="al-name"
-                  className="block text-xs font-medium text-[#172422]"
-                >
-                  Họ và tên *
-                </label>
-                <input
-                  id="al-name"
-                  type="text"
-                  required
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder="Nguyễn Văn An"
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 text-base text-[#172422] sm:text-sm"
-                />
-              </div>
+          <div>
+            <label
+              htmlFor="al-name"
+              className="block text-xs font-medium text-[#191C1C]"
+            >
+              Họ và tên *
+            </label>
+            <input
+              id="al-name"
+              type="text"
+              required
+              value={formName}
+              onChange={(e) => setFormName(e.target.value)}
+              placeholder="Nguyễn Văn An"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base text-[#191C1C] sm:text-sm"
+            />
+          </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="al-class"
-                    className="block text-xs font-medium text-[#172422]"
-                  >
-                    Lớp
-                  </label>
-                  <select
-                    id="al-class"
-                    value={formClassId}
-                    onChange={(e) => setFormClassId(e.target.value)}
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-base text-[#172422] sm:text-sm"
-                  >
-                    {classes.map((cls) => (
-                      <option key={cls.id} value={cls.id}>
-                        {cls.code} — {cls.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="al-class"
+                className="block text-xs font-medium text-[#191C1C]"
+              >
+                Lớp
+              </label>
+              <select
+                id="al-class"
+                value={formClassId}
+                onChange={(e) => setFormClassId(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] sm:text-sm"
+              >
+                {classes.map((cls) => (
+                  <option key={cls.id} value={cls.id}>
+                    {cls.code} — {cls.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                <div>
-                  <label
-                    htmlFor="al-code"
-                    className="block text-xs font-medium text-[#172422]"
-                  >
-                    Mã sinh viên
-                  </label>
-                  <input
-                    id="al-code"
-                    type="text"
-                    value={formCode}
-                    onChange={(e) => setFormCode(e.target.value)}
-                    placeholder="YK24088"
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] px-3 font-mono text-base text-[#172422] sm:text-sm"
-                  />
-                </div>
-              </div>
+            <div>
+              <label
+                htmlFor="al-code"
+                className="block text-xs font-medium text-[#191C1C]"
+              >
+                Mã sinh viên
+              </label>
+              <input
+                id="al-code"
+                type="text"
+                value={formCode}
+                onChange={(e) => setFormCode(e.target.value)}
+                placeholder="YK24088"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 font-mono text-base text-[#191C1C] sm:text-sm"
+              />
+            </div>
+          </div>
 
-              <div>
-                <label
-                  htmlFor="al-status"
-                  className="block text-xs font-medium text-[#172422]"
-                >
-                  Trạng thái truy cập
-                </label>
-                <select
-                  id="al-status"
-                  value={formStatus}
-                  onChange={(e) => setFormStatus(e.target.value as AccessStatus)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-base text-[#172422] sm:text-sm"
-                >
-                  <option value="active">Đang hoạt động (active)</option>
-                  <option value="pending">Chờ duyệt (pending)</option>
-                  <option value="blocked">Bị khóa (blocked)</option>
-                </select>
-              </div>
+          <div>
+            <label
+              htmlFor="al-status"
+              className="block text-xs font-medium text-[#191C1C]"
+            >
+              Trạng thái truy cập
+            </label>
+            <select
+              id="al-status"
+              value={formStatus}
+              onChange={(e) => setFormStatus(e.target.value as AccessStatus)}
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] sm:text-sm"
+            >
+              <option value="active">Đang hoạt động (active)</option>
+              <option value="pending">Chờ duyệt (pending)</option>
+              <option value="blocked">Bị khóa (blocked)</option>
+            </select>
+          </div>
 
-              {formError ? (
-                <div
-                  className="flex items-start gap-2 rounded-lg border border-[#F5C6C6] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
-                  role="alert"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{formError}</span>
-                </div>
-              ) : null}
+          {formError ? (
+            <div
+              className="flex items-start gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-3 py-2 text-xs text-[#93000A]"
+              role="alert"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          ) : null}
 
-              <div className="flex flex-col-reverse gap-2 pt-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={() => setFormOpen(false)}
-                  className="min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-4 text-sm font-medium text-[#172422] sm:w-auto"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingForm}
-                  className="min-h-[44px] w-full rounded-lg bg-[#0B5D56] px-4 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50 sm:w-auto"
-                >
-                  {savingForm ? 'Đang lưu...' : 'Lưu thông tin'}
-                </button>
-              </div>
-            </form>
+          <div className="flex flex-col-reverse gap-2 pt-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setFormOpen(false)}
+              className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-4 text-sm font-medium text-[#191C1C] sm:w-auto"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={savingForm}
+              className="min-h-[44px] w-full rounded-lg bg-[#00443E] px-4 text-sm font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50 sm:w-auto"
+            >
+              {savingForm ? 'Đang lưu...' : 'Lưu thông tin'}
+            </button>
+          </div>
+        </form>
       </ModalDialog>
 
       {/* Bulk Add Modal */}
@@ -719,118 +715,118 @@ export function AllowlistPage() {
         maxWidthClass="max-w-lg"
         closeLabel="Đóng hộp thoại thêm nhiều email"
       >
-            <div className="space-y-4">
-              <div>
-                <label
-                  htmlFor="bulk-class"
-                  className="block text-xs font-medium text-[#172422]"
-                >
-                  Gán vào lớp
-                </label>
-                <select
-                  id="bulk-class"
-                  value={bulkClassId}
-                  onChange={(e) => setBulkClassId(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-3 text-base text-[#172422] sm:text-sm"
-                >
-                  {classes.map((cls) => (
-                    <option key={cls.id} value={cls.id}>
-                      {cls.code} — {cls.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+        <div className="space-y-4">
+          <div>
+            <label
+              htmlFor="bulk-class"
+              className="block text-xs font-medium text-[#191C1C]"
+            >
+              Gán vào lớp
+            </label>
+            <select
+              id="bulk-class"
+              value={bulkClassId}
+              onChange={(e) => setBulkClassId(e.target.value)}
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] sm:text-sm"
+            >
+              {classes.map((cls) => (
+                <option key={cls.id} value={cls.id}>
+                  {cls.code} — {cls.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-              <div>
-                <label
-                  htmlFor="bulk-emails-textarea"
-                  className="block text-xs font-medium text-[#172422]"
-                >
-                  Danh sách email (mỗi dòng một email)
-                </label>
-                <textarea
-                  id="bulk-emails-textarea"
-                  rows={6}
-                  value={bulkRawText}
-                  onChange={(e) => setBulkRawText(e.target.value)}
-                  placeholder={
-                    'sv10@campus.edu.vn\nsv11@gmail.com\nSV12@Example.test'
-                  }
-                  className="mt-1 w-full rounded-lg border border-[#DFE6E3] p-3 font-mono text-base text-[#172422] focus:border-[#0B5D56] focus:outline-none focus:ring-2 focus:ring-[#0B5D56]/20 sm:text-xs"
-                />
-              </div>
+          <div>
+            <label
+              htmlFor="bulk-emails-textarea"
+              className="block text-xs font-medium text-[#191C1C]"
+            >
+              Danh sách email (mỗi dòng một email)
+            </label>
+            <textarea
+              id="bulk-emails-textarea"
+              rows={6}
+              value={bulkRawText}
+              onChange={(e) => setBulkRawText(e.target.value)}
+              placeholder={
+                'sv10@campus.edu.vn\nsv11@gmail.com\nSV12@Example.test'
+              }
+              className="mt-1 w-full rounded-lg border border-[#BEC9C6] p-3 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-xs"
+            />
+          </div>
 
-              {/* Validation & Duplicate Preview */}
-              <div className="rounded-lg border border-[#DFE6E3] bg-[#F6F8F7] p-3.5 text-xs tabular-nums">
-                <p className="font-semibold text-[#172422]">
-                  Kết quả kiểm tra trước khi thêm:
+          {/* Validation & Duplicate Preview */}
+          <div className="rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-3.5 text-xs tabular-nums">
+            <p className="font-semibold text-[#191C1C]">
+              Kết quả kiểm tra trước khi thêm:
+            </p>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              <div>
+                <p className="text-[#3F4947]">Hợp lệ sẽ thêm</p>
+                <p className="mt-0.5 font-mono text-base font-semibold text-[#00443E]">
+                  {bulkPreview.validEmails.length}
                 </p>
-                <div className="mt-2 grid grid-cols-3 gap-2">
-                  <div>
-                    <p className="text-[#5A6B68]">Hợp lệ sẽ thêm</p>
-                    <p className="mt-0.5 font-mono text-base font-semibold text-[#0B5D56]">
-                      {bulkPreview.validEmails.length}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[#5A6B68]">Trùng lặp bỏ qua</p>
-                    <p className="mt-0.5 font-mono text-base font-semibold text-[#B45309]">
-                      {bulkPreview.duplicateInInput.length +
-                        bulkPreview.duplicateInAllowlist.length}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[#5A6B68]">Không hợp lệ</p>
-                    <p className="mt-0.5 font-mono text-base font-semibold text-[#B91C1C]">
-                      {bulkPreview.invalidLines.length}
-                    </p>
-                  </div>
-                </div>
-
-                {bulkPreview.invalidLines.length > 0 ? (
-                  <p className="mt-2 text-[#B91C1C]">
-                    Dòng sai định dạng: {bulkPreview.invalidLines.join(', ')}
-                  </p>
-                ) : null}
-                {bulkPreview.duplicateInAllowlist.length > 0 ? (
-                  <p className="mt-1 text-[#B45309]">
-                    Đã có trong Accept List:{' '}
-                    {bulkPreview.duplicateInAllowlist.join(', ')}
-                  </p>
-                ) : null}
-                {bulkExceedsLimit ? (
-                  <p className="mt-2 font-medium text-[#B91C1C]" role="alert">
-                    Mỗi lần thêm tối đa {MAX_BULK_ALLOWLIST_EMAILS} email (hiện có{' '}
-                    {bulkPreview.validEmails.length} email hợp lệ). Vui lòng chia nhỏ
-                    danh sách trước khi gửi.
-                  </p>
-                ) : null}
               </div>
-
-              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={() => setBulkOpen(false)}
-                  className="min-h-[44px] w-full rounded-lg border border-[#DFE6E3] bg-white px-4 text-sm font-medium text-[#172422] sm:w-auto"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    bulkPreview.validEmails.length === 0 ||
-                    bulkExceedsLimit ||
-                    bulkBusy
-                  }
-                  onClick={() => void handleConfirmBulkAdd()}
-                  className="min-h-[44px] w-full rounded-lg bg-[#0B5D56] px-4 text-sm font-medium text-white hover:bg-[#084741] disabled:opacity-50 sm:w-auto"
-                >
-                  {bulkBusy
-                    ? 'Đang thêm...'
-                    : `Xác nhận thêm (${bulkPreview.validEmails.length} email)`}
-                </button>
+              <div>
+                <p className="text-[#3F4947]">Trùng lặp bỏ qua</p>
+                <p className="mt-0.5 font-mono text-base font-semibold text-[#602E19]">
+                  {bulkPreview.duplicateInInput.length +
+                    bulkPreview.duplicateInAllowlist.length}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#3F4947]">Không hợp lệ</p>
+                <p className="mt-0.5 font-mono text-base font-semibold text-[#A30E0E]">
+                  {bulkPreview.invalidLines.length}
+                </p>
               </div>
             </div>
+
+            {bulkPreview.invalidLines.length > 0 ? (
+              <p className="mt-2 text-[#A30E0E]">
+                Dòng sai định dạng: {bulkPreview.invalidLines.join(', ')}
+              </p>
+            ) : null}
+            {bulkPreview.duplicateInAllowlist.length > 0 ? (
+              <p className="mt-1 text-[#602E19]">
+                Đã có trong Accept List:{' '}
+                {bulkPreview.duplicateInAllowlist.join(', ')}
+              </p>
+            ) : null}
+            {bulkExceedsLimit ? (
+              <p className="mt-2 font-medium text-[#A30E0E]" role="alert">
+                Mỗi lần thêm tối đa {MAX_BULK_ALLOWLIST_EMAILS} email (hiện có{' '}
+                {bulkPreview.validEmails.length} email hợp lệ). Vui lòng chia nhỏ
+                danh sách trước khi gửi.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setBulkOpen(false)}
+              className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-4 text-sm font-medium text-[#191C1C] sm:w-auto"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={
+                bulkPreview.validEmails.length === 0 ||
+                bulkExceedsLimit ||
+                bulkBusy
+              }
+              onClick={() => void handleConfirmBulkAdd()}
+              className="min-h-[44px] w-full rounded-lg bg-[#00443E] px-4 text-sm font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50 sm:w-auto"
+            >
+              {bulkBusy
+                ? 'Đang thêm...'
+                : `Xác nhận thêm (${bulkPreview.validEmails.length} email)`}
+            </button>
+          </div>
+        </div>
       </ModalDialog>
 
       <ConfirmDialog

@@ -1,5 +1,5 @@
-import type { AccessStatus, UserRole } from '../../src/types/domain';
-import { isValidEmail, normalizeEmail } from '../../src/utils/email';
+import type { AccessStatus, UserRole } from '../../shared/types';
+import { isValidEmail, normalizeEmail } from '../../shared/domain/email';
 import { ApiHttpError } from '../api/httpError';
 import type { D1DatabaseLike } from '../auth/d1Types';
 import {

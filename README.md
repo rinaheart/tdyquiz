@@ -1,162 +1,227 @@
-# TdyQuiz — Hệ thống Học tập & Kiểm tra Trắc nghiệm (`https://quiz.tdy.io.vn`)
+# TdyQuiz — Nền tảng Học tập & Kiểm tra Trắc nghiệm Học thuật
 
-Ứng dụng web giảng dạy, học tập và kiểm tra trắc nghiệm **TdyQuiz** (giao diện Tiếng Việt, thiết kế Mobile-first · Responsive, hỗ trợ bảng số liệu GFM Markdown an toàn XSS), vận hành song song ở **Demo Mode** (100% trình duyệt) và **Staging / Production Mode** trên **Firebase Authentication + Cloudflare Workers + Cloudflare D1**.
+Nền tảng học tập, ôn luyện và kiểm tra trắc nghiệm học thuật **TdyQuiz** (`https://quiz.tdy.io.vn`), thiết kế **Clean · Academic · Mobile-first**, hỗ trợ hiển thị công thức & bảng số liệu GFM Markdown an toàn XSS. Hệ thống vận hành song song ở **Demo Mode** (100% trình duyệt) và **Staging / Production Mode** trên **Firebase Authentication Spark + Cloudflare Workers + Cloudflare D1**.
 
-- **Phiên bản tài liệu:** `v20261207-0828`
-- **Domain mục tiêu (Production):** `https://quiz.tdy.io.vn`
-- **Trạng thái kiểm định hiện tại (Local Verification sau `tdyquiz_update.zip` + Migration `0007`):**
-  - `tsc --noEmit` (`bun run lint`): **PASS**
-  - `tsx --test tests/unit/*.test.ts` (`bun run test`): **149/149 PASS** (gồm test hồi quy bảo mật P0/P1/P2, academic hierarchy, UMS CSV/TSV roster import, PWA & kiểm tra cấu trúc/barrel)
-  - `verify:config`: **PASS** | `verify:audit`: **PASS** (`0` import Firestore/gRPC)
-  - **Public Production:** Đã kết nối `tdyquiz-prod` (`quiz.tdy.io.vn`); chạy `..\migrate-d1.ps1 -Environment production -CheckReady` để áp dụng các migration mới (`0005`–`0007`) khi deploy bản cập nhật.
+- **Phiên bản hiện tại:** `v20261207-2345` (`UTC+7`)
+- **Domain Production:** `https://quiz.tdy.io.vn`
+- **Database Schema:** 7 forward-only D1 migrations (`0001`–`0007`), `27` bảng, `7` triggers SQLite append-only
+- **Design System:** [DESIGN.md](DESIGN.md) — đồng bộ 100% bộ `25` màn hình Stitch (`3918464095229248581` & `17794335924667815702`)
 
 ---
 
-## 1. Tính năng & Bảo mật nổi bật
+## 1. Kiến trúc & Công nghệ (Tech Stack)
 
-- **Phân quyền 3 vai trò (`owner`, `teacher`, `student`) & Cô lập đa giảng viên:**
-  - Học phần dùng chung bảo vệ mapping lớp qua `owner_teacher_id` (`course_classes`), khóa nâng cấp hàng loạt và chặn rò rỉ dữ liệu liên lớp qua `activeClassIds`.
-  - Allowlist phân tách `block_scope` (`allowlist` vs `global`), đồng bộ email qua `/api/auth/sync-profile`, thu hồi quyền khi hạ cấp `active ⟶ pending` và kiểm tra lại quyền truy cập học phần trên bài làm đang mở.
-- **Xác thực & Chống lạm dụng (Auth & Rate Limiting):**
-  - Xác thực Firebase RS256 ID Token qua `jose` (`RS256`, `iss`, `aud`, `exp`, `iat`, `auth_time`, `sub`, `email_verified`, `sign_in_provider === 'google.com'`), pre-validate cấu trúc JWT trước khi gọi JWKS cooldown.
-  - Rate limit phân tầng bằng Cloudflare `[[ratelimits]]` cho unauthenticated IP, endpoint đọc, `POST /api/attempts/start` và thao tác quản trị giảng viên.
-  - Bảo toàn `min_valid_auth_time` sau chu kỳ `revoke-sessions ⟶ block ⟶ unblock`.
-- **Làm bài & Ngân hàng câu hỏi an toàn:**
-  - Tách đáp án (`correctOptionId`, `explanation`) trước khi nộp bài; bảng điểm `attempt_results` append-only bằng trigger SQLite.
-  - Autosave debounce `2000ms` kết hợp hàng đợi IndexedDB phân tách theo `userId::attemptId::questionId`, cập nhật watermark revision ngay cả khi server trả `stale: true` và dequeue có điều kiện theo `clientRevision`.
-  - Import câu hỏi CSV/JSON UTF-8 BOM theo chunk tối đa `40` câu/request với SHA-256 idempotency, giới hạn cột/dòng chống DoS, và phạm vi hóa `external_code` theo từng chủ đề (`UNIQUE(topic_id, external_code)` qua migration `0005`).
-- **Chống XSS & An toàn Client:**
-  - Render Markdown qua `marked.lexer` thành React JSX thuần (không dùng `dangerouslySetInnerHTML`), lọc `isSafeMarkdownHref` nghiêm ngặt (chặn `javascript:`, `data:`, `\\`, control chars).
-  - Bảo vệ giao diện với `AppErrorBoundary`, reset component tree theo `session.user.id`, và `AbortController` timeout (`30s`) + parse JSON an toàn trong `ApiClient`.
+| Thành phần | Công nghệ & Chuẩn áp dụng |
+|---|---|
+| **Frontend** | React 19, TypeScript (`strict: true`), Vite 8, Tailwind CSS v4, React Router v7, `lucide-react`, `marked` |
+| **PWA & Offline** | `vite-plugin-pwa@2.0.0` (Workbox `generateSW`), IndexedDB offline autosave queue, `OfflineIndicator` |
+| **Backend API** | Cloudflare Workers + Workers Static Assets (`worker/index.ts`), `jose` (RS256 JWT verification) |
+| **Cơ sở dữ liệu** | Cloudflare D1 (SQLite phân tán, migrations `0001`–`0007`); Demo Mode dùng `localStorage` (`tdyquiz:demo:v1:*`) |
+| **Xác thực & Rate Limit** | Firebase Authentication Spark (Google OAuth + JWT RS256), Cloudflare `[[ratelimits]]` (`1001`–`1005` Prod vs `2001`–`2005` Staging) |
+| **Design System** | Clean Academic Light-first (`#F8FAF8` / `#FFFFFF` / `#00443E`), font `Instrument Sans` + `Plus Jakarta Sans` + `Red Hat Mono` |
+| **Kiểm thử & QA** | Node Test Runner (`tsx --test`), Miniflare D1 local, Playwright Chromium E2E, `axe-core` WCAG 2.0/2.1/2.2 A/AA |
 
 ---
 
-## 2. Công nghệ sử dụng
+## 2. Tính năng Chính
 
-- **Frontend:** React 19, TypeScript (`strict: true`), Vite 8, `vite-plugin-pwa` (Workbox `generateSW`), Tailwind CSS v4 (`Be Vietnam Pro` + `JetBrains Mono`), React Router v7 (`react-router-dom`), `lucide-react`, `marked`
-- **Backend & Persistence (Production/Staging):** Cloudflare Workers + Workers Static Assets + Cloudflare D1 (migrations `0001`–`0007`) + Cloudflare Native Rate Limiting (`[[ratelimits]]`)
-- **Persistence (Demo):** LocalStorage có namespace và version (`tdyquiz:demo:v1:*`)
-- **Testing & QA:** Node Test Runner (`node:test`) qua `tsx`, Miniflare D1 local, Headless Chromium E2E (`playwright-core`)
+### 2.1. Luồng Sinh viên (Workflow 6 Bước & Phân tách Ôn tập / Kiểm tra)
+
+- **Workflow 6 bước chuẩn hóa:** Đăng nhập Google OAuth ⟶ Xác thực Firebase JWT & Kiểm tra trạng thái tài khoản ⟶ Đăng ký Lớp SV hành chính có sẵn (`Pending`) ⟶ Giảng viên/Owner duyệt ⟶ Gán vào một hoặc nhiều Lớp học phần (Course Sections) ⟶ Thực hiện Ôn tập / Kiểm tra.
+- **Tách biệt 2 chế độ học vụ rõ ràng:**
+  - **Ôn tập (`/catalog?mode=practice`):** Danh sách học phần ⟶ bài học `B01`–`Bxx` ⟶ luyện tập từng bài ⟶ xem đáp án đúng và giải thích chi tiết ngay sau khi nộp.
+  - **Kiểm tra (`/catalog?mode=exam`):** Tạo đề tổng hợp `20` hoặc `30` câu cấp học phần (`POST /api/attempts/start-course-exam`, phân bổ cân bằng giữa các bài được phép truy cập), snapshot câu hỏi & `questionVersion` bất biến, áp dụng chính sách `exam_summary_only` (ẩn đáp án đúng & giải thích sau khi nộp).
+- **Làm bài bền bỉ & Tài khoản:** Autosave đơn điệu (`debounce 2000ms`), xử lý xung đột revision (`stale: true`), hàng đợi offline IndexedDB, đánh dấu câu xem lại, callout câu bỏ trống (`03c`), breakdown theo độ khó (`03d`) và trang Tài khoản (`/account`) thống kê chuỗi ngày học.
+
+### 2.2. Luồng Giảng viên & Owner (Quản trị Học vụ 4 Tầng & Phân quyền 3 Cấp)
+
+- **Mô hình Học vụ 4 tầng:** `Lớp SV (Student Classes) ⟶ Học phần & Bài học B01..Bxx (Courses & Lessons) ⟶ Lớp học phần (Course Sections & Enrollments) ⟶ Ngân hàng câu hỏi`.
+- **Phân quyền bài học 3 cấp đồng nhất API & UI:**
+  - Công thức: `Access = CourseAllowed AND SectionAllowed AND EnrollmentAllowed`.
+  - Khóa nguyên tử cấp Học phần (`lesson_access:course_topic:<courseId>:<topicId>`) chống lost-update; quyền cấp Enrollment không bao giờ vượt khóa ở cấp Course hoặc Section.
+- **Quản lý Danh sách & Nhập liệu hàng loạt:**
+  - Nhập danh sách sinh viên CSV/TSV chuẩn UMS 4–5 cột (`0007`), tự tách Họ/Tên và đồng bộ Accept List ⟶ `student_class_members`.
+  - Nhập câu hỏi CSV/JSON 11 cột chuẩn UTF-8 BOM theo lô `40` câu/request với SHA-256 idempotency, stepper kiểm lỗi 2 bước và preview bảng GFM Markdown.
+  - Duyệt yêu cầu truy cập (`/teacher/requests`) tự động đồng bộ 1 chiều vào `student_class_members`, hỗ trợ giữ tab `(Legacy)` chỉ cho mục đích tương thích ngược.
+
+### 2.3. Bảo mật, Tiếp cận & Toàn vẹn Hệ thống
+
+- **Bảo mật (`SEC-01` ⟶ `SEC-19`):** Cô lập đa giảng viên (`assertTeacherCourseManagePermission`), `block_scope` (`allowlist` vs `global`), pre-validation JWT trước khi kích hoạt JWKS cooldown `30s`, `abort` bài thi đang mở nếu bị thu hồi quyền, chống XSS qua `marked.lexer` + `isSafeMarkdownHref` (tuyệt đối không dùng `dangerouslySetInnerHTML`), fail-closed `503` nếu thiếu `[[ratelimits]]`, và `0` phụ thuộc Firestore/gRPC.
+- **Tiếp cận (WCAG A/AA):** Đạt `0` vi phạm trên `41/41` lượt quét `axe-core` Live DOM (Desktop `1280×800` & Mobile `360×800`), đầy đủ `ModalDialog` focus-trap, `<main>`/`<aside>`/`<h1>` nhất quán và bảng màu 100% Stitch.
 
 ---
 
-## 3. Cấu trúc dự án
+## 3. Trạng thái Kiểm định (QA Status Matrix)
+
+| Hạng mục kiểm định | Lệnh thực thi | Kết quả xác minh gần nhất |
+|---|---|---|
+| TypeScript Strict | `bun run lint` (`tsc --noEmit`) | **PASS** (`0` lỗi) |
+| Unit & Miniflare D1 Tests | `bun run test` (`tsx --test tests/unit/*.test.ts`) | **151/151 PASS** (gồm 18 kịch bản `architectureAuditRegression.test.ts`, `academicHierarchy.test.ts`, `0007` UMS roster) |
+| Utility Suites | `bun x tsx --test src/utils/*.test.ts` | **22/22 PASS** (`9` suites) |
+| Repo Structure & Docs Links | `bun x tsx --test tests/unit/repoStructureAndBarrel.test.ts` | **2/2 PASS** |
+| Local D1 Restore Drill | `bun run restore:drill:local` | **PASS** (`27` bảng, `7` triggers, `0` vi phạm FK) |
+| Config & Dependency Audit | `bun run verify:config`, `verify:staging:config`, `verify:audit` | **PASS** (`0` Firestore/gRPC imports) |
+| Production Bundle & Isolation | `bun run build:production && bun run verify:bundle:production` | **PASS** (`violations: []`, `0` source maps, `_headers` hợp lệ) |
+| WCAG & UI/UX Live DOM | `/axe-core` + `/frontend-design` + Stitch Palette Scan | **41/41 PASS** (`0` vi phạm `axe-core`, `0` mã màu ngoài Stitch) |
+
+---
+
+## 4. Cấu trúc Dự án
 
 ```text
 tdyquiz/
-├── .github/workflows/ci.yml   # CI đa nền tảng (Ubuntu, Windows) + Browser E2E
-├── docs/                      # Tài liệu phân nhóm (architecture, go-live, runbooks, templates, archive)
-├── migrations/                # SQL migrations D1 (0001 → 0007)
-├── public/                    # Static assets & _headers bảo mật Cloudflare Pages/Assets
-├── scripts/                   # Scripts audit, config verify, D1 setup, load/restore drill
-├── src/                       # Frontend React (app, components, pages/student, pages/teacher, services, utils)
-├── tests/                     # Unit, D1 integration (Miniflare), smoke & browser E2E
-└── worker/                    # Cloudflare Worker API router, auth/ & middleware/, D1 domain repositories
+├── .github/workflows/ci.yml        # CI đa nền tảng (Ubuntu, Windows) + Browser E2E
+├── backups/                        # Bản sao lưu D1 export cục bộ (gitignored khi có dữ liệu nhạy cảm)
+├── docs/                           # Tài liệu kỹ thuật (README.md, architecture/, go-live/, runbooks/, stitch_tdyquiz_uiux_redesign/, templates/, archive/)
+├── migrations/                     # SQL migrations forward-only cho Cloudflare D1 (0001 → 0007)
+├── public/                         # Favicon, PWA icons (192/512/maskable) & Cloudflare _headers
+├── scripts/                        # Công cụ verify config, dependency audit, setup D1, capacity model, load test, restore drill
+├── src/                            # Frontend React (app/, components/, data/seed/, hooks/, pages/student/, pages/teacher/, services/, types/, utils/)
+├── tests/                          # Bộ kiểm thử unit & Miniflare D1 (tests/unit/, tests/integration/), smoke worker (tests/smoke/), Playwright E2E (tests/e2e/)
+├── worker/                         # Cloudflare Worker backend (api/, auth/, middleware/, repositories/, services/, utils/)
+├── DESIGN.md                       # Đặc tả Design System TdyQuiz (Stitch Tokens, Typography, Layout)
+├── CHANGELOG.md                    # Nhật ký thay đổi theo chuẩn vYYYYMMDD-HHmm (UTC+7)
+├── HANDOFF.md                      # Tài liệu bàn giao trạng thái phiên làm việc & checklist tiếp theo
+└── package.json                    # Scripts build/test/deploy & cấu hình dependencies
 ```
 
 ---
 
-## 4. Cài đặt & Chạy Local
+## 5. Cài đặt & Chạy Cục bộ (Getting Started)
 
-Dự án sử dụng **Bun** (lockfile `bun.lock`) hoặc **npm** (package name: `tdyquiz-demo`).
+### 5.1. Yêu cầu tiên quyết
 
-### Điều kiện tiên quyết
 - **Node.js** `>= 22`
-- **Bun** (khuyến nghị cho CI parity & `verify:audit`)
+- **Bun** (khuyến nghị để đồng bộ `bun.lock` và chạy `verify:audit`)
+- **Wrangler CLI** (`wrangler` đã khai báo sẵn trong `devDependencies`)
 
-### Các lệnh phát triển & kiểm tra
+### 5.2. Cài đặt & Khởi chạy nhanh (Demo Mode)
 
 ```bash
-# Cài đặt dependencies theo lockfile
+# 1. Di chuyển vào thư mục dự án
+cd Projects_Active/TdyCompany/TdyQuiz/rinaheart-tdyquiz/tdyquiz
+
+# 2. Cài đặt dependencies theo đúng lockfile
 bun install --frozen-lockfile
 
-# Chạy môi trường phát triển Demo (cổng 3000)
+# 3. Khởi chạy Demo Mode (100% trình duyệt, cổng 3000)
 bun run dev
-
-# Kiểm tra TypeScript (strict)
-bun run lint
-
-# Kiểm tra cấu hình triển khai & cô lập namespace Rate Limit (1001..1005 vs 2001..2005)
-bun run verify:config
-bun run verify:staging:config
-
-# Kiểm tra bảo mật dependency & quét zero Firestore/gRPC imports
-bun run verify:audit
-
-# Áp dụng migrations (0001 → 0007) lên Cloudflare D1 local
-bun run d1:migrate:local
-
-# Chạy toàn bộ unit, service & local D1 integration tests (149 tests)
-bun run test
-
-# Diễn tập Export/Restore D1 local & kiểm thử tải đồng thời cục bộ
-bun run restore:drill:local
-bun run load:test:local
-
-# Build & kiểm tra bundle theo từng chế độ
-bun run build:demo && bun run smoke:worker
-bun run build:staging && bun run verify:bundle:production
-bun run build:production && bun run verify:bundle:production
-
-# Chạy bộ kiểm thử trình duyệt E2E (Demo Mode + Local Worker/D1)
-bun run test:e2e
 ```
 
-> **Các chế độ chạy (`VITE_APP_MODE`):**
-> - **Demo Mode (`VITE_APP_MODE=demo`, `bun run build:demo`):** Chạy 100% trên trình duyệt qua `MockAuthService`, `MockDataService`, `MockDemoStore` và bộ dữ liệu mẫu `src/data/seed/**`, hiển thị `DemoModeBanner` và nút `Reset Demo Data`.
-> - **Staging Mode (`--mode staging-app`, `bun run build:staging`):** Yêu cầu `.env.staging-app.local`, triển khai lên Worker staging riêng (`wrangler.staging.jsonc.example`, `namespace_id` `2001`–`2005`, `REQUIRE_RATE_LIMITS="true"`).
-> - **Production Mode (`--mode production-app`, `bun run build:production` / `npm run build`):** Fail-closed nếu thiếu `.env.production-app.local` (xem `.env.example`), sử dụng `FirebaseAuthService` + `ApiDataService` gọi cùng origin `/api/*` trên Cloudflare Workers & D1 (`namespace_id` `1001`–`1005`), đồng thời Vite plugin tự động loại bỏ hoàn toàn mã mock/seed khỏi `dist/`.
+### 5.3. Chạy Local Worker + Cloudflare D1
+
+```bash
+# Áp dụng toàn bộ 7 migrations (0001 → 0007) lên D1 local
+bun run d1:migrate:local
+
+# Chạy Worker backend local (cổng 8787)
+bun run dev:worker
+```
+
+### 5.4. Cấu hình Staging / Production
+
+1. Sao chép `.env.example` thành `.env.production-app.local` (hoặc `.env.staging-app.local`) và điền Firebase Web SDK config.
+2. Cấu hình Wrangler bằng `bun run d1:setup:prod` / `bun run d1:setup:staging` hoặc tạo từ `wrangler.production.jsonc.example` / `wrangler.staging.jsonc.example`.
+3. Kiểm tra an toàn trước khi build:
+   ```bash
+   bun run verify:config && bun run verify:staging:config && bun run verify:audit
+   ```
+4. Áp dụng migration D1 remote an toàn (tự động kiểm tra pending & export backup trước khi migrate) bằng script ở thư mục cha:
+   ```powershell
+   ..\migrate-d1.ps1 -Environment production -CheckReady
+   ```
+
+> **Các chế độ build (`VITE_APP_MODE`):**
+> - **Demo Mode (`bun run build:demo`):** Dùng `MockAuthService`, `MockDataService`, `src/data/seed/**`, bật `DemoModeBanner` & nút `Reset Demo Data`. Chỉ phục vụ demo/kiểm thử UI, **không** dùng trong môi trường thật.
+> - **Staging Mode (`bun run build:staging`):** Cô lập `namespace_id` `2001`–`2005`, `REQUIRE_RATE_LIMITS="true"`.
+> - **Production Mode (`bun run build` / `bun run build:production`):** Fail-closed nếu thiếu `.env.production-app.local`; loại bỏ hoàn toàn stub mock/seed khỏi `dist/`.
 
 ---
 
-## 5. Tài khoản Demo mặc định
+## 6. Danh sách Scripts (`package.json`)
+
+| Nhóm | Lệnh | Mô tả |
+|---|---|---|
+| **Phát triển & Build** | `bun run dev` | Chạy Vite dev server tại cổng `3000` (`--host=0.0.0.0`) |
+| | `bun run dev:worker` | Chạy Cloudflare Worker + D1 local tại cổng `8787` |
+| | `bun run build` / `build:production` | Build Production SPA + Worker (`--mode production-app`) |
+| | `bun run build:demo` | Build Demo Mode (`--mode demo-app`, sinh `dist/sw.js` & manifest) |
+| | `bun run build:staging` | Build Staging Mode (`--mode staging-app`) |
+| | `bun run preview` / `clean` | Xem trước `dist/` hoặc dọn `dist` & `server.js` |
+| **Kiểm định & Test** | `bun run lint` | Kiểm tra kiểu TypeScript (`tsc --noEmit`) |
+| | `bun run test` | Chạy toàn bộ test dưới `tests/unit/*.test.ts` (Unit + Miniflare D1) |
+| | `bun run test:e2e` | Chạy Playwright Chromium E2E (`tests/e2e/browserE2e.ts`) |
+| | `bun run smoke:worker` | Smoke test Worker build (`tests/smoke/workerSmoke.ts`) |
+| | `bun run verify:bundle:production` | Kiểm tra `dist/` sạch mock/seed, 0 source maps, đủ `_headers` |
+| | `bun run verify:config` / `verify:staging:config` | Kiểm tra biến môi trường & cô lập rate-limit namespace |
+| | `bun run verify:audit` | Kiểm tra `0` import Firestore/gRPC trong `src/`, `worker/`, `dist/` |
+| **D1 & Vận hành** | `bun run d1:migrate:local` | Áp dụng migrations `0001`–`0007` lên D1 local |
+| | `bun run d1:migrate:staging` / `d1:migrate:remote` | Áp dụng migrations lên D1 remote Staging / Production |
+| | `bun run d1:setup:prod` / `d1:setup:staging` | Cấp phát/đồng bộ cấu hình Cloudflare D1 & `wrangler.*.jsonc` |
+| | `bun run restore:drill:local` | Diễn tập export/restore schema & dữ liệu D1 local (`PRAGMA foreign_key_check`) |
+| | `bun run load:test:local` / `load:test:staging` | Kiểm thử tải đồng thời cục bộ hoặc trên Staging |
+| | `bun run deploy:staging` | Triển khai thủ công lên Staging (`wrangler.staging.jsonc`) |
+
+---
+
+## 7. Tài khoản Demo Mode mặc định
 
 | Email | Vai trò | Trạng thái | Mục đích kiểm thử |
 |---|---|---|---|
-| `teacher@example.test` | Giảng viên | `active` | Quản lý Accept List, thêm hàng loạt, duyệt yêu cầu, Reset Demo Data |
-| `sv01@example.test` | Sinh viên (`YK24A`) | `active` | Đầy đủ quyền học tập, làm bài, autosave, reload, xem lịch sử mẫu |
-| `sv02@example.test` | Sinh viên (`YK24B`) | `active` | Kiểm tra tách biệt lịch sử giữa hai sinh viên |
-| `sv03@example.test` | Sinh viên (`YK24A`) | `pending` | Kiểm tra màn hình chờ giảng viên phê duyệt |
-| `sv04@example.test` | Sinh viên (`DD25A`) | `blocked` | Kiểm tra màn hình tài khoản bị khóa |
-| `newstudent@example.test` | Chưa có trong Accept List | `unregistered` | Kiểm tra luồng gửi yêu cầu quyền truy cập mới rồi để Giảng viên duyệt |
-
-### Khôi phục dữ liệu Demo (Reset Demo Data)
-Bạn có thể nhấn nút **Reset Demo Data** (có hộp thoại xác nhận) tại `/login` hoặc `/teacher` để khôi phục toàn bộ Accept List, yêu cầu truy cập, bài làm và lịch sử về trạng thái mẫu ban đầu.
+| `teacher@example.test` | Giảng viên | `active` | Quản lý Accept List, duyệt yêu cầu, khóa/mở bài học, Reset Demo Data |
+| `sv01@example.test` | Sinh viên (`YK24A`) | `active` | Học tập, thi thử/thi tổng hợp, autosave, xem lịch sử mẫu |
+| `sv02@example.test` | Sinh viên (`YK24B`) | `active` | Kiểm tra cô lập dữ liệu và lịch sử giữa các sinh viên |
+| `sv03@example.test` | Sinh viên (`YK24A`) | `pending` | Kiểm tra màn hình chờ phê duyệt (`00b`) |
+| `sv04@example.test` | Sinh viên (`DD25A`) | `blocked` | Kiểm tra màn hình tài khoản bị khóa (`00c`) |
+| `newstudent@example.test` | Chưa đăng ký | `unregistered` | Kiểm tra luồng đăng ký Lớp SV và gửi yêu cầu truy cập mới |
 
 ---
 
-## 6. Giới hạn bảo mật của Demo Mode
+## 8. Hệ thống Thiết kế (Stitch Design System)
 
-> **Lưu ý:** Chế độ **Demo Mode** chỉ phục vụ kiểm thử luồng nghiệp vụ trên trình duyệt, không sử dụng xác thực Google/Firebase thật và giữ dữ liệu mẫu trong bundle client (`src/data/seed/**`). Môi trường thực tế bắt buộc build ở chế độ **Staging** hoặc **Production** với Cloudflare Workers + D1 + Firebase Auth.
-
----
-
-## 7. Tài liệu & Runbooks (`docs/`)
-
-### Triển khai, Go-Live & Vận hành Production
-- [`docs/architecture/API_CONTRACT.md`](docs/architecture/API_CONTRACT.md) — Đặc tả API backend `/api/*`.
-- [`docs/runbooks/STAGING_DEPLOYMENT_RUNBOOK.md`](docs/runbooks/STAGING_DEPLOYMENT_RUNBOOK.md) — Cấp phát môi trường Staging tách biệt và chạy `load:test:staging`.
-- [`docs/runbooks/PRODUCTION_DEPLOYMENT_RUNBOOK.md`](docs/runbooks/PRODUCTION_DEPLOYMENT_RUNBOOK.md) — Cấu hình Cloudflare D1, Firebase Auth và triển khai lên `https://quiz.tdy.io.vn`.
-- [`docs/runbooks/PRODUCTION_RELEASE_RUNBOOK.md`](docs/runbooks/PRODUCTION_RELEASE_RUNBOOK.md) — Quy trình Cutover, Smoke Check, Rollback và bảo vệ nhánh `main`.
-- [`docs/runbooks/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md`](docs/runbooks/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md) — Quy trình sao lưu & phục hồi 2 tầng (D1 Time Travel + `wrangler d1 export --remote`, lưu ý không dùng `--no-schema`).
-- [`docs/runbooks/PRODUCTION_MONITORING_RUNBOOK.md`](docs/runbooks/PRODUCTION_MONITORING_RUNBOOK.md) — Giám sát Workers, mô hình hạn mức D1 (`scripts/d1CapacityModel.ts`) và xử lý cảnh báo `429`/`413`/`503`/`5xx`.
-- [`docs/runbooks/PRODUCTION_OPERATIONS_RUNBOOK.md`](docs/runbooks/PRODUCTION_OPERATIONS_RUNBOOK.md) — Sổ tay vận hành hàng ngày và thu hồi quyền truy cập.
-
-### Báo cáo Kiểm thử, Hardening & Kiến trúc
-- [`docs/runbooks/QUESTION_BANK_100_STAGING_ACCEPTANCE.md`](docs/runbooks/QUESTION_BANK_100_STAGING_ACCEPTANCE.md) — Quy trình nghiệm thu ngân hàng 100 câu hỏi trên Staging (`Gate G-15`).
-- [`docs/go-live/GO_LIVE_RELEASE_GATES.md`](docs/go-live/GO_LIVE_RELEASE_GATES.md), [`docs/go-live/GO_LIVE_READINESS_REPORT.md`](docs/go-live/GO_LIVE_READINESS_REPORT.md), [`docs/go-live/GO_LIVE_HARDENING_REPORT.md`](docs/go-live/GO_LIVE_HARDENING_REPORT.md), [`docs/go-live/GO_LIVE_ACCEPTANCE_MATRIX.md`](docs/go-live/GO_LIVE_ACCEPTANCE_MATRIX.md).
-- [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md), [`docs/architecture/PRODUCTION_SECURITY_MODEL.md`](docs/architecture/PRODUCTION_SECURITY_MODEL.md), [`docs/architecture/DATA_MODEL.md`](docs/architecture/DATA_MODEL.md), [`docs/architecture/D1_MIGRATION_STANDARDIZATION_PLAN.md`](docs/architecture/D1_MIGRATION_STANDARDIZATION_PLAN.md), [`docs/architecture/ARCHITECTURE_DECISION_RECORD.md`](docs/architecture/ARCHITECTURE_DECISION_RECORD.md), [`docs/architecture/FREE_TIER_OPTIONS.md`](docs/architecture/FREE_TIER_OPTIONS.md).
-- **Lịch sử các phase cũ (`docs/archive/`):** `GL43..GL45_IMPLEMENTATION_REPORT.md`, `PHASE_C0*`, `PHASE_B*`, `SLICE_*`.
+- Đặc tả token màu, typography, spacing, bo góc phẳng học thuật và ánh xạ UI chi tiết nằm tại [DESIGN.md](DESIGN.md).
+- Thư mục [`docs/stitch_tdyquiz_uiux_redesign/`](docs/stitch_tdyquiz_uiux_redesign/README.md) lưu trữ đầy đủ **`25` tệp HTML tham chiếu** được đồng bộ qua Stitch MCP:
+  - **Project chính (`3918464095229248581` — `14` màn hình):** Luồng Sinh viên `00`–`05` (`03b` làm bài trực tiếp, `03c` bảng câu hỏi & nộp bài, `03d` kết quả & giải thích) và Quản trị Owner/Teacher `01`–`05`.
+  - **Project mở rộng (`17794335924667815702` — `11` màn hình):** Các trạng thái bổ sung & responsive Mobile/Desktop (`00b` Pending, `00c` Blocked, `01m`–`05m`, `Owner 01b`–`Owner 05b`).
 
 ---
 
-## 8. Quy ước cập nhật từ AI Studio (`tdyquiz_update.zip`)
+## 9. Chỉ mục Tài liệu (`docs/`)
 
-- Tệp `../tdyquiz_update.zip` ở thư mục cha (`rinaheart-tdyquiz/`) là gói codebase cập nhật từ **AI Studio**; chỉ giải nén/áp dụng đè vào `tdyquiz/` khi người dùng yêu cầu trực tiếp.
-- Khi cập nhật từ `tdyquiz_update.zip`: giữ nguyên `../HANDOFF.md`, `wrangler.production.jsonc`, `.env*`, bỏ qua `.aistudio/`, chạy lại kiểm định (`bun run lint`, `bun run test`, `bun run verify:config`, `bun run verify:audit`) và dùng `../migrate-d1.ps1` để kiểm tra/áp dụng các D1 migration mới (nếu có).
+- **Mục lục tài liệu đầy đủ (Current & Historical/Archive):** [`docs/README.md`](docs/README.md)
+
+### Kiến trúc & Bảo mật
+- [`docs/architecture/TDYQUIZ_ARCHITECTURE_UX_AUDIT.md`](docs/architecture/TDYQUIZ_ARCHITECTURE_UX_AUDIT.md) — Báo cáo Audit kiến trúc 3 cấp, thi tổng hợp & chuẩn hóa UI/UX (18 kịch bản + kiểm thử đa kích thước màn hình)
+- [`docs/architecture/PROJECT_OVERVIEW.md`](docs/architecture/PROJECT_OVERVIEW.md) — Tổng quan mục tiêu và phạm vi hệ thống
+- [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) — Kiến trúc tổng thể Frontend, Worker API & D1
+- [`docs/architecture/DATA_MODEL.md`](docs/architecture/DATA_MODEL.md) — Mô hình dữ liệu & quan hệ học vụ 4 tầng
+- [`docs/architecture/API_CONTRACT.md`](docs/architecture/API_CONTRACT.md) — Đặc tả endpoint `/api/*`
+- [`docs/architecture/PRODUCTION_SECURITY_MODEL.md`](docs/architecture/PRODUCTION_SECURITY_MODEL.md) — Mô hình bảo mật, Auth JWT & Rate Limiting
+- [`docs/architecture/D1_MIGRATION_STANDARDIZATION_PLAN.md`](docs/architecture/D1_MIGRATION_STANDARDIZATION_PLAN.md) — Kế hoạch chuẩn hóa D1 migration forward-only
+- [`docs/architecture/ARCHITECTURE_DECISION_RECORD.md`](docs/architecture/ARCHITECTURE_DECISION_RECORD.md) — Nhật ký quyết định kiến trúc (ADR)
+- [`docs/architecture/FREE_TIER_OPTIONS.md`](docs/architecture/FREE_TIER_OPTIONS.md) — Đánh giá giới hạn Cloudflare Workers/D1 & Firebase Spark Free Tier
+
+### Vận hành, Triển khai & Go-Live Runbooks
+- [`docs/runbooks/DEMO_GUIDE.md`](docs/runbooks/DEMO_GUIDE.md) — Hướng dẫn sử dụng Demo Mode
+- [`docs/runbooks/STAGING_DEPLOYMENT_RUNBOOK.md`](docs/runbooks/STAGING_DEPLOYMENT_RUNBOOK.md) — Triển khai Staging & chạy `load:test:staging`
+- [`docs/runbooks/PRODUCTION_DEPLOYMENT_RUNBOOK.md`](docs/runbooks/PRODUCTION_DEPLOYMENT_RUNBOOK.md) — Cấu hình D1, Firebase Auth & triển khai `https://quiz.tdy.io.vn`
+- [`docs/runbooks/PRODUCTION_RELEASE_RUNBOOK.md`](docs/runbooks/PRODUCTION_RELEASE_RUNBOOK.md) — Quy trình Cutover, Smoke Check & Rollback
+- [`docs/runbooks/PRODUCTION_OPERATIONS_RUNBOOK.md`](docs/runbooks/PRODUCTION_OPERATIONS_RUNBOOK.md) — Sổ tay vận hành & thu hồi quyền hàng ngày
+- [`docs/runbooks/PRODUCTION_MONITORING_RUNBOOK.md`](docs/runbooks/PRODUCTION_MONITORING_RUNBOOK.md) — Giám sát Workers, D1 capacity & cảnh báo `429`/`413`/`503`/`5xx`
+- [`docs/runbooks/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md`](docs/runbooks/PRODUCTION_BACKUP_RESTORE_RUNBOOK.md) — Sao lưu & phục hồi 2 tầng (D1 Time Travel + `wrangler d1 export --remote`)
+- [`docs/runbooks/QUESTION_BANK_100_STAGING_ACCEPTANCE.md`](docs/runbooks/QUESTION_BANK_100_STAGING_ACCEPTANCE.md) — Nghiệm thu ngân hàng 100 câu hỏi trên Staging
+- [`docs/go-live/GO_LIVE_READINESS_REPORT.md`](docs/go-live/GO_LIVE_READINESS_REPORT.md) · [`docs/go-live/GO_LIVE_RELEASE_GATES.md`](docs/go-live/GO_LIVE_RELEASE_GATES.md) · [`docs/go-live/GO_LIVE_ACCEPTANCE_MATRIX.md`](docs/go-live/GO_LIVE_ACCEPTANCE_MATRIX.md)
+- **Mẫu nhập câu hỏi:** [`docs/templates/questions-template.csv`](docs/templates/questions-template.csv) · [`docs/templates/questions-template.json`](docs/templates/questions-template.json)
 
 ---
 
-## 9. Giấy phép (License)
+## 10. Quy ước Đồng bộ & Phát hành Thủ công
 
-Dự án nội bộ (`"private": true` trong `package.json`), không phát hành công khai dưới giấy phép mã nguồn mở.
+- **Gói cập nhật AI Studio (`../tdyquiz_update.zip`):** Chỉ giải nén/áp dụng vào `tdyquiz/` khi người dùng yêu cầu trực tiếp. Luôn bảo toàn [`HANDOFF.md`](HANDOFF.md), `wrangler.production.jsonc`, `.env*`, bỏ qua `.aistudio/`, chạy lại kiểm định và dùng `..\migrate-d1.ps1` nếu có migration mới.
+- **Triển khai & Git Push:** Quá trình `git push` và deploy Production lên Cloudflare Workers luôn do người dùng thực hiện thủ công sau khi kiểm định hoàn tất.
+
+---
+
+## 11. Giấy phép (License)
+
+Dự án nội bộ (`"private": true` trong `package.json`), phục vụ mục đích giảng dạy và kiểm tra học thuật của TdyCompany, không phát hành công khai dưới giấy phép mã nguồn mở.
