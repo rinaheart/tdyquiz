@@ -4,6 +4,32 @@ Mọi thay đổi quan trọng của dự án **TdyQuiz** (`https://quiz.tdy.io.
 
 ---
 
+## [v20261209-0942] - 2026-12-09 — Báo cáo Tiến độ Ôn tập GV/Owner, RBAC v2 (`0008`–`0009`), Logo Double-Ring & Safe PWA Reload
+
+### ✨ Tính năng mới (Added)
+- **Thống kê Tiến độ & Tỷ lệ đúng SV (`TeacherAnalyticsPage.tsx`, `analyticsRepository.ts`, `shared/domain/analytics/`):**
+  - Thêm route `/teacher/analytics` và 4 endpoint read-only (`/api/teacher/analytics/{overview,lessons,students,students/:email}`) cho **Giảng viên** (theo LHP được phân công) và **Owner** (toàn hệ thống).
+  - Hiển thị chỉ số chính **`%` đúng theo tổng câu** (`SUM(correct_count) / SUM(total_questions) × 100`), điểm cao nhất trung bình, tỷ lệ tham gia, Top bài học cần chú ý, chi tiết từng bài `B01..Bxx` của mỗi SV và xuất báo cáo CSV `UTF-8 with BOM`.
+  - Mặc định lọc chế độ **Ôn tập** (`Ôn tập | Kiểm tra | Tất cả`), giao diện responsive tách Card List trên Mobile và bảng có sắp xếp trên Desktop.
+- **Phân quyền Lớp học phần, Ngân hàng câu hỏi & Phản hồi câu hỏi (`0008` & `0009`):**
+  - Thêm `migrations/0008_section_teachers_and_analytics_indexes.sql` (`section_teachers` + 2 index tổng hợp trên `attempt_results` và `attempts`).
+  - Thêm `migrations/0009_section_rbac_v2_and_question_flags.sql` mở rộng `section_teachers` (`section_role` `lead | assistant | viewer`, `expires_at`), tạo bảng `course_bank_permissions` (`contributor | reviewer`) và `question_flags` (quy trình báo lỗi & xử lý câu hỏi).
+  - Bổ sung các màn hình quản trị mới từ bản cập nhật AI Studio: `OwnerDashboardPage.tsx`, `SectionHubPage.tsx`, `AuditLogPage.tsx`.
+
+### 🎨 Giao diện & PWA (Changed)
+- **Logo & Avatar Tài khoản:** Cập nhật `TdyQuizLogo.tsx`, `public/favicon.svg` và toàn bộ 7 icon PWA tĩnh (`16x16`, `32x32`, `ico`, `apple-touch-icon`, `192`, `512`, `maskable-512`) sang kiểu double-ring `#0B5D56` + `d>` trắng; đổi khung avatar tài khoản (`AppShell.tsx`, `AccountPage.tsx`) sang viền đậm, nền trong suốt, chữ đậm `#00443E`.
+- **Safe PWA Chunk Auto-Reload (`src/app/lazyRoute.tsx`, `src/main.tsx`):** Bổ sung `trySafeChunkAutoReload` xử lý `vite:preloadError` & `ChunkLoadError` tự reload tối đa 1 lần trong `60s` ở các trang ngoài `/attempt/*` (tuyệt đối không reload khi SV đang làm bài).
+- **Clean Packaging (`..\export-clean-zip.ps1`):** Bổ sung `firebase-applet-config.json` vào danh sách loại trừ khi xuất `.ZIP`.
+
+### 🧪 Kiểm định & Vận hành (Verified)
+- `..\migrate-d1.ps1`: Đã áp dụng thành công `0008` & `0009` lên **Production** (`tdyquiz-prod`, kèm backup trước migrate, `https://quiz.tdy.io.vn/api/ready` xác nhận `schema0008: true`, `schema0009: true`) và **Local** (`tdyquiz-local-dev`).
+- `npm run lint` (`tsc --noEmit`): **PASS** (`0` lỗi).
+- `npm run test:unit`: **147/147 PASS** (`9` suites, gồm `analyticsDomain.test.ts` & `trySafeChunkAutoReload`).
+- `npm run test:integration`: **57/57 PASS** (`0` fail, gồm `teacherAnalyticsAndSectionRbac.test.ts` & `ADR-002 RBAC v2`).
+- `npm run build:demo`: **PASS** (sinh `dist/sw.js` `55` entries).
+
+---
+
 ## [v20261208-1315] - 2026-12-08 — Harden Security Run-2, Tái cấu trúc Phase 1A–1D, Đồng bộ 48 Màn hình Stitch & Tổng duyệt UI/UX (`P0`–`P3`)
 
 ### 🔒 Bảo mật & Tái cấu trúc Kiến trúc (Security & Phase 1A–1D)

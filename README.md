@@ -2,9 +2,9 @@
 
 Nền tảng học tập, ôn luyện và kiểm tra trắc nghiệm học thuật **TdyQuiz** (`https://quiz.tdy.io.vn`), thiết kế **Clean · Academic · Mobile-first**, hỗ trợ hiển thị công thức & bảng số liệu GFM Markdown an toàn XSS. Hệ thống vận hành song song ở **Demo Mode** (100% trình duyệt) và **Staging / Production Mode** trên **Firebase Authentication Spark + Cloudflare Workers + Cloudflare D1**.
 
-- **Phiên bản hiện tại:** `v20261208-1315` (`UTC+7`)
+- **Phiên bản hiện tại:** `v20261209-0942` (`UTC+7`)
 - **Domain Production:** `https://quiz.tdy.io.vn`
-- **Database Schema:** 7 forward-only D1 migrations (`0001`–`0007`), `27` bảng, `7` triggers SQLite append-only
+- **Database Schema:** 9 forward-only D1 migrations (`0001`–`0009`), `30` bảng, `7` triggers SQLite append-only
 - **Design System:** [DESIGN.md](DESIGN.md) — đồng bộ 100% bộ **`48` màn hình Stitch** (`24` Desktop `1280px` + `24` Mobile `390px`) từ Stitch Projects `3918464095229248581` & `17794335924667815702`
 
 ---
@@ -16,7 +16,7 @@ Nền tảng học tập, ôn luyện và kiểm tra trắc nghiệm học thu�
 | **Frontend** | React 19, TypeScript (`strict: true`), Vite 8, Tailwind CSS v4, React Router v7, `lucide-react`, `marked` |
 | **PWA & Offline** | `vite-plugin-pwa@2.0.0` (Workbox `generateSW`), IndexedDB offline autosave queue, `OfflineIndicator` |
 | **Backend API** | Cloudflare Workers + Workers Static Assets (`worker/index.ts`), `jose` (RS256 JWT verification) |
-| **Cơ sở dữ liệu** | Cloudflare D1 (SQLite phân tán, migrations `0001`–`0007`); Demo Mode dùng `localStorage` (`tdyquiz:demo:v1:*`) |
+| **Cơ sở dữ liệu** | Cloudflare D1 (SQLite phân tán, migrations `0001`–`0009`); Demo Mode dùng `localStorage` (`tdyquiz:demo:v1:*`) |
 | **Xác thực & Rate Limit** | Firebase Authentication Spark (Google OAuth + JWT RS256), Cloudflare `[[ratelimits]]` (`1001`–`1005` Prod vs `2001`–`2005` Staging) |
 | **Design System** | Clean Academic Light-first (`#F8FAF8` / `#FFFFFF` / `#00443E`), font `Instrument Sans` + `Plus Jakarta Sans` + `Red Hat Mono` |
 | **Kiểm thử & QA** | Node Test Runner (`tsx --test`), Miniflare D1 local, Playwright Chromium E2E, `axe-core` WCAG 2.0/2.1/2.2 A/AA |
@@ -39,6 +39,7 @@ Nền tảng học tập, ôn luyện và kiểm tra trắc nghiệm học thu�
 - **Phân quyền bài học 3 cấp đồng nhất API & UI:**
   - Công thức: `Access = CourseAllowed AND SectionAllowed AND EnrollmentAllowed`.
   - Khóa nguyên tử cấp Học phần (`lesson_access:course_topic:<courseId>:<topicId>`) chống lost-update; quyền cấp Enrollment không bao giờ vượt khóa ở cấp Course hoặc Section.
+- **Báo cáo Tiến độ & Phân quyền LHP (`0008`–`0009`):** Trang `/teacher/analytics` theo dõi tỷ lệ tham gia, `%` đúng theo tổng câu và điểm cao nhất theo Học phần / LHP / Lớp SV / từng SV kèm xuất CSV `UTF-8 with BOM`; gán quyền GV theo từng LHP (`section_teachers`: `lead`/`assistant`/`viewer`, `expires_at`), phân quyền ngân hàng câu hỏi (`course_bank_permissions`), phản hồi lỗi câu hỏi (`question_flags`), `OwnerDashboardPage`, `SectionHubPage`, và `AuditLogPage`.
 - **Quản lý Danh sách & Nhập liệu hàng loạt:**
   - Nhập danh sách sinh viên CSV/TSV chuẩn UMS 4–5 cột (`0007`), tự tách Họ/Tên và đồng bộ Accept List ⟶ `student_class_members`.
   - Nhập câu hỏi CSV/JSON 11 cột chuẩn UTF-8 BOM theo lô `40` câu/request với SHA-256 idempotency, stepper kiểm lỗi 2 bước và preview bảng GFM Markdown.
@@ -56,9 +57,9 @@ Nền tảng học tập, ôn luyện và kiểm tra trắc nghiệm học thu�
 | Hạng mục kiểm định | Lệnh thực thi | Kết quả xác minh gần nhất |
 |---|---|---|
 | TypeScript Strict | `npm run lint` (`tsc --noEmit`) | **PASS** (`0` lỗi) |
-| Unit Tests & Kiến trúc | `npm run test:unit` (`tsx --test tests/unit/*.test.ts`) | **134/134 PASS** (`9` suites, gồm boundary `shared/`, lazy route & Stitch nav) |
-| Integration & Miniflare D1 Tests | `npm run test:integration` (`tsx --test tests/integration/*.test.ts`) | **55/55 PASS** (`0` fail, gồm `0007` UMS roster & D1 Security Run-2) |
-| Production Bundle & Isolation | `npm run build:production && npm run verify:bundle:production` | **PASS** (`violations: []`, `0` source maps, `_headers` hợp lệ) |
+| Unit Tests & Kiến trúc | `npm run test:unit` (`tsx --test tests/unit/*.test.ts`) | **147/147 PASS** (`9` suites, gồm boundary `shared/`, lazy route, analytics & Stitch nav) |
+| Integration & Miniflare D1 Tests | `npm run test:integration` (`tsx --test tests/integration/*.test.ts`) | **57/57 PASS** (`0` fail, gồm `0008` Analytics, `0009` ADR-002 RBAC v2 & D1 Security Run-2) |
+| Build & Workbox SW | `npm run build:demo` (`build:production` kiểm định trước cutover) | **PASS** (`dist/sw.js` `55` entries, tách chunk `TeacherAnalyticsPage`) |
 | WCAG & UI/UX Live DOM | `axe-core v4.14.1` + `impeccable detect` (`390×844` & `1280×800`) | **45/45+ PASS** (`0` vi phạm `axe-core`, `0` touch `<24px`, `0` tràn ngang, `0` `low-contrast`) |
 
 ---
@@ -70,10 +71,10 @@ tdyquiz/
 ├── .github/workflows/ci.yml        # CI đa nền tảng (Ubuntu, Windows) + Browser E2E
 ├── backups/                        # Bản sao lưu D1 export cục bộ (gitignored khi có dữ liệu nhạy cảm)
 ├── docs/                           # Tài liệu kỹ thuật (README.md, architecture/, go-live/, runbooks/, stitch_tdyquiz_uiux_redesign/, templates/, archive/)
-├── migrations/                     # SQL migrations forward-only cho Cloudflare D1 (0001 → 0007)
+├── migrations/                     # SQL migrations forward-only cho Cloudflare D1 (0001 → 0009)
 ├── public/                         # Favicon, PWA icons (192/512/maskable) & Cloudflare _headers
 ├── scripts/                        # Công cụ verify config, dependency audit, setup D1, capacity model, load test, restore drill
-├── shared/                         # Tầng domain thuần runtime-agnostic (shared/domain/quiz/)
+├── shared/                         # Tầng domain thuần runtime-agnostic (shared/domain/{analytics,csv,email,lesson,quiz,scoring}/)
 ├── src/                            # Frontend React (app/, components/, data/seed/, hooks/, pages/student/, pages/teacher/, services/, types/, utils/)
 ├── tests/                          # Bộ kiểm thử tách tầng (tests/unit/, tests/integration/, tests/smoke/, tests/e2e/)
 ├── worker/                         # Cloudflare Worker backend (api/, auth/, middleware/, repositories/, services/, utils/)
@@ -109,7 +110,7 @@ bun run dev
 ### 5.3. Chạy Local Worker + Cloudflare D1
 
 ```bash
-# Áp dụng toàn bộ 7 migrations (0001 → 0007) lên D1 local
+# Áp dụng toàn bộ 9 migrations (0001 → 0009) lên D1 local
 bun run d1:migrate:local
 
 # Chạy Worker backend local (cổng 8787)
@@ -155,7 +156,7 @@ bun run dev:worker
 | | `bun run verify:bundle:production` | Kiểm tra `dist/` sạch mock/seed, 0 source maps, đủ `_headers` |
 | | `bun run verify:config` / `verify:staging:config` | Kiểm tra biến môi trường & cô lập rate-limit namespace |
 | | `bun run verify:audit` | Kiểm tra `0` import Firestore/gRPC trong `src/`, `worker/`, `dist/` |
-| **D1 & Vận hành** | `bun run d1:migrate:local` | Áp dụng migrations `0001`–`0007` lên D1 local |
+| **D1 & Vận hành** | `bun run d1:migrate:local` | Áp dụng migrations `0001`–`0009` lên D1 local |
 | | `bun run d1:migrate:staging` / `d1:migrate:remote` | Áp dụng migrations lên D1 remote Staging / Production |
 | | `bun run d1:setup:prod` / `d1:setup:staging` | Cấp phát/đồng bộ cấu hình Cloudflare D1 & `wrangler.*.jsonc` |
 | | `bun run restore:drill:local` | Diễn tập export/restore schema & dữ liệu D1 local (`PRAGMA foreign_key_check`) |
