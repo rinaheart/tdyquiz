@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
+  Check,
+  Copy,
   LogOut,
   Mail,
   RotateCcw,
@@ -14,6 +17,7 @@ import { PWAInstallButton } from '../components/common/PWAInstallButton';
 import { DemoModeBanner } from '../components/common/StateViews';
 import { TdyQuizLogo } from '../components/common/TdyQuizLogo';
 import { DEMO_QUICK_ACCOUNTS } from '../data/seed/users';
+import { detectInAppBrowser } from '../services/production/firebaseClient';
 import type { AuthSession } from '../types/domain';
 import { isValidEmail, normalizeEmail } from '../utils/email';
 
@@ -100,6 +104,18 @@ export function LoginPage() {
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'fallback'>('idle');
+  const copyTimerRef = useRef<number | null>(null);
+
+  const inAppBrowser = useMemo(() => detectInAppBrowser(), []);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!session) return;
@@ -209,6 +225,49 @@ export function LoginPage() {
   const handleSignOut = async () => {
     setError(null);
     await signOut();
+  };
+
+  const handleCopyOriginLink = async () => {
+    const targetUrl =
+      typeof window !== 'undefined' && window.location
+        ? window.location.origin
+        : '';
+    if (!targetUrl) return;
+
+    let copied = false;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(targetUrl);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const tempInput = document.createElement('textarea');
+        tempInput.value = targetUrl;
+        tempInput.setAttribute('readonly', '');
+        tempInput.style.position = 'fixed';
+        tempInput.style.opacity = '0';
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(tempInput);
+      } catch {
+        copied = false;
+      }
+    }
+
+    setCopyStatus(copied ? 'copied' : 'fallback');
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyStatus('idle');
+      copyTimerRef.current = null;
+    }, 3500);
   };
 
   return (
@@ -330,6 +389,57 @@ export function LoginPage() {
                     >
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>{displayedError}</span>
+                    </div>
+                  ) : null}
+
+                  {inAppBrowser ? (
+                    <div
+                      data-testid="in-app-browser-warning"
+                      className="flex flex-col gap-3 rounded-xl border border-[#602E19]/40 bg-[#FFF3EE] p-4 text-[#602E19]"
+                      role="status"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle
+                          className="mt-0.5 h-4 w-4 shrink-0 text-[#602E19]"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1 text-xs leading-relaxed">
+                          <p className="font-semibold text-[#602E19]">
+                            Đang mở trong trình duyệt của {inAppBrowser}
+                          </p>
+                          <p className="text-[#602E19] text-pretty">
+                            Để đăng nhập Google ổn định, hãy bấm biểu tượng Chia sẻ hoặc{' '}
+                            <span className="font-mono font-semibold">•••</span> rồi chọn{' '}
+                            <strong>Mở bằng Safari</strong> (iPhone) hoặc{' '}
+                            <strong>Mở bằng Chrome</strong> (Android).
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyOriginLink()}
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#602E19]/40 bg-white px-4 py-2 text-xs font-semibold text-[#602E19] transition-colors duration-100 hover:bg-[#FFF3EE] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#602E19]"
+                        >
+                          {copyStatus === 'copied' ? (
+                            <>
+                              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              <span>Đã sao chép đường dẫn</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              <span>Sao chép đường dẫn</span>
+                            </>
+                          )}
+                        </button>
+                        {copyStatus === 'fallback' && typeof window !== 'undefined' ? (
+                          <p className="break-all text-center font-mono text-[11px] text-[#602E19]">
+                            Sao chép thủ công: {window.location.origin}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
                   ) : null}
 

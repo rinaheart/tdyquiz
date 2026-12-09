@@ -15,7 +15,11 @@ import {
   FirebaseAuthService,
   type FirebaseAuthUserLike,
 } from '../../src/services/production/firebaseAuthService';
-import { resolveFirebaseClientConfig } from '../../src/services/production/firebaseClient';
+import {
+  detectInAppBrowser,
+  resolveFirebaseClientConfig,
+  shouldPreferRedirectAuth,
+} from '../../src/services/production/firebaseClient';
 import {
   createServices,
   resolveAppRuntimeMode,
@@ -557,4 +561,114 @@ test('validateWranglerProductionConfig rejects wildcard routes, zone_name mixing
   assert.equal(badPlaceholders.valid, false);
   assert.equal(badPlaceholders.errors.length >= 2, true);
 });
+
+test('FirebaseAuthService honors shouldPreferRedirectAuth for iOS/mobile while keeping popup for desktop', async () => {
+  assert.equal(
+    shouldPreferRedirectAuth({
+      userAgentOverride:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+      platformOverride: 'iPhone',
+      maxTouchPointsOverride: 5,
+      standaloneOverride: false,
+    }),
+    true,
+  );
+  assert.equal(
+    detectInAppBrowser(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Mobile/15E148 Zalo/24.05.01',
+    ),
+    'Zalo',
+  );
+
+  const calls: string[] = [];
+  const fakeClient = new ApiClient({
+    getToken: async () => 'tok-sv',
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          ok: true,
+          status: 'active',
+          email: 'sv@tdy.local',
+          user: {
+            id: 'u-sv',
+            email: 'sv@tdy.local',
+            displayName: 'SV',
+            role: 'student',
+            accessStatus: 'active',
+            classIds: ['cls-1'],
+          },
+        }),
+        { status: 200 },
+      ),
+  });
+
+  const mobileAuth = new FirebaseAuthService({
+    adapter: {
+      async getCurrentUser() {
+        return null;
+      },
+      async signInWithGooglePopup() {
+        calls.push('mobile-popup');
+        return {
+          uid: 'uid-sv',
+          email: 'sv@tdy.local',
+          displayName: 'SV',
+          async getIdToken() {
+            return 'tok-sv';
+          },
+        };
+      },
+      async signInWithGoogleRedirect() {
+        calls.push('mobile-redirect');
+      },
+      isSameOriginAuthDomain() {
+        return true;
+      },
+      shouldPreferRedirectAuth() {
+        return true;
+      },
+      async signOut() {},
+    },
+    apiClient: fakeClient,
+  });
+
+  const mobileResult = await mobileAuth.signInWithGoogle();
+  assert.equal(mobileResult, null);
+  assert.deepEqual(calls, ['mobile-redirect']);
+
+  const desktopAuth = new FirebaseAuthService({
+    adapter: {
+      async getCurrentUser() {
+        return null;
+      },
+      async signInWithGooglePopup() {
+        calls.push('desktop-popup');
+        return {
+          uid: 'uid-sv',
+          email: 'sv@tdy.local',
+          displayName: 'SV',
+          async getIdToken() {
+            return 'tok-sv';
+          },
+        };
+      },
+      async signInWithGoogleRedirect() {
+        calls.push('desktop-redirect');
+      },
+      isSameOriginAuthDomain() {
+        return true;
+      },
+      shouldPreferRedirectAuth() {
+        return false;
+      },
+      async signOut() {},
+    },
+    apiClient: fakeClient,
+  });
+
+  const desktopResult = await desktopAuth.signInWithGoogle();
+  assert.equal(desktopResult?.status, 'active');
+  assert.deepEqual(calls, ['mobile-redirect', 'desktop-popup']);
+});
+
 

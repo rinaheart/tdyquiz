@@ -15,8 +15,10 @@ import {
 } from '../../src/services/production/firebaseAuthService';
 import {
   createGoogleAuthProvider,
+  detectInAppBrowser,
   isSameOriginAuthDomain,
   resolveFirebaseClientConfig,
+  shouldPreferRedirectAuth,
   validateFirebaseAuthDomain,
 } from '../../src/services/production/firebaseClient';
 import {
@@ -82,6 +84,132 @@ test('createGoogleAuthProvider sets only prompt=select_account with no extra or 
   const provider = createGoogleAuthProvider();
   const customParams = provider.getCustomParameters();
   assert.deepEqual(customParams, { prompt: 'select_account' });
+});
+
+test('shouldPreferRedirectAuth returns true for iOS, iPadOS, Android mobile, and standalone PWA, and false for desktop browsers', () => {
+  const iphoneSafariUa =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+  const ipadDesktopModeUa =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
+  const androidChromeUa =
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+  const desktopChromeUa =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+  const desktopSafariUa =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
+
+  assert.equal(
+    shouldPreferRedirectAuth({
+      userAgentOverride: iphoneSafariUa,
+      platformOverride: 'iPhone',
+      maxTouchPointsOverride: 5,
+      standaloneOverride: false,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldPreferRedirectAuth({
+      userAgentOverride: ipadDesktopModeUa,
+      platformOverride: 'MacIntel',
+      maxTouchPointsOverride: 5,
+      standaloneOverride: false,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldPreferRedirectAuth({
+      userAgentOverride: androidChromeUa,
+      platformOverride: 'Linux armv8l',
+      maxTouchPointsOverride: 5,
+      standaloneOverride: false,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldPreferRedirectAuth({
+      userAgentOverride: desktopChromeUa,
+      platformOverride: 'Win32',
+      maxTouchPointsOverride: 0,
+      standaloneOverride: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldPreferRedirectAuth({
+      userAgentOverride: desktopSafariUa,
+      platformOverride: 'MacIntel',
+      maxTouchPointsOverride: 0,
+      standaloneOverride: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldPreferRedirectAuth({
+      userAgentOverride: desktopChromeUa,
+      platformOverride: 'Win32',
+      maxTouchPointsOverride: 0,
+      standaloneOverride: true,
+    }),
+    true,
+  );
+});
+
+test('detectInAppBrowser identifies Messenger, Zalo, Facebook, Instagram, and LINE while returning null for standard browsers', () => {
+  assert.equal(
+    detectInAppBrowser(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/21F79 [FBAN/MessengerForiOS;FBAV/460.0.0]',
+    ),
+    'Messenger',
+  );
+  assert.equal(
+    detectInAppBrowser(
+      'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36 [FB_IAB/Orca-Android;FBAV/450.0.0]',
+    ),
+    'Messenger',
+  );
+  assert.equal(
+    detectInAppBrowser(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Zalo/24.05.01',
+    ),
+    'Zalo',
+  );
+  assert.equal(
+    detectInAppBrowser(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/21F79 [FBAN/FBIOS;FBAV/460.0.0]',
+    ),
+    'Facebook',
+  );
+  assert.equal(
+    detectInAppBrowser(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/21F79 Instagram 312.0.0.22.109',
+    ),
+    'Instagram',
+  );
+  assert.equal(
+    detectInAppBrowser(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/21F79 Safari Line/14.2.0',
+    ),
+    'LINE',
+  );
+
+  assert.equal(
+    detectInAppBrowser(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+    ),
+    null,
+  );
+  assert.equal(
+    detectInAppBrowser(
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+    ),
+    null,
+  );
+  assert.equal(
+    detectInAppBrowser(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 OnlineReader/1.0 Chrome/126.0.0.0 Safari/537.36',
+    ),
+    null,
+  );
 });
 
 test('isFirebaseAuthHelperPath & buildUpstreamFirebaseAuthUrl enforce strict path and projectId confinement', () => {
@@ -462,7 +590,10 @@ test('FirebaseAuthService resolves getRedirectResult on startup, captures redire
     assert.equal(sessionAfterError, null);
     const errMsg = failedRedirectService.consumeAuthError();
     assert.ok(errMsg);
-    assert.match(errMsg, /sessionStorage\/cookies/i);
+    assert.match(errMsg, /bộ nhớ phiên/i);
+    assert.match(errMsg, /Messenger\/Zalo/i);
+    assert.match(errMsg, /Safari \(iPhone\)/i);
+    assert.match(errMsg, /Chrome \(Android\)/i);
     assert.equal(failedRedirectService.consumeAuthError(), null);
     assert.equal(JSON.stringify(warnCalls).includes('SECRET_JWT'), false);
   } finally {
@@ -561,6 +692,75 @@ test('FirebaseAuthService resolves getRedirectResult on startup, captures redire
   assert.equal(pwaRes, null);
   assert.equal(pwaPopupCalled, false);
   assert.equal(pwaRedirectCalled, true);
+
+  // 5b. Mobile Safari (non-PWA) on SAME-ORIGIN authDomain uses signInWithRedirect when shouldPreferRedirectAuth() is true
+  let mobilePopupCalled = false;
+  let mobileRedirectCalled = false;
+  const mobileSafariService = new FirebaseAuthService({
+    adapter: {
+      async getCurrentUser() {
+        return null;
+      },
+      async signInWithGooglePopup() {
+        mobilePopupCalled = true;
+        return makeStudentUser('uid-ios', 'ios@tdy.local');
+      },
+      async signInWithGoogleRedirect() {
+        mobileRedirectCalled = true;
+      },
+      isSameOriginAuthDomain() {
+        return true;
+      },
+      isStandalonePwa() {
+        return false;
+      },
+      shouldPreferRedirectAuth() {
+        return true;
+      },
+      async signOut() {},
+    },
+    apiClient: makeMockApiClient('ios@tdy.local'),
+  });
+
+  const mobileRes = await mobileSafariService.signInWithGoogle();
+  assert.equal(mobileRes, null);
+  assert.equal(mobilePopupCalled, false);
+  assert.equal(mobileRedirectCalled, true);
+
+  // 5c. Desktop browser on SAME-ORIGIN authDomain keeps signInWithPopup when shouldPreferRedirectAuth() is false
+  let desktopPopupCalled = false;
+  let desktopRedirectCalled = false;
+  const desktopService = new FirebaseAuthService({
+    adapter: {
+      async getCurrentUser() {
+        return null;
+      },
+      async signInWithGooglePopup() {
+        desktopPopupCalled = true;
+        return makeStudentUser('uid-desk', 'desk@tdy.local');
+      },
+      async signInWithGoogleRedirect() {
+        desktopRedirectCalled = true;
+      },
+      isSameOriginAuthDomain() {
+        return true;
+      },
+      isStandalonePwa() {
+        return false;
+      },
+      shouldPreferRedirectAuth() {
+        return false;
+      },
+      async signOut() {},
+    },
+    apiClient: makeMockApiClient('desk@tdy.local'),
+  });
+
+  const desktopRes = await desktopService.signInWithGoogle();
+  assert.equal(desktopRes?.status, 'active');
+  assert.equal(desktopRes?.email, 'desk@tdy.local');
+  assert.equal(desktopPopupCalled, true);
+  assert.equal(desktopRedirectCalled, false);
 
   // 6. Error mapping covers unauthorized-domain and cancelled login cleanly
   assert.match(

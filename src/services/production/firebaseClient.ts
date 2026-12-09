@@ -128,6 +128,78 @@ export function isStandalonePwaDisplayMode(): boolean {
   return matchesStandaloneMedia || iosStandalone;
 }
 
+export interface RedirectAuthEnvOverrides {
+  userAgentOverride?: string;
+  platformOverride?: string;
+  maxTouchPointsOverride?: number;
+  standaloneOverride?: boolean;
+}
+
+/**
+ * Returns true when full-page same-origin redirect OAuth should be preferred over popup:
+ * - Installed standalone PWA mode
+ * - iOS / iPadOS browsers (including iPad desktop-class Safari reporting MacIntel + touch points)
+ * - Mobile browsers where popups frequently open isolated tabs or lose window.opener/sessionStorage
+ */
+export function shouldPreferRedirectAuth(
+  overrides?: RedirectAuthEnvOverrides,
+): boolean {
+  const isStandalone =
+    overrides?.standaloneOverride ?? isStandalonePwaDisplayMode();
+  if (isStandalone) {
+    return true;
+  }
+
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+  const ua = overrides?.userAgentOverride ?? nav?.userAgent ?? '';
+  const platform = overrides?.platformOverride ?? nav?.platform ?? '';
+  const maxTouchPoints =
+    overrides?.maxTouchPointsOverride ?? nav?.maxTouchPoints ?? 0;
+
+  const isIos =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (platform === 'MacIntel' && maxTouchPoints > 1);
+  if (isIos) {
+    return true;
+  }
+
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+    ua,
+  );
+}
+
+/**
+ * Detects common embedded in-app browsers (especially Vietnam chat/social apps)
+ * where OAuth sessions break if users switch to Safari/Chrome mid-flow.
+ */
+export function detectInAppBrowser(userAgentOverride?: string): string | null {
+  const ua =
+    userAgentOverride ??
+    (typeof navigator !== 'undefined' ? navigator.userAgent : '') ??
+    '';
+  if (!ua) {
+    return null;
+  }
+
+  if (/Zalo/i.test(ua)) {
+    return 'Zalo';
+  }
+  if (/Messenger|FBAN\/Messenger|Orca-Android/i.test(ua)) {
+    return 'Messenger';
+  }
+  if (/Instagram/i.test(ua)) {
+    return 'Instagram';
+  }
+  if (/(?:^|[\s/;(])Line(?:\/|[\s;)]|$)/i.test(ua)) {
+    return 'LINE';
+  }
+  if (/FBAN|FBAV|FB_IAB/i.test(ua)) {
+    return 'Facebook';
+  }
+
+  return null;
+}
+
 export function getFirebaseApp(): FirebaseApp {
   if (getApps().length > 0) {
     return getApp();

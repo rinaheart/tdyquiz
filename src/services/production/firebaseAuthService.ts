@@ -19,6 +19,7 @@ import {
   getFirebaseAuth,
   isSameOriginAuthDomain,
   isStandalonePwaDisplayMode,
+  shouldPreferRedirectAuth,
 } from './firebaseClient';
 
 export interface FirebaseAuthUserLike {
@@ -38,6 +39,7 @@ export interface FirebaseAuthAdapter {
   signInWithGoogleRedirect?(): Promise<void>;
   isSameOriginAuthDomain?(): boolean;
   isStandalonePwa?(): boolean;
+  shouldPreferRedirectAuth?(): boolean;
   signOut(): Promise<void>;
 }
 
@@ -70,7 +72,7 @@ export function mapFirebaseAuthError(err: unknown): {
       return {
         code,
         message:
-          'Trình duyệt đang chặn hoặc đã xóa bộ nhớ phiên (sessionStorage/cookies) cần thiết cho đăng nhập Google. Vui lòng tắt chế độ ẩn danh/chặn cookie hoặc mở bằng Chrome/Samsung Internet rồi thử lại.',
+          'Phiên đăng nhập Google bị gián đoạn do trình duyệt chặn bộ nhớ phiên hoặc mở từ ứng dụng chat (Messenger/Zalo). Vui lòng mở trực tiếp trang này bằng Safari (iPhone) hoặc Chrome (Android), tắt chế độ ẩn danh rồi thử lại.',
       };
     case 'auth/unauthorized-domain':
       return {
@@ -204,6 +206,9 @@ function createDefaultFirebaseAuthAdapter(): FirebaseAuthAdapter {
     },
     isStandalonePwa() {
       return isStandalonePwaDisplayMode();
+    },
+    shouldPreferRedirectAuth() {
+      return shouldPreferRedirectAuth();
     },
     async signOut() {
       const auth = getFirebaseAuth();
@@ -502,12 +507,15 @@ export class FirebaseAuthService implements IAuthService {
     const canUseSameOriginRedirect =
       Boolean(this.adapter.signInWithGoogleRedirect) &&
       Boolean(this.adapter.isSameOriginAuthDomain?.());
-    const isStandalonePwa = Boolean(this.adapter.isStandalonePwa?.());
+    const preferRedirect = Boolean(
+      this.adapter.shouldPreferRedirectAuth?.() ??
+        this.adapter.isStandalonePwa?.(),
+    );
 
-    // In installed standalone PWA mode with same-origin /__/auth/* proxy active,
-    // full-page redirect keeps OAuth inside the app's storage partition instead of
-    // breaking out into an isolated browser tab.
-    if (canUseSameOriginRedirect && isStandalonePwa) {
+    // On iOS/mobile browsers and standalone PWA mode with same-origin /__/auth/* proxy active,
+    // full-page redirect keeps OAuth inside a single tab and storage partition instead of
+    // breaking out into a popup/new tab that loses sessionStorage or window.opener.
+    if (canUseSameOriginRedirect && preferRedirect) {
       try {
         await this.adapter.signInWithGoogleRedirect!();
         return null;
