@@ -582,7 +582,7 @@ export function CourseSectionsTab({
                 <button
                   type="button"
                   onClick={() => setUnassignedOnly((prev) => !prev)}
-                  className={`inline-flex min-h-[32px] items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                  className={`inline-flex min-h-[44px] items-center rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors sm:min-h-[32px] sm:px-2.5 sm:py-0.5 ${
                     unassignedOnly
                       ? 'border-[#602E19] bg-[#FFF3EE] text-[#602E19]'
                       : 'border-[#BEC9C6] bg-[#F8FAF8] text-[#3F4947] hover:bg-[#F2F4F2]'
@@ -643,7 +643,7 @@ export function CourseSectionsTab({
                           type="button"
                           onClick={() => setPendingDeleteSection(sec)}
                           aria-label={`Xóa ${sec.code}`}
-                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#A30E0E] hover:bg-white"
+                          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#A30E0E] hover:bg-white sm:h-9 sm:w-9"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -676,13 +676,13 @@ export function CourseSectionsTab({
                   </span>
                   <Link
                     to={`/teacher/sections/${encodeURIComponent(selectedSection.id)}`}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-1.5 text-xs font-semibold text-[#191C1C] hover:bg-[#F2F4F2] whitespace-nowrap"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-1.5 text-xs font-semibold text-[#191C1C] hover:bg-[#F2F4F2] whitespace-nowrap sm:min-h-[40px]"
                   >
                     Mở Section Hub
                   </Link>
                   <Link
                     to={`/teacher/analytics?sectionId=${encodeURIComponent(selectedSection.id)}`}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#00443E]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#00443E] hover:bg-[#CAE5E0]/50 whitespace-nowrap"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#00443E]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#00443E] hover:bg-[#CAE5E0]/50 whitespace-nowrap sm:min-h-[40px]"
                   >
                     <BarChart3 className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
                     Xem tiến độ LHP
@@ -691,7 +691,7 @@ export function CourseSectionsTab({
                     <button
                       type="button"
                       onClick={() => setEnrollModalOpen(true)}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#00443E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5D56] whitespace-nowrap"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#00443E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5D56] whitespace-nowrap sm:min-h-[40px]"
                     >
                       <UserPlus className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
                       Gán SV từ Lớp SV
@@ -701,13 +701,13 @@ export function CourseSectionsTab({
               </div>
 
               {/* Giảng viên phụ trách LHP (RBAC v2: sectionRole + expiresAt) */}
-              <div className="rounded-lg border border-[#BEC9C6]/80 bg-[#F8FAF8] p-3 space-y-2.5 sm:p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+              <div className="rounded-lg border border-[#BEC9C6]/80 bg-[#F8FAF8] p-3.5 space-y-3">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
                     <p className="text-xs font-bold text-[#00443E]">
                       Phân quyền Giảng viên theo LHP (Vai trò &amp; Thời hạn)
                     </p>
-                    <p className="text-[11px] text-[#3F4947]">
+                    <p className="mt-0.5 text-[11px] leading-snug text-[#3F4947]">
                       {isOwner
                         ? 'Chọn giảng viên, vai trò (Phụ trách chính / Trợ giảng / Chỉ xem) và ngày hết hạn hiệu lực nếu có.'
                         : 'Danh sách giảng viên được phân công phụ trách LHP.'}
@@ -755,7 +755,7 @@ export function CourseSectionsTab({
                           })
                           .finally(() => setSavingTeachers(false));
                       }}
-                      className="inline-flex min-h-[36px] items-center rounded-lg bg-[#00443E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center rounded-lg bg-[#00443E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50 sm:min-h-[36px] sm:w-auto sm:py-1.5"
                     >
                       {savingTeachers ? 'Đang lưu…' : 'Lưu phân quyền GV'}
                     </button>
@@ -768,7 +768,7 @@ export function CourseSectionsTab({
                       Chưa có tài khoản Giảng viên hoạt động nào trong hệ thống.
                     </p>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="space-y-2.5">
                       {teachers.map((t) => {
                         const draft = teacherDrafts[t.id] ?? {
                           assigned: false,
@@ -778,13 +778,13 @@ export function CourseSectionsTab({
                         return (
                           <div
                             key={t.id}
-                            className={`flex flex-col gap-2 rounded-lg border p-2.5 sm:flex-row sm:items-center sm:justify-between ${
+                            className={`flex flex-col gap-2.5 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between ${
                               draft.assigned
                                 ? 'border-[#00443E]/40 bg-white'
                                 : 'border-[#ECEEED] bg-white/70'
                             }`}
                           >
-                            <label className="flex min-h-[36px] min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                            <label className="flex min-h-[44px] min-w-0 flex-1 cursor-pointer items-center gap-2.5 sm:min-h-[36px]">
                               <input
                                 type="checkbox"
                                 checked={draft.assigned}
@@ -797,7 +797,7 @@ export function CourseSectionsTab({
                                     },
                                   }))
                                 }
-                                className="h-4 w-4 shrink-0 rounded border-[#BEC9C6] text-[#00443E]"
+                                className="h-5 w-5 shrink-0 rounded border-[#BEC9C6] text-[#00443E] sm:h-4 sm:w-4"
                               />
                               <div className="min-w-0">
                                 <p className="truncate text-xs font-semibold text-[#191C1C]">
@@ -810,7 +810,7 @@ export function CourseSectionsTab({
                             </label>
 
                             {draft.assigned ? (
-                              <div className="flex flex-wrap items-center gap-2">
+                              <div className="grid grid-cols-1 gap-2 border-t border-[#ECEEED] pt-2.5 sm:flex sm:flex-wrap sm:items-center sm:border-t-0 sm:pt-0">
                                 <select
                                   aria-label={`Vai trò LHP cho ${t.displayName}`}
                                   value={draft.sectionRole}
@@ -823,7 +823,7 @@ export function CourseSectionsTab({
                                       },
                                     }))
                                   }
-                                  className="min-h-[36px] rounded-md border border-[#BEC9C6] bg-[#F8FAF8] px-2.5 py-1 text-xs font-medium text-[#191C1C]"
+                                  className="min-h-[44px] w-full rounded-md border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-1.5 text-xs font-medium text-[#191C1C] sm:min-h-[36px] sm:w-auto sm:px-2.5 sm:py-1"
                                 >
                                   <option value="lead">Phụ trách chính (Lead)</option>
                                   <option value="assistant">Trợ giảng (Assistant)</option>
@@ -843,7 +843,7 @@ export function CourseSectionsTab({
                                     }))
                                   }
                                   title="Để trống nếu không giới hạn thời hạn"
-                                  className="min-h-[36px] rounded-md border border-[#BEC9C6] bg-[#F8FAF8] px-2 py-1 text-xs text-[#191C1C]"
+                                  className="min-h-[44px] w-full rounded-md border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-1.5 text-xs text-[#191C1C] sm:min-h-[36px] sm:w-auto sm:px-2 sm:py-1"
                                 />
                               </div>
                             ) : null}
@@ -906,7 +906,7 @@ export function CourseSectionsTab({
                               );
                             })
                         }
-                        className="inline-flex min-h-[32px] shrink-0 items-center rounded-lg border border-[#00443E] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#00443E] hover:bg-[#CAE5E0] whitespace-nowrap"
+                        className="inline-flex min-h-[44px] shrink-0 items-center rounded-lg border border-[#00443E] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#00443E] hover:bg-[#CAE5E0] whitespace-nowrap sm:min-h-[32px]"
                       >
                         Mở tất cả bài
                       </button>
@@ -944,7 +944,7 @@ export function CourseSectionsTab({
                               ? `${lesson.lessonCode} - ${lesson.lessonName} (Đang khóa ở cấp Học phần)`
                               : `${lesson.lessonCode} - ${lesson.lessonName}`
                           }
-                          className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${courseLocked
+                          className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors sm:min-h-[36px] ${courseLocked
                             ? 'cursor-not-allowed border-[#BEC9C6]/70 bg-[#F2F4F2] text-[#3F4947] opacity-65'
                             : unlocked
                               ? 'border-[#00443E] bg-[#00443E] text-white'
@@ -1034,7 +1034,7 @@ export function CourseSectionsTab({
                                     onClick={() =>
                                       void handleResetEnrollmentTopicAccess(enr)
                                     }
-                                    className="inline-flex min-h-[32px] items-center rounded-md px-2 text-[11px] font-semibold text-[#00443E] underline"
+                                    className="inline-flex min-h-[44px] items-center rounded-md px-2 text-[11px] font-semibold text-[#00443E] underline sm:min-h-[32px]"
                                   >
                                     Đặt lại mặc định LHP
                                   </button>
@@ -1070,7 +1070,7 @@ export function CourseSectionsTab({
                                         )
                                       }
                                       aria-label={`${lesson.lessonCode} ${blockedByParent ? lockLabel : isTopicUnlocked ? 'đang mở' : 'đang khóa'}`}
-                                      className={`flex min-h-[40px] flex-col items-start justify-center rounded-lg border px-2 py-1.5 text-left transition-colors ${blockedByParent
+                                      className={`flex min-h-[44px] flex-col items-start justify-center rounded-lg border px-2 py-1.5 text-left transition-colors ${blockedByParent
                                         ? lesson.isLocked
                                           ? 'cursor-not-allowed border-[#FFDAD6] bg-[#FFDAD6]/60 text-[#93000A]'
                                           : 'cursor-not-allowed border-[#BEC9C6] bg-[#F2F4F2] text-[#3F4947]'

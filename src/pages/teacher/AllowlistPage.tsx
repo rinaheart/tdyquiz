@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Filter,
   ListPlus,
   Lock,
   LockOpen,
@@ -44,6 +47,7 @@ export function AllowlistPage() {
   const [classFilter, setClassFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | AccessStatus>('all');
   const [page, setPage] = useState(1);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Single Add / Edit Modal state
   const [formOpen, setFormOpen] = useState(false);
@@ -269,38 +273,46 @@ export function AllowlistPage() {
     }
   };
 
+  const activeFilterCount =
+    (classFilter !== 'all' ? 1 : 0) + (statusFilter !== 'all' ? 1 : 0);
+
   return (
-    <AppShell pageTitle="Accept List">
-      <div className="space-y-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-xl">
-            <h1 className="text-2xl font-bold tracking-tight text-[#191C1C]">
+    <AppShell
+      pageTitle="Accept List"
+      mobileBackTo={user?.role === 'owner' ? '/owner' : '/teacher'}
+      mobileBackLabel={user?.role === 'owner' ? 'Hệ thống' : 'Bảng điều khiển'}
+      compactMainPadding
+    >
+      <div className="min-w-0 space-y-4 sm:space-y-6">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-xl min-w-0">
+            <h1 className="font-display text-xl font-bold tracking-tight text-[#191C1C] sm:text-2xl">
               Quản lý Accept List
             </h1>
-            <p className="mt-1 text-sm text-[#3F4947]">
+            <p className="mt-1 hidden text-sm text-[#3F4947] sm:block">
               Email được chuẩn hóa (trim + lowercase) trước khi kiểm tra trùng
               lặp. Hỗ trợ Gmail và Google Workspace.
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap gap-2 sm:flex-nowrap">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:flex-nowrap">
             <button
               type="button"
               onClick={() => {
                 setBulkRawText('');
                 setBulkOpen(true);
               }}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#BEC9C6] bg-white px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8] whitespace-nowrap"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8] whitespace-nowrap sm:gap-2 sm:px-4 sm:text-sm"
             >
-              <ListPlus className="h-4 w-4" aria-hidden="true" />
+              <ListPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
               Thêm nhiều email
             </button>
             <button
               type="button"
               onClick={openAddModal}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] whitespace-nowrap"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-3 py-2 text-xs font-semibold text-white hover:bg-[#0B5D56] whitespace-nowrap sm:gap-2 sm:px-4 sm:text-sm"
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
               Thêm email
             </button>
           </div>
@@ -318,71 +330,100 @@ export function AllowlistPage() {
 
         {error ? <ErrorState message={error} /> : null}
 
-        {/* Search & Filter Controls */}
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative flex-1 lg:max-w-sm">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F4947]"
-              aria-hidden="true"
-            />
-            <label htmlFor="allowlist-search" className="sr-only">
-              Tìm theo email, họ tên hoặc mã sinh viên
-            </label>
-            <input
-              id="allowlist-search"
-              name="search"
-              type="search"
-              spellCheck={false}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm email, họ tên, mã sinh viên…"
-              className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white pl-9 pr-3 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/25 sm:text-sm"
-            />
-          </div>
+        {/* Search & Filter Controls — Compact 1-row on mobile with collapsible filter panel */}
+        <div className="rounded-xl border border-[#BEC9C6]/75 bg-white p-3.5 sm:p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center gap-2 lg:flex-1 lg:max-w-sm">
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F4947]"
+                  aria-hidden="true"
+                />
+                <label htmlFor="allowlist-search" className="sr-only">
+                  Tìm theo email, họ tên hoặc mã sinh viên
+                </label>
+                <input
+                  id="allowlist-search"
+                  name="search"
+                  type="search"
+                  spellCheck={false}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm email, họ tên, mã sinh viên…"
+                  className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] pl-9 pr-3 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/25 sm:text-sm"
+                />
+              </div>
 
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-            <label htmlFor="allowlist-class-filter" className="sr-only">
-              Lọc theo lớp
-            </label>
-            <select
-              id="allowlist-class-filter"
-              value={classFilter}
-              onChange={(e) => setClassFilter(e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:w-auto sm:text-sm"
-            >
-              <option value="all">Tất cả lớp</option>
-              {classes.map((cls) => (
-                <option key={cls.id} value={cls.id}>
-                  {cls.code} — {cls.name}
-                </option>
-              ))}
-            </select>
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                aria-expanded={mobileFiltersOpen}
+                className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap sm:hidden ${
+                  mobileFiltersOpen || activeFilterCount > 0
+                    ? 'border-[#00443E] bg-[#CAE5E0] text-[#00443E]'
+                    : 'border-[#BEC9C6] bg-white text-[#191C1C] hover:bg-[#F8FAF8]'
+                }`}
+              >
+                <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Bộ lọc{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+                </span>
+                {mobileFiltersOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+              </button>
+            </div>
 
             <div
-              className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-lg bg-[#F2F4F2] p-1 sm:w-auto"
-              role="group"
-              aria-label="Lọc theo trạng thái tài khoản"
+              className={`${
+                mobileFiltersOpen ? 'flex' : 'hidden'
+              } flex-col gap-2.5 sm:flex sm:flex-row sm:flex-wrap sm:items-center`}
             >
-              {(
-                [
-                  ['all', 'Tất cả'],
-                  ['active', 'Hoạt động'],
-                  ['pending', 'Chờ duyệt'],
-                  ['blocked', 'Bị khóa'],
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setStatusFilter(val)}
-                  className={`min-h-[40px] shrink-0 snap-start rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${statusFilter === val
-                      ? 'bg-[#00443E] text-white shadow-xs'
-                      : 'text-[#3F4947] hover:text-[#191C1C]'
-                    }`}
-                >
-                  {label}
-                </button>
-              ))}
+              <label htmlFor="allowlist-class-filter" className="sr-only">
+                Lọc theo lớp
+              </label>
+              <select
+                id="allowlist-class-filter"
+                value={classFilter}
+                onChange={(e) => setClassFilter(e.target.value)}
+                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:w-auto sm:text-sm"
+              >
+                <option value="all">Tất cả lớp</option>
+                {classes.map((cls) => (
+                  <option key={cls.id} value={cls.id}>
+                    {cls.code} — {cls.name}
+                  </option>
+                ))}
+              </select>
+
+              <div
+                className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-lg bg-[#F2F4F2] p-1 sm:w-auto"
+                role="group"
+                aria-label="Lọc theo trạng thái tài khoản"
+              >
+                {(
+                  [
+                    ['all', 'Tất cả'],
+                    ['active', 'Hoạt động'],
+                    ['pending', 'Chờ duyệt'],
+                    ['blocked', 'Bị khóa'],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setStatusFilter(val)}
+                    className={`min-h-[44px] shrink-0 snap-start rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap sm:min-h-[40px] ${statusFilter === val
+                        ? 'bg-[#00443E] text-white shadow-xs'
+                        : 'text-[#3F4947] hover:text-[#191C1C]'
+                      }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -509,16 +550,17 @@ export function AllowlistPage() {
               </table>
             </div>
 
-            {/* Mobile List */}
+            {/* Mobile List — Clean 3-Line Cards */}
             <div className="divide-y divide-[#ECEEED] md:hidden">
               {pagedAllowlist.items.map((entry) => {
                 const isSelf = entry.email === user?.email;
                 const cls = classMap.get(entry.classId);
                 return (
-                  <div key={entry.id} className="p-4">
+                  <div key={entry.id} className="p-3.5 space-y-2">
+                    {/* Line 1: Name/Email + Colored Status Badge */}
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#191C1C]">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-[#191C1C]">
                           {entry.displayName}
                         </p>
                         <p className="truncate font-mono text-xs text-[#3F4947]">
@@ -526,31 +568,52 @@ export function AllowlistPage() {
                         </p>
                       </div>
                       <span
-                        className={`text-xs font-semibold whitespace-nowrap ${entry.status === 'active'
-                            ? 'text-[#00443E]'
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+                          entry.status === 'active'
+                            ? 'bg-[#CAE5E0] text-[#00443E]'
                             : entry.status === 'pending'
-                              ? 'text-[#602E19]'
-                              : 'text-[#A30E0E]'
-                          }`}
+                              ? 'bg-[#FFF3EE] text-[#602E19]'
+                              : 'bg-[#FFDAD6] text-[#93000A]'
+                        }`}
                       >
                         {getAccessStatusLabel(entry.status)}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-xs text-[#3F4947]">
-                      {cls?.code ?? entry.classId}
-                      {entry.studentCode ? ` · ${entry.studentCode}` : ''} ·{' '}
-                      {entry.role === 'owner'
-                        ? 'Owner'
-                        : entry.role === 'teacher'
-                          ? 'Giảng viên'
-                          : 'Sinh viên'}
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
+
+                    {/* Line 2: Class · Student Code · Role · Approved Date */}
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-[#3F4947]">
+                      <span className="font-medium text-[#191C1C]">
+                        {cls?.code ?? entry.classId}
+                        {entry.studentCode ? (
+                          <>
+                            {' · '}
+                            <span className="font-mono text-[#3F4947] tabular-nums">
+                              {entry.studentCode}
+                            </span>
+                          </>
+                        ) : null}
+                        {' · '}
+                        <span className="text-[#3F4947]">
+                          {entry.role === 'owner'
+                            ? 'Owner'
+                            : entry.role === 'teacher'
+                              ? 'Giảng viên'
+                              : 'Sinh viên'}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[11px] tabular-nums text-[#3F4947]">
+                        {formatDateTimeVi(entry.approvedAt)}
+                      </span>
+                    </div>
+
+                    {/* Line 3: Compact 44px Action Buttons */}
+                    <div className="flex flex-wrap gap-2 pt-0.5">
                       <button
                         type="button"
                         onClick={() => openEditModal(entry)}
-                        className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3.5 text-xs font-medium text-[#191C1C]"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3.5 text-xs font-semibold text-[#191C1C] hover:bg-[#F8FAF8]"
                       >
+                        <Pencil className="h-3.5 w-3.5 text-[#3F4947]" aria-hidden="true" />
                         Sửa
                       </button>
                       {!isSelf ? (
@@ -558,19 +621,30 @@ export function AllowlistPage() {
                           <button
                             type="button"
                             onClick={() => void handleToggleBlock(entry)}
-                            className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3.5 text-xs font-medium text-[#191C1C]"
+                            className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border bg-white px-3.5 text-xs font-semibold ${
+                              entry.status === 'active'
+                                ? 'border-[#602E19]/40 text-[#602E19] hover:bg-[#FFF3EE]'
+                                : 'border-[#00443E]/40 text-[#00443E] hover:bg-[#CAE5E0]'
+                            }`}
                           >
-                            {entry.status === 'active'
-                              ? 'Khóa'
-                              : entry.status === 'pending'
-                                ? 'Duyệt'
-                                : 'Kích hoạt lại'}
+                            {entry.status === 'active' ? (
+                              <>
+                                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                                Khóa
+                              </>
+                            ) : (
+                              <>
+                                <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                                {entry.status === 'pending' ? 'Duyệt' : 'Kích hoạt lại'}
+                              </>
+                            )}
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(entry)}
-                            className="min-h-[44px] rounded-lg border border-[#A30E0E] px-3.5 text-xs font-medium text-[#A30E0E]"
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#A30E0E]/60 bg-white px-3.5 text-xs font-semibold text-[#A30E0E] hover:bg-[#FFDAD6]"
                           >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             Xóa
                           </button>
                         </>
