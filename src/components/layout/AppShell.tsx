@@ -216,6 +216,10 @@ interface AppShellProps {
   mobileBackLabel?: string;
   /** Optional custom mobile top bar (e.g. distraction-free quiz runner header) */
   mobileTopBar?: React.ReactNode;
+  /** Collapse the fixed desktop left sidebar for distraction-free focus screens */
+  collapseDesktopSidebar?: boolean;
+  /** Use compact top padding inside main content area (ideal for focus quiz / single-question views) */
+  compactMainPadding?: boolean;
 }
 
 export function AppShell({
@@ -225,6 +229,8 @@ export function AppShell({
   mobileBackTo,
   mobileBackLabel = 'Quay lại',
   mobileTopBar,
+  collapseDesktopSidebar = false,
+  compactMainPadding = false,
 }: AppShellProps) {
   const { user, session, isDemoMode, syncProfileEmail, signOut } =
     useAppServices();
@@ -284,10 +290,11 @@ export function AppShell({
   return (
     <div className="min-h-screen overflow-x-clip bg-[#F8FAF8] text-[#191C1C] lg:flex">
       {/* Desktop Sidebar */}
-      <aside
-        aria-label="Thanh điều hướng chính"
-        className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[#BEC9C6]/60 lg:bg-white"
-      >
+      {!collapseDesktopSidebar ? (
+        <aside
+          aria-label="Thanh điều hướng chính"
+          className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[#BEC9C6]/60 lg:bg-white"
+        >
         <div className="border-b border-[#BEC9C6]/50 px-5 py-4">
           <div className="flex items-center justify-between gap-2">
             <Link
@@ -386,9 +393,14 @@ export function AppShell({
           </div>
         </div>
       </aside>
+      ) : null}
 
       {/* Main Column */}
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-64">
+      <div
+        className={`flex min-h-screen min-w-0 flex-1 flex-col ${
+          collapseDesktopSidebar ? '' : 'lg:pl-64'
+        }`}
+      >
         {/* Mobile Top App Bar (Stitch h-16, px-5 page-margin) */}
         {mobileTopBar ? (
           <header className="sticky top-0 z-30 border-b border-[#BEC9C6]/50 bg-[#F8FAF8]/95 pt-safe backdrop-blur-md lg:hidden">
@@ -444,9 +456,13 @@ export function AppShell({
         )}
 
         <main
-          className={`mx-auto w-full min-w-0 max-w-5xl flex-1 px-5 py-6 sm:px-6 lg:px-8 lg:py-8 ${
+          className={`mx-auto w-full min-w-0 max-w-5xl flex-1 ${
+            compactMainPadding
+              ? 'px-4 pt-3 sm:px-6 sm:pt-4 lg:px-8 lg:pt-5'
+              : 'px-5 py-6 sm:px-6 lg:px-8 lg:py-8'
+          } ${
             hideMobileNav
-              ? 'pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] lg:pb-12'
+              ? 'pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] lg:pb-10'
               : 'pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:pb-12'
           }`}
         >

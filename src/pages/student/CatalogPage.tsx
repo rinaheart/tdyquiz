@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
-  ArrowRight,
-  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -48,6 +46,9 @@ export function CatalogPage() {
   const [statusFilter, setStatusFilter] = useState<StudyStatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [collapsedCourseIds, setCollapsedCourseIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [expandedExamScopeIds, setExpandedExamScopeIds] = useState<Set<string>>(
     () => new Set(),
   );
   const [examCountByCourse, setExamCountByCourse] = useState<
@@ -201,6 +202,18 @@ export function CatalogPage() {
     });
   };
 
+  const toggleExamScope = (courseId: string) => {
+    setExpandedExamScopeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(courseId)) {
+        next.delete(courseId);
+      } else {
+        next.add(courseId);
+      }
+      return next;
+    });
+  };
+
   const handleStartCourseExam = async (courseId: string) => {
     const questionCount = examCountByCourse[courseId] ?? 20;
     setExamErrorByCourse((prev) => {
@@ -236,67 +249,72 @@ export function CatalogPage() {
           ? 'Khóa học — Kiểm tra'
           : 'Khóa học — Ôn tập'
       }
+      compactMainPadding
     >
-      <div className="min-w-0 space-y-5 sm:space-y-6">
-        {/* Page Header (chuyển đổi giữa Ôn tập / Kiểm tra thực hiện qua thanh điều hướng chính) */}
-        <div className="rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs sm:p-6">
+      <div className="min-w-0 space-y-4 sm:space-y-5">
+        {/* Compact Page Header */}
+        <header className="flex flex-wrap items-baseline justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#00443E]">
-              Khóa học · Học phần trực tuyến
-            </p>
-            <h1 className="mt-1 font-display text-[24px] font-bold leading-tight tracking-[-0.02em] text-[#191C1C] sm:text-[32px]">
+            <h1 className="font-display text-xl font-bold tracking-tight text-[#191C1C] sm:text-2xl">
               {activeMode === 'exam'
-                ? 'Kiểm tra tổng hợp theo học phần'
+                ? 'Kiểm tra tổng hợp'
                 : 'Ôn tập theo bài học'}
             </h1>
-            <p className="mt-1.5 text-sm text-[#3F4947]">
+            <p className="mt-0.5 hidden text-xs text-[#3F4947] sm:block">
               {activeMode === 'exam'
-                ? 'Tự tạo đề kiểm tra 20 câu hoặc 30 câu rút ngẫu nhiên từ tất cả bài học đã được giảng viên duyệt mở khóa.'
-                : 'Hệ thống hóa chương trình học, xem tóm tắt lý thuyết và luyện tập câu hỏi theo từng bài học đã được cấp quyền.'}
+                ? 'Tạo nhanh đề kiểm tra 20 hoặc 30 câu ngẫu nhiên từ các bài đã mở khóa.'
+                : 'Chọn bài học để xem trọng tâm và luyện tập câu hỏi trắc nghiệm.'}
             </p>
           </div>
-        </div>
+          {courses.length > 0 ? (
+            <span className="font-mono text-xs font-medium text-[#3F4947] tabular-nums">
+              {courses.length} học phần
+            </span>
+          ) : null}
+        </header>
 
-        {/* Search & Course Filters */}
-        <div className="space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            {/* Segmented course selector */}
-            <div className="relative min-w-0 sm:max-w-full">
+        {/* Compact Filter Bar */}
+        <div className="space-y-2.5">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            {/* Course Selector Pills */}
+            {courses.length > 1 ? (
               <div
-                className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-md border border-[#BEC9C6]/65 bg-[#F2F4F2] p-1"
+                className="no-scrollbar flex w-full max-w-full snap-x items-center gap-1 overflow-x-auto rounded-lg border border-[#BEC9C6]/65 bg-[#F2F4F2] p-1 sm:w-auto"
                 role="group"
                 aria-label="Lọc theo khóa học"
               >
                 <button
                   type="button"
                   onClick={() => handleSelectCourseFilter('all')}
-                  className={`min-h-[38px] shrink-0 snap-start rounded px-3.5 py-1.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${selectedCourseId === 'all'
-                      ? 'bg-white text-[#00443E] shadow-xs'
+                  className={`min-h-[38px] shrink-0 snap-start rounded-md px-3 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
+                    selectedCourseId === 'all'
+                      ? 'bg-white text-[#00443E]'
                       : 'text-[#3F4947] hover:text-[#191C1C]'
-                    }`}
+                  }`}
                 >
-                  Tất cả học phần
+                  Tất cả
                 </button>
                 {courses.map((course) => (
                   <button
                     key={course.id}
                     type="button"
                     onClick={() => handleSelectCourseFilter(course.id)}
-                    className={`min-h-[38px] shrink-0 snap-start rounded px-3.5 py-1.5 font-mono text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${selectedCourseId === course.id
-                        ? 'bg-white text-[#00443E] shadow-xs'
+                    className={`min-h-[38px] shrink-0 snap-start rounded-md px-3 font-mono text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
+                      selectedCourseId === course.id
+                        ? 'bg-white text-[#00443E]'
                         : 'text-[#3F4947] hover:text-[#191C1C]'
-                      }`}
+                    }`}
                   >
                     {course.code}
                   </button>
                 ))}
               </div>
-            </div>
+            ) : null}
 
             {/* Search Input */}
-            <div className="relative w-full sm:w-80">
+            <div className="relative w-full sm:w-72">
               <Search
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F4947]"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F4947]"
                 aria-hidden="true"
               />
               <label htmlFor="catalog-search" className="sr-only">
@@ -311,18 +329,19 @@ export function CatalogPage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
                   activeMode === 'exam'
-                    ? 'Tìm mã môn, tên học phần…'
-                    : 'Tìm tên chủ đề, bài học…'
+                    ? 'Tìm học phần…'
+                    : 'Tìm bài học…'
                 }
-                className={`min-h-[42px] w-full rounded-lg border border-[#BEC9C6]/85 bg-white pl-10 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/25 sm:text-sm ${searchQuery ? 'pr-10' : 'pr-3.5'
-                  }`}
+                className={`min-h-[42px] w-full rounded-lg border border-[#BEC9C6]/80 bg-white pl-9 text-sm text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 ${
+                  searchQuery ? 'pr-9' : 'pr-3'
+                }`}
               />
               {searchQuery ? (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Xóa từ khóa tìm kiếm"
-                  className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]"
+                  className="absolute right-1 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -333,25 +352,26 @@ export function CatalogPage() {
           {/* Study status quick filter (only in Ôn tập mode) */}
           {activeMode === 'practice' ? (
             <div
-              className="flex flex-wrap items-center gap-2"
+              className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5"
               role="group"
               aria-label="Lọc theo trạng thái học"
             >
               {(
                 [
-                  ['all', 'Tất cả bài học'],
+                  ['all', 'Tất cả'],
                   ['unstudied', 'Chưa học'],
-                  ['studied', 'Đã học'],
+                  ['studied', 'Đã ôn'],
                 ] as const
               ).map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
                   onClick={() => setStatusFilter(value)}
-                  className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${statusFilter === value
-                      ? 'bg-[#CAE5E0] text-[#223C39] border border-[#00443E]/20'
-                      : 'border border-[#BEC9C6]/85 bg-white text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
-                    }`}
+                  className={`min-h-[38px] shrink-0 rounded-lg border px-3 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
+                    statusFilter === value
+                      ? 'border-[#00443E] bg-[#00443E] text-white'
+                      : 'border-[#BEC9C6]/75 bg-white text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
+                  }`}
                 >
                   {label}
                 </button>
@@ -366,7 +386,7 @@ export function CatalogPage() {
           <ErrorState message={error} />
         ) : activeMode === 'exam' ? (
           /* ================================================================
-           * MODE: KIỂM TRA (Đề kiểm tra tổng hợp 20 / 30 câu theo học phần)
+           * MODE: KIỂM TRA (Compact focused exam builder card above the fold)
            * ================================================================ */
           filteredExamCourses.length === 0 ? (
             <EmptyState
@@ -379,7 +399,7 @@ export function CatalogPage() {
                     handleSelectCourseFilter('all');
                     setSearchQuery('');
                   }}
-                  className="min-h-[42px] rounded-md border border-[#BEC9C6]/85 bg-white px-5 py-2 text-sm font-semibold text-[#00443E] hover:bg-[#F2F4F2]"
+                  className="min-h-[42px] rounded-lg border border-[#BEC9C6]/85 bg-white px-5 py-2 text-sm font-semibold text-[#00443E] hover:bg-[#F2F4F2]"
                 >
                   Xóa bộ lọc
                 </button>
@@ -387,7 +407,7 @@ export function CatalogPage() {
             />
           ) : (
             <section
-              className="space-y-5"
+              className="grid gap-4 lg:grid-cols-2"
               data-testid="catalog-exam-section"
               aria-label="Danh sách đề kiểm tra tổng hợp theo học phần"
             >
@@ -425,7 +445,9 @@ export function CatalogPage() {
                   unlockedCourseTopics[0]?.defaultPassThresholdPercent ??
                   allCourseTopics[0]?.defaultPassThresholdPercent ??
                   80;
-                const hasEnoughQuestions = poolCounts.total >= selectedExamCount;
+                const hasEnoughQuestions =
+                  poolCounts.total >= selectedExamCount;
+                const isScopeOpen = expandedExamScopeIds.has(course.id);
 
                 const courseExamAttempts = attempts
                   .filter(
@@ -437,94 +459,181 @@ export function CatalogPage() {
                       row.topicId === `topic-course-exam-${course.id}` ||
                       row.topicId === `course-exam:${course.id}`,
                   )
-                  .slice(0, 3);
+                  .slice(0, 2);
 
                 return (
                   <section
                     key={course.id}
                     data-testid={`course-exam-panel-${course.id}`}
-                    className="rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 shadow-xs sm:p-6"
+                    className="flex flex-col justify-between rounded-xl border border-[#BEC9C6]/75 bg-white p-4 sm:p-5"
                   >
-                    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-5">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2 text-xs text-[#3F4947]">
-                          <span className="inline-flex items-center rounded-md bg-[#CAE5E0] px-2.5 py-0.5 font-mono text-[13px] font-bold text-[#223C39] tabular-nums">
-                            {course.code}
+                    <div>
+                      {/* Course code + open status */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center rounded-md bg-[#CAE5E0] px-2.5 py-0.5 font-mono text-xs font-bold text-[#223C39]">
+                          {course.code}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-[#00443E]">
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              unlockedTopicCount > 0
+                                ? 'bg-[#00443E]'
+                                : 'bg-[#A30E0E]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          {unlockedTopicCount}/{topicCount} bài mở
+                        </span>
+                      </div>
+
+                      <h2 className="mt-2 font-display text-base font-bold leading-snug tracking-tight text-[#191C1C] sm:text-lg">
+                        {course.title}
+                      </h2>
+
+                      {/* Segmented 2-pill selector: 20 câu / 30 câu */}
+                      <div
+                        className="mt-3.5 grid grid-cols-2 gap-1.5 rounded-lg border border-[#BEC9C6]/60 bg-[#F2F4F2] p-1"
+                        role="group"
+                        aria-label={`Chọn số câu đề tổng hợp cho ${course.code}`}
+                      >
+                        {([20, 30] as const).map((countOption) => {
+                          const activeOption =
+                            selectedExamCount === countOption;
+                          return (
+                            <button
+                              key={countOption}
+                              type="button"
+                              data-testid={`course-exam-option-${course.id}-${countOption}`}
+                              aria-pressed={activeOption}
+                              onClick={() =>
+                                setExamCountByCourse((prev) => ({
+                                  ...prev,
+                                  [course.id]: countOption,
+                                }))
+                              }
+                              className={`min-h-[44px] rounded-md px-3 font-mono text-sm font-bold tabular-nums transition-colors duration-100 ${
+                                activeOption
+                                  ? 'bg-[#00443E] text-white'
+                                  : 'bg-transparent text-[#3F4947] hover:bg-white/70 hover:text-[#191C1C]'
+                              }`}
+                            >
+                              {countOption} câu
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Compact 1-row metadata */}
+                      <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#3F4947] tabular-nums">
+                        <span className="inline-flex items-center gap-1 font-medium text-[#191C1C]">
+                          <Clock
+                            className="h-3.5 w-3.5 text-[#00443E]"
+                            aria-hidden="true"
+                          />
+                          ~{selectedExamCount === 30 ? 30 : 20} phút
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>Đạt ≥{passThresholdPercent}%</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{poolCounts.total} câu khả dụng</span>
+                      </p>
+
+                      {/* Primary Full-Width CTA (always above the fold on 390px) */}
+                      <button
+                        type="button"
+                        data-testid={`start-course-exam-${course.id}`}
+                        disabled={
+                          isStartingExam ||
+                          unlockedTopicCount === 0 ||
+                          !hasEnoughQuestions
+                        }
+                        onClick={() => void handleStartCourseExam(course.id)}
+                        className="mt-3.5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] active:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Play
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {isStartingExam
+                            ? 'Đang tạo đề…'
+                            : `Bắt đầu kiểm tra (${selectedExamCount} câu)`}
+                        </span>
+                      </button>
+
+                      {!hasEnoughQuestions && unlockedTopicCount > 0 ? (
+                        <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-[#A30E0E]/25 bg-[#FFDAD6]/50 px-3 py-2 text-xs font-medium text-[#93000A]">
+                          <AlertCircle
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            Ngân hàng hiện có {poolCounts.total} câu trong các
+                            bài mở — chưa đủ {selectedExamCount} câu.
                           </span>
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F2F4F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#00443E] whitespace-nowrap">
-                            <span
-                              className="h-2 w-2 rounded-full bg-[#00443E]"
+                        </div>
+                      ) : null}
+
+                      {examError ? (
+                        <div
+                          className="mt-2.5 flex items-center gap-2 rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6]/50 px-3 py-2 text-xs text-[#93000A]"
+                          role="alert"
+                        >
+                          <AlertCircle
+                            className="h-4 w-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>{examError}</span>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {/* Secondary expandable scope & recent exam attempts */}
+                    <div className="mt-3.5 border-t border-[#ECEEED] pt-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleExamScope(course.id)}
+                          aria-expanded={isScopeOpen}
+                          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-[#3F4947] hover:text-[#00443E]"
+                        >
+                          <span>
+                            Phạm vi đề ({unlockedTopicCount}/{topicCount} bài)
+                          </span>
+                          {isScopeOpen ? (
+                            <ChevronUp
+                              className="h-3.5 w-3.5"
                               aria-hidden="true"
                             />
-                            {unlockedTopicCount > 0
-                              ? 'Học phần đang mở'
-                              : 'Chưa mở bài'}
-                          </span>
-                        </div>
-                        <h2 className="mt-2 font-display text-lg font-bold leading-snug tracking-tight text-[#191C1C] text-balance sm:text-xl">
-                          {course.title}
-                        </h2>
-                        <div className="mt-1 flex flex-col gap-0.5 text-[13px] font-medium text-[#3F4947]">
-                          <span>GV: {course.instructorName}</span>
-                          <span className="tabular-nums">
-                            Ngưỡng đạt chuẩn:{' '}
-                            <span className="font-mono font-semibold text-[#00443E]">
-                              {passThresholdPercent}%
-                            </span>
-                          </span>
-                        </div>
-                        <p className="mt-1.5 text-sm leading-relaxed text-[#3F4947] text-pretty">
-                          {course.description}
-                        </p>
+                          ) : (
+                            <ChevronDown
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
 
-                        {/* Academic Pool Metrics Strip (2x2 on mobile, 4-col on sm+) */}
-                        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
-                          <div className="rounded-lg bg-[#F2F4F2] p-2.5 sm:px-3">
-                            <p className="text-[11px] font-medium text-[#3F4947]">
-                              Bài đã mở khóa
-                            </p>
-                            <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#00443E] sm:text-base">
-                              {unlockedTopicCount}/{topicCount}
-                            </p>
-                          </div>
-                          <div className="rounded-lg bg-[#F2F4F2] p-2.5 sm:px-3">
-                            <p className="text-[11px] font-medium text-[#3F4947]">
-                              Ngân hàng khả dụng
-                            </p>
-                            <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#191C1C] sm:text-base">
-                              {poolCounts.total} câu
-                            </p>
-                          </div>
-                          <div className="rounded-lg bg-[#F2F4F2] p-2.5 sm:px-3">
-                            <p className="text-[11px] font-medium text-[#3F4947]">
-                              Phân bố độ khó
-                            </p>
-                            <p className="mt-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#191C1C] whitespace-nowrap sm:text-xs">
-                              {poolCounts.easy}D · {poolCounts.medium}TB ·{' '}
-                              {poolCounts.hard}K
-                            </p>
-                          </div>
-                          <div className="rounded-lg bg-[#F2F4F2] p-2.5 sm:px-3">
-                            <p className="text-[11px] font-medium text-[#3F4947]">
-                              Thời lượng ước tính
-                            </p>
-                            <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#191C1C] sm:text-base">
-                              ~{selectedExamCount === 30 ? 30 : 20} phút
-                            </p>
-                          </div>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCatalogMode('practice', course.id)}
+                          className="inline-flex min-h-[36px] items-center gap-0.5 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
+                        >
+                          <span>Ôn theo bài</span>
+                          <ChevronRight
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </div>
 
-                        {/* Included vs Excluded Lesson Codes */}
-                        <div className="mt-4 space-y-2 border-t border-[#ECEEED] pt-3.5">
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                            <span className="font-semibold text-[#191C1C]">
-                              Phạm vi bài đưa vào đề:
-                            </span>
+                      {isScopeOpen ? (
+                        <div className="mt-2 space-y-2 rounded-lg bg-[#F8FAF8] p-3 text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {unlockedCourseTopics.length > 0 ? (
                               unlockedCourseTopics.map((topic) => (
                                 <span
                                   key={topic.id}
-                                  className="inline-flex items-center gap-1 rounded-md border border-[#00443E]/20 bg-[#CAE5E0] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#223C39]"
+                                  className="inline-flex items-center gap-1 rounded bg-[#CAE5E0] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#223C39]"
                                   title={topic.title}
                                 >
                                   <CheckCircle2
@@ -538,140 +647,34 @@ export function CatalogPage() {
                               ))
                             ) : (
                               <span className="text-[#93000A]">
-                                Chưa có bài học nào được giảng viên mở khóa.
+                                Chưa có bài học nào được mở khóa.
                               </span>
                             )}
-                          </div>
-
-                          {lockedCourseTopics.length > 0 ? (
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                              <span className="font-medium text-[#3F4947]">
-                                Bài đang khóa (loại trừ):
-                              </span>
-                              {lockedCourseTopics.map((topic) => (
-                                <span
-                                  key={topic.id}
-                                  className="inline-flex items-center gap-1 rounded-md border border-[#BEC9C6]/75 bg-[#F2F4F2] px-2 py-0.5 font-mono text-[11px] font-medium text-[#3F4947]"
-                                  title={topic.title}
-                                >
-                                  <Lock
-                                    className="h-2.5 w-2.5 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                  {topic.lessonCode ??
-                                    topicStatsMap.get(topic.id)?.lessonCode ??
-                                    topic.title}
-                                </span>
-                              ))}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      {/* Exam Generator Action Box */}
-                      <div className="w-full shrink-0 rounded-xl bg-[#F2F4F2] p-4 lg:w-[290px]">
-                        <p className="text-xs font-bold uppercase tracking-[0.05em] text-[#00443E]">
-                          Cấu hình đề kiểm tra
-                        </p>
-                        <p className="mt-1 text-xs text-[#3F4947]">
-                          Chọn số lượng câu hỏi cho đề kiểm tra tổng hợp:
-                        </p>
-
-                        <div
-                          className="mt-3 grid grid-cols-2 gap-1.5 rounded-lg bg-white p-1"
-                          role="group"
-                          aria-label={`Chọn số câu đề tổng hợp cho ${course.code}`}
-                        >
-                          {([20, 30] as const).map((countOption) => {
-                            const activeOption =
-                              selectedExamCount === countOption;
-                            return (
-                              <button
-                                key={countOption}
-                                type="button"
-                                data-testid={`course-exam-option-${course.id}-${countOption}`}
-                                onClick={() =>
-                                  setExamCountByCourse((prev) => ({
-                                    ...prev,
-                                    [course.id]: countOption,
-                                  }))
-                                }
-                                className={`min-h-[38px] rounded-md px-3 py-1.5 font-mono text-xs font-bold transition-colors ${activeOption
-                                    ? 'bg-[#00443E] text-white'
-                                    : 'text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
-                                  }`}
+                            {lockedCourseTopics.map((topic) => (
+                              <span
+                                key={topic.id}
+                                className="inline-flex items-center gap-1 rounded border border-[#BEC9C6]/75 bg-white px-2 py-0.5 font-mono text-[11px] text-[#3F4947]"
+                                title={topic.title}
                               >
-                                {countOption} câu
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <button
-                          type="button"
-                          data-testid={`start-course-exam-${course.id}`}
-                          disabled={
-                            isStartingExam ||
-                            unlockedTopicCount === 0 ||
-                            !hasEnoughQuestions
-                          }
-                          onClick={() => void handleStartCourseExam(course.id)}
-                          className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
-                        >
-                          <Play
-                            className="h-4 w-4 shrink-0"
-                            aria-hidden="true"
-                          />
-                          <span>
-                            {isStartingExam
-                              ? 'Đang tạo đề…'
-                              : `Tạo đề kiểm tra (${selectedExamCount} câu)`}
-                          </span>
-                        </button>
-
-                        {!hasEnoughQuestions && unlockedTopicCount > 0 ? (
-                          <div className="mt-2 flex items-start gap-2 rounded-lg border border-[#A30E0E]/25 bg-[#FFDAD6] px-2.5 py-2 text-[11px] font-medium text-[#93000A]">
-                            <AlertCircle
-                              className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                            <p className="text-pretty">
-                              Hiện có {poolCounts.total} câu đã xuất bản trong các bài được mở — chưa đủ {selectedExamCount} câu.
-                            </p>
+                                <Lock
+                                  className="h-2.5 w-2.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                {topic.lessonCode ??
+                                  topicStatsMap.get(topic.id)?.lessonCode ??
+                                  topic.title}
+                              </span>
+                            ))}
                           </div>
-                        ) : null}
+                          <p className="font-mono text-[11px] text-[#3F4947] tabular-nums">
+                            Phân bố ngân hàng: {poolCounts.easy} Dễ ·{' '}
+                            {poolCounts.medium} TB · {poolCounts.hard} Khó
+                          </p>
+                        </div>
+                      ) : null}
 
-                        <button
-                          type="button"
-                          onClick={() => setCatalogMode('practice', course.id)}
-                          className="mt-2 inline-flex min-h-[36px] w-full items-center justify-center gap-1 rounded-md border border-[#BEC9C6]/80 bg-white px-3 py-1.5 text-xs font-semibold text-[#3F4947] transition-colors hover:border-[#00443E]/40 hover:text-[#00443E]"
-                        >
-                          <span>Xem danh sách bài ôn tập</span>
-                          <ChevronRight
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                        </button>
-                      </div>
-                    </div>
-
-                    {examError ? (
-                      <div
-                        className="mt-4 flex items-center gap-2 rounded-md border border-[#A30E0E]/30 bg-[#FFDAD6]/50 px-3.5 py-2.5 text-xs text-[#93000A]"
-                        role="alert"
-                      >
-                        <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>{examError}</span>
-                      </div>
-                    ) : null}
-
-                    {/* Recent Comprehensive Exam Attempts for this course */}
-                    {courseExamAttempts.length > 0 ? (
-                      <div className="mt-4 border-t border-[#ECEEED] pt-4">
-                        <p className="text-xs font-semibold uppercase tracking-[0.04em] text-[#3F4947]">
-                          Lượt kiểm tra tổng hợp gần đây
-                        </p>
-                        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                      {courseExamAttempts.length > 0 ? (
+                        <div className="mt-2.5 space-y-1.5">
                           {courseExamAttempts.map((row) => (
                             <Link
                               key={row.attemptId}
@@ -680,20 +683,21 @@ export function CatalogPage() {
                                   ? `/result/${row.attemptId}`
                                   : `/attempt/${row.attemptId}`
                               }
-                              className="flex items-center justify-between gap-2 rounded-md border border-[#BEC9C6]/70 bg-[#F8FAF8] px-3 py-2 text-xs transition-colors hover:border-[#00443E]/45 hover:bg-white"
+                              className="flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-[#BEC9C6]/60 bg-[#F8FAF8] px-3 py-2 text-xs transition-colors hover:border-[#00443E]/45 hover:bg-white"
                             >
-                              <div className="min-w-0">
-                                <p className="truncate font-semibold text-[#191C1C] tabular-nums">
+                              <div className="min-w-0 truncate tabular-nums">
+                                <span className="font-semibold text-[#191C1C]">
                                   {row.totalQuestions} câu ·{' '}
                                   {row.status === 'submitted'
                                     ? `${row.scorePercent ?? 0}% (${row.passed ? 'Đạt' : 'Chưa đạt'})`
                                     : `Đang làm (${row.answeredCount}/${row.totalQuestions})`}
-                                </p>
-                                <p className="mt-0.5 text-[11px] text-[#3F4947] tabular-nums">
+                                </span>
+                                <span className="ml-1.5 text-[11px] text-[#3F4947]">
+                                  ·{' '}
                                   {formatDateTimeVi(
                                     row.submittedAt ?? row.startedAt,
                                   )}
-                                </p>
+                                </span>
                               </div>
                               <ChevronRight
                                 className="h-4 w-4 shrink-0 text-[#00443E]"
@@ -702,8 +706,8 @@ export function CatalogPage() {
                             </Link>
                           ))}
                         </div>
-                      </div>
-                    ) : null}
+                      ) : null}
+                    </div>
                   </section>
                 );
               })}
@@ -724,7 +728,7 @@ export function CatalogPage() {
                   setStatusFilter('all');
                   setSearchQuery('');
                 }}
-                className="min-h-[42px] rounded-md border border-[#BEC9C6]/85 bg-white px-5 py-2 text-sm font-semibold text-[#00443E] hover:bg-[#F2F4F2]"
+                className="min-h-[42px] rounded-lg border border-[#BEC9C6]/85 bg-white px-5 py-2 text-sm font-semibold text-[#00443E] hover:bg-[#F2F4F2]"
               >
                 Xóa bộ lọc
               </button>
@@ -732,10 +736,10 @@ export function CatalogPage() {
           />
         ) : (
           /* ================================================================
-           * MODE: ÔN TẬP (Chương -> Bài học B01..Bxx)
+           * MODE: ÔN TẬP (Compact course header + clean 2-line lesson cards)
            * ================================================================ */
           <section
-            className="space-y-5 sm:space-y-6"
+            className="space-y-4 sm:space-y-5"
             data-testid="catalog-practice-section"
             aria-label="Danh sách bài học ôn tập theo khóa học"
           >
@@ -748,10 +752,6 @@ export function CatalogPage() {
                 ch.lessons.flatMap((l) => l.topics),
               );
               const topicCount = allCourseTopics.length;
-              const unlockedCourseTopics = allCourseTopics.filter(
-                (t) => !(t.isLocked ?? topicStatsMap.get(t.id)?.isLocked),
-              );
-              const unlockedTopicCount = unlockedCourseTopics.length;
               const studiedCount = allCourseTopics.filter(
                 (t) => topicStatsMap.get(t.id)?.isStudied,
               ).length;
@@ -763,310 +763,214 @@ export function CatalogPage() {
               return (
                 <section
                   key={course.id}
-                  className="rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 shadow-xs sm:p-6"
+                  className="rounded-xl border border-[#BEC9C6]/75 bg-white p-3.5 sm:p-5"
                 >
+                  {/* Compact Course Header */}
                   <div
-                    className={`flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3 ${isCollapsed ? '' : 'border-b border-[#ECEEED] pb-3.5 sm:pb-4'
-                      }`}
+                    className={
+                      isCollapsed ? '' : 'border-b border-[#ECEEED] pb-3'
+                    }
                   >
-                    <button
-                      type="button"
-                      onClick={() => toggleCourseCollapsed(course.id)}
-                      aria-expanded={!isCollapsed}
-                      className="flex min-h-[44px] min-w-0 flex-1 items-start justify-between gap-2.5 text-left sm:gap-3"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div>
-                          <span className="inline-block rounded bg-[#CAE5E0]/55 px-2 py-0.5 font-mono text-xs font-bold text-[#00443E]">
-                            {course.code}
-                          </span>
-                        </div>
-                        <h2 className="mt-1.5 text-base font-bold leading-snug tracking-tight text-[#191C1C] text-balance sm:text-xl">
-                          {course.title}
-                        </h2>
-                        <div className="mt-1 flex flex-col gap-0.5 text-xs leading-snug text-[#3F4947] sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2.5 sm:text-sm">
-                          <span>GV: {course.instructorName}</span>
-                          <span className="hidden text-[#6F7977] sm:inline" aria-hidden="true">·</span>
-                          <span className="tabular-nums">
-                            Tiến độ: {studiedCount}/{topicCount} chủ đề
-                            <span className="mx-1.5 text-[#6F7977]" aria-hidden="true">·</span>
-                            Mở {unlockedTopicCount}/{topicCount} bài
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs leading-relaxed text-[#3F4947] text-pretty sm:text-sm">
-                          {course.description}
-                        </p>
-                        <div className="mt-3 flex max-w-sm items-center gap-3">
-                          <div className="h-2 flex-1 overflow-hidden rounded-sm bg-[#ECEEED]">
-                            <div
-                              className="h-full rounded-sm bg-[#00443E] transition-[width] duration-300"
-                              style={{ width: `${courseProgressPercent}%` }}
-                            />
-                          </div>
-                          <span className="font-mono text-xs font-semibold tabular-nums text-[#00443E]">
-                            {courseProgressPercent}%
-                          </span>
-                        </div>
-                      </div>
-                      <span
-                        className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#BEC9C6]/65 bg-[#F8FAF8] text-[#3F4947]"
-                        aria-hidden="true"
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleCourseCollapsed(course.id)}
+                        aria-expanded={!isCollapsed}
+                        className="flex min-h-[44px] min-w-0 flex-1 items-start gap-2 text-left"
                       >
-                        {isCollapsed ? (
-                          <ChevronDown className="h-4 w-4" />
-                        ) : (
-                          <ChevronUp className="h-4 w-4" />
-                        )}
-                      </span>
-                    </button>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded bg-[#CAE5E0]/75 px-2 py-0.5 font-mono text-[11px] font-bold text-[#223C39]">
+                              {course.code}
+                            </span>
+                            <h2 className="min-w-0 font-display text-[15px] font-bold leading-snug text-[#191C1C] sm:text-base">
+                              {course.title}
+                            </h2>
+                          </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setCatalogMode('exam', course.id)}
-                      className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#00443E]/30 bg-[#CAE5E0]/55 px-3.5 py-2 text-xs font-semibold text-[#00443E] transition-colors hover:bg-[#CAE5E0] whitespace-nowrap"
-                    >
-                      <ClipboardCheck
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>Đề kiểm tra học phần</span>
-                    </button>
+                          <div className="mt-2 flex items-center gap-2.5">
+                            <div className="h-1.5 max-w-[180px] flex-1 overflow-hidden rounded-full bg-[#ECEEED]">
+                              <div
+                                className="h-full rounded-full bg-[#00443E] transition-[width] duration-300"
+                                style={{ width: `${courseProgressPercent}%` }}
+                              />
+                            </div>
+                            <span className="font-mono text-[11px] font-semibold tabular-nums text-[#3F4947] whitespace-nowrap">
+                              {studiedCount}/{topicCount} bài ·{' '}
+                              <span className="text-[#00443E]">
+                                {courseProgressPercent}%
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+
+                        <span
+                          className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#BEC9C6]/65 bg-[#F8FAF8] text-[#3F4947]"
+                          aria-hidden="true"
+                        >
+                          {isCollapsed ? (
+                            <ChevronDown className="h-4 w-4" />
+                          ) : (
+                            <ChevronUp className="h-4 w-4" />
+                          )}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setCatalogMode('exam', course.id)}
+                        className="hidden min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-[#00443E]/30 bg-[#CAE5E0]/55 px-3 text-xs font-semibold text-[#00443E] transition-colors hover:bg-[#CAE5E0] whitespace-nowrap sm:inline-flex"
+                      >
+                        <ClipboardCheck
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>Kiểm tra</span>
+                      </button>
+                    </div>
                   </div>
 
+                  {/* Flat 2-Line Lesson Cards grouped cleanly by chapter */}
                   {!isCollapsed ? (
-                    <div className="mt-4 space-y-4 sm:mt-5 sm:space-y-6">
-                      {course.chapters.map((chapter) => (
-                        <div key={chapter.id}>
-                          <h3 className="text-sm font-bold tracking-tight text-[#191C1C] text-balance">
-                            {chapter.title}
-                          </h3>
+                    <div className="mt-3 space-y-4">
+                      {course.chapters.map((chapter) => {
+                        const chapterTopics = chapter.lessons.flatMap(
+                          (lesson) => lesson.topics,
+                        );
+                        return (
+                          <div key={chapter.id}>
+                            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-[#3F4947]">
+                              {chapter.title}
+                            </h3>
 
-                          <div className="mt-2.5 space-y-3 sm:mt-3 sm:space-y-4">
-                            {chapter.lessons.map((lesson) => (
-                              <div
-                                key={lesson.id}
-                                className="border-t border-[#ECEEED] pt-3 sm:pt-3.5"
-                              >
-                                <p className="text-xs font-semibold uppercase tracking-[0.04em] text-[#00443E] text-balance">
-                                  {lesson.title}
-                                </p>
+                            <div className="space-y-2">
+                              {chapterTopics.map((topic) => {
+                                const stats = topicStatsMap.get(topic.id);
+                                const isLocked = Boolean(
+                                  topic.isLocked ?? stats?.isLocked,
+                                );
+                                const lockReason =
+                                  topic.lockReason ?? stats?.lockReason;
+                                const lessonCode =
+                                  topic.lessonCode ?? stats?.lessonCode;
 
-                                {lesson.summary ? (
-                                  <div className="mt-2 rounded-lg border border-[#BEC9C6]/50 bg-[#F2F4F2] px-3 py-2 text-xs leading-relaxed text-[#3F4947] text-pretty sm:mt-2.5 sm:px-3.5 sm:py-2.5">
-                                    <p className="flex items-start gap-2 sm:gap-2.5">
-                                      <BookOpen
-                                        className="mt-0.5 h-4 w-4 shrink-0 text-[#00443E]"
-                                        aria-hidden="true"
-                                      />
-                                      <span>{lesson.summary}</span>
-                                    </p>
-                                  </div>
-                                ) : null}
+                                const statusBadge = isLocked ? (
+                                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FFDAD6] px-2 py-0.5 text-[11px] font-semibold text-[#93000A]">
+                                    <Lock
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
+                                    Đang khóa
+                                  </span>
+                                ) : stats?.inProgressAttemptId ? (
+                                  <span className="inline-flex shrink-0 items-center rounded-full bg-[#FFF3EE] px-2 py-0.5 text-[11px] font-semibold text-[#602E19]">
+                                    Đang làm
+                                  </span>
+                                ) : stats?.isStudied ? (
+                                  <span className="inline-flex shrink-0 items-center rounded-full bg-[#CAE5E0] px-2 py-0.5 text-[11px] font-semibold text-[#223C39]">
+                                    Đã ôn
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex shrink-0 items-center rounded-full bg-[#F2F4F2] px-2 py-0.5 text-[11px] font-medium text-[#3F4947]">
+                                    Chưa học
+                                  </span>
+                                );
 
-                                <div className="mt-2.5 space-y-2 sm:mt-3 sm:space-y-2.5">
-                                  {lesson.topics.map((topic) => {
-                                    const stats = topicStatsMap.get(topic.id);
-                                    const isLocked = Boolean(
-                                      topic.isLocked ?? stats?.isLocked,
-                                    );
-                                    const lockReason =
-                                      topic.lockReason ?? stats?.lockReason;
-                                    const lessonCode =
-                                      topic.lessonCode ?? stats?.lessonCode;
-
-                                    return (
-                                      <div
-                                        key={topic.id}
-                                        data-testid={`catalog-topic-${topic.id}`}
-                                        className={`group flex flex-col gap-2.5 rounded-xl border p-3.5 transition-colors duration-100 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:p-4 ${isLocked
-                                            ? 'border-[#BEC9C6]/70 bg-[#F2F4F2]'
-                                            : 'border-[#BEC9C6]/70 bg-white hover:border-[#00443E]/45 hover:bg-[#F8FAF8]'
+                                const cardBody = (
+                                  <>
+                                    <div className="min-w-0 flex-1">
+                                      {/* Line 1: Code · Title + Status Badge */}
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p
+                                          className={`min-w-0 truncate text-sm font-semibold ${
+                                            isLocked
+                                              ? 'text-[#3F4947]'
+                                              : 'text-[#191C1C] group-hover:text-[#00443E]'
                                           }`}
-                                      >
-                                        <div className="min-w-0 flex-1">
-                                          <div className="flex flex-wrap items-center gap-2">
-                                            {lessonCode ? (
-                                              <span className="rounded-md bg-[#CAE5E0] px-2 py-0.5 font-mono text-[11px] font-bold text-[#223C39]">
-                                                {lessonCode}
-                                              </span>
-                                            ) : null}
-                                            {isLocked ? (
-                                              <span className="inline-flex items-center gap-1 rounded-full bg-[#FFDAD6] px-2.5 py-0.5 text-[11px] font-semibold text-[#93000A]">
-                                                <Lock
-                                                  className="h-3 w-3"
-                                                  aria-hidden="true"
-                                                />
-                                                <span>
-                                                  Chưa mở quyền truy cập
-                                                </span>
-                                              </span>
-                                            ) : (
-                                              <span className="inline-flex items-center gap-1 rounded-full bg-[#CAE5E0] px-2.5 py-0.5 text-[11px] font-semibold text-[#223C39]">
-                                                <CheckCircle2
-                                                  className="h-3 w-3"
-                                                  aria-hidden="true"
-                                                />
-                                                <span>Đã duyệt bài học</span>
-                                              </span>
-                                            )}
-                                          </div>
+                                        >
+                                          {lessonCode ? (
+                                            <span className="mr-1.5 font-mono text-xs font-bold text-[#00443E]">
+                                              {lessonCode}
+                                            </span>
+                                          ) : null}
+                                          {topic.title}
+                                        </p>
+                                        {statusBadge}
+                                      </div>
 
-                                          {isLocked ? (
-                                            <div className="mt-1.5">
-                                              <span className="block break-words text-[15px] font-bold leading-snug text-[#3F4947] text-balance sm:text-base">
-                                                {topic.title}
+                                      {/* Line 2: Score / Attempts / Question count OR Lock reason */}
+                                      {isLocked ? (
+                                        <p className="mt-1 truncate text-xs text-[#93000A]">
+                                          {lockReason ??
+                                            'Chưa được giảng viên mở khóa.'}
+                                        </p>
+                                      ) : (
+                                        <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-[#3F4947] tabular-nums">
+                                          {stats?.bestScorePercent !== null &&
+                                          stats?.bestScorePercent !==
+                                            undefined ? (
+                                            <>
+                                              <span className="font-semibold text-[#00443E]">
+                                                Cao nhất{' '}
+                                                {stats.bestScorePercent}%
                                               </span>
-                                              <span className="mt-1 block text-xs leading-relaxed text-[#93000A] text-pretty">
-                                                {lockReason ??
-                                                  'Bài học này hiện chưa được giảng viên mở khóa cho bạn.'}
+                                              <span aria-hidden="true">·</span>
+                                              <span>
+                                                {stats.completedAttemptsCount}{' '}
+                                                lượt
                                               </span>
-                                            </div>
+                                            </>
                                           ) : (
-                                            <Link
-                                              to={`/topic/${topic.id}`}
-                                              className="mt-1.5 block"
-                                            >
-                                              <span className="block break-words text-[15px] font-bold leading-snug text-[#191C1C] text-balance group-hover:text-[#00443E] sm:text-base">
-                                                {topic.title}
-                                              </span>
-                                              <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-[#3F4947] text-pretty sm:text-sm">
-                                                {topic.description}
-                                              </span>
-                                            </Link>
+                                            <span>Chưa có lượt làm</span>
                                           )}
-
                                           {stats ? (
                                             <>
-                                              <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#3F4947] text-balance tabular-nums sm:gap-x-2">
-                                                <span className="font-semibold text-[#191C1C] whitespace-nowrap">
-                                                  {stats.questionCounts.total}{' '}
-                                                  câu
-                                                </span>
-                                                <span className="whitespace-nowrap">
-                                                  ({stats.questionCounts.easy}{' '}
-                                                  Dễ ·{' '}
-                                                  {stats.questionCounts.medium}{' '}
-                                                  TB ·{' '}
-                                                  {stats.questionCounts.hard}{' '}
-                                                  Khó)
-                                                </span>
-                                                <span aria-hidden="true">
-                                                  ·
-                                                </span>
-                                                <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                                                  <Clock
-                                                    className="h-3 w-3 shrink-0"
-                                                    aria-hidden="true"
-                                                  />
-                                                  ~{topic.estimatedMinutes} phút
-                                                </span>
-                                                <span aria-hidden="true">
-                                                  ·
-                                                </span>
-                                                <span
-                                                  className={`whitespace-nowrap ${stats.isStudied
-                                                      ? 'font-semibold text-[#00443E]'
-                                                      : ''
-                                                    }`}
-                                                >
-                                                  {stats.isStudied
-                                                    ? `Đã học (${stats.completedAttemptsCount} lần)`
-                                                    : 'Chưa học'}
-                                                </span>
-                                                {stats.bestScorePercent !==
-                                                  null ? (
-                                                  <>
-                                                    <span aria-hidden="true">
-                                                      ·
-                                                    </span>
-                                                    <span className="font-semibold text-[#00443E] whitespace-nowrap">
-                                                      Cao nhất{' '}
-                                                      {stats.bestScorePercent}%
-                                                    </span>
-                                                  </>
-                                                ) : null}
-                                              </p>
-                                              {stats.bestScorePercent !==
-                                                null ? (
-                                                <div className="mt-2 max-w-[180px]">
-                                                  <div className="h-1.5 w-full overflow-hidden rounded-sm bg-[#ECEEED]">
-                                                    <div
-                                                      className={`h-full rounded-sm ${stats.bestScorePercent >=
-                                                          70
-                                                          ? 'bg-[#00443E]'
-                                                          : 'bg-[#602E19]'
-                                                        }`}
-                                                      style={{
-                                                        width: `${Math.min(100, Math.max(0, stats.bestScorePercent))}%`,
-                                                      }}
-                                                    />
-                                                  </div>
-                                                </div>
-                                              ) : null}
+                                              <span aria-hidden="true">·</span>
+                                              <span>
+                                                {stats.questionCounts.total} câu
+                                              </span>
                                             </>
                                           ) : null}
-                                        </div>
+                                        </p>
+                                      )}
+                                    </div>
 
-                                        <div className="flex shrink-0 items-center justify-end gap-2">
-                                          {isLocked ? (
-                                            <span
-                                              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#BEC9C6]/80 bg-[#ECEEED] text-[#3F4947]"
-                                              title={
-                                                lockReason ??
-                                                'Bài học đang tạm khóa'
-                                              }
-                                            >
-                                              <Lock
-                                                className="h-4 w-4"
-                                                aria-hidden="true"
-                                              />
-                                            </span>
-                                          ) : stats?.inProgressAttemptId ? (
-                                            <>
-                                              <Link
-                                                to={`/attempt/${stats.inProgressAttemptId}`}
-                                                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap sm:flex-initial"
-                                              >
-                                                <Play
-                                                  className="h-4 w-4 shrink-0"
-                                                  aria-hidden="true"
-                                                />
-                                                <span>Tiếp tục</span>
-                                              </Link>
-                                              <Link
-                                                to={`/topic/${topic.id}`}
-                                                aria-label={`Vào cấu hình chủ đề ${topic.title}`}
-                                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#BEC9C6]/80 bg-white text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2]"
-                                              >
-                                                <ArrowRight
-                                                  className="h-4 w-4"
-                                                  aria-hidden="true"
-                                                />
-                                              </Link>
-                                            </>
-                                          ) : (
-                                            <Link
-                                              to={`/topic/${topic.id}`}
-                                              aria-label={`Vào ôn tập chủ đề ${topic.title}`}
-                                              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-4 py-2 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] whitespace-nowrap"
-                                            >
-                                              <span>Ôn tập</span>
-                                              <ArrowRight
-                                                className="h-3.5 w-3.5"
-                                                aria-hidden="true"
-                                              />
-                                            </Link>
-                                          )}
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            ))}
+                                    {!isLocked ? (
+                                      <ChevronRight
+                                        className="h-4 w-4 shrink-0 text-[#3F4947] transition-transform duration-100 group-hover:translate-x-0.5 group-hover:text-[#00443E]"
+                                        aria-hidden="true"
+                                      />
+                                    ) : null}
+                                  </>
+                                );
+
+                                if (isLocked) {
+                                  return (
+                                    <div
+                                      key={topic.id}
+                                      data-testid={`catalog-topic-${topic.id}`}
+                                      className="flex min-h-[60px] items-center justify-between gap-2.5 rounded-xl border border-[#BEC9C6]/65 bg-[#F2F4F2]/80 px-3.5 py-2.5"
+                                    >
+                                      {cardBody}
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <Link
+                                    key={topic.id}
+                                    to={`/topic/${topic.id}`}
+                                    data-testid={`catalog-topic-${topic.id}`}
+                                    className="group flex min-h-[60px] items-center justify-between gap-2.5 rounded-xl border border-[#BEC9C6]/75 bg-white px-3.5 py-2.5 transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F8FAF8] active:bg-[#F2F4F2]"
+                                  >
+                                    {cardBody}
+                                  </Link>
+                                );
+                              })}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : null}
                 </section>
@@ -1078,4 +982,3 @@ export function CatalogPage() {
     </AppShell>
   );
 }
-

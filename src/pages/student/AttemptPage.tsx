@@ -11,14 +11,16 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   CloudCheck,
   Flag,
   Info,
-  LayoutGrid,
   Loader2,
+  PanelRightClose,
+  PanelRightOpen,
   RefreshCw,
   X,
 } from 'lucide-react';
@@ -105,6 +107,7 @@ export function AttemptPage() {
   });
   const [flagError, setFlagError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [desktopGridOpen, setDesktopGridOpen] = useState(true);
   const [sheetFilter, setSheetFilter] = useState<SheetFilter>('all');
 
   const [submitOpen, setSubmitOpen] = useState(false);
@@ -584,87 +587,60 @@ export function AttemptPage() {
       });
   }, [payload, sheetFilter, selections, flaggedIds]);
 
+  const isCurrentFlagged = currentQuestion
+    ? flaggedIds.includes(currentQuestion.id)
+    : false;
+
   const mobileQuizTopBar =
     payload && currentQuestion ? (
-      <div className="relative flex h-12 items-center justify-between gap-2 px-2">
+      <div className="relative flex h-[52px] items-center justify-between gap-2 px-2">
+        {!isDesktop ? (
+          <h1 className="sr-only">{payload.topic.title}</h1>
+        ) : null}
+
         <button
           type="button"
           onClick={handleExitAttempt}
           aria-label="Quay lại chủ đề"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[#3F4947] transition-colors duration-100 hover:bg-[#F2F4F2] hover:text-[#191C1C] active:bg-[#ECEEED]"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#3F4947] transition-colors duration-100 hover:bg-[#F2F4F2] hover:text-[#191C1C] active:bg-[#ECEEED]"
         >
           <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </button>
 
-        <div className="min-w-0 flex-1 text-center">
-          {!isDesktop ? (
-            <h1 className="truncate text-xs font-semibold text-[#191C1C]">
-              {payload.topic.title}
-            </h1>
-          ) : (
-            <p className="truncate text-xs font-semibold text-[#191C1C]">
-              {payload.topic.title}
-            </p>
-          )}
-          <div className="mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-[#3F4947] tabular-nums">
-            <span className="font-semibold text-[#191C1C]">
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label={`Mở bảng câu hỏi, đang ở câu ${currentIndex + 1} trên ${payload.questions.length}`}
+            className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#BEC9C6]/80 bg-white px-2.5 text-xs font-semibold tabular-nums text-[#191C1C] transition-colors duration-100 active:bg-[#F2F4F2] whitespace-nowrap"
+          >
+            <span>
               Câu {currentIndex + 1}/{payload.questions.length}
             </span>
-            <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-0.5 font-mono text-[#3F4947]">
-              <Clock className="h-3 w-3 text-[#00443E]" aria-hidden="true" />
-              {formatElapsedTime(elapsedSeconds)}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span
-              className="inline-flex items-center gap-1 font-medium"
-              role="status"
-              aria-live="polite"
-              data-testid={!isDesktop ? 'autosave-status' : undefined}
-            >
-              {autosave.status === 'saving' ? (
-                <>
-                  <Loader2
-                    className="h-3 w-3 animate-spin text-[#602E19]"
-                    aria-hidden="true"
-                  />
-                  <span className="text-[#602E19]">Đang lưu</span>
-                </>
-              ) : autosave.status === 'error' ? (
-                <button
-                  type="button"
-                  onClick={() => void handleRetrySave()}
-                  className="inline-flex min-h-[36px] items-center gap-0.5 rounded px-1.5 font-semibold text-[#A30E0E] underline"
-                >
-                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                  <span>Lỗi lưu</span>
-                </button>
-              ) : (
-                <>
-                  <CloudCheck
-                    className="h-3.5 w-3.5 text-[#00443E]"
-                    aria-hidden="true"
-                  />
-                  <span className="text-[#00443E]">Đã lưu</span>
-                </>
-              )}
-            </span>
-          </div>
+            <ChevronDown
+              className="h-3.5 w-3.5 text-[#00443E]"
+              aria-hidden="true"
+            />
+          </button>
+
+          <span
+            className="inline-flex items-center gap-1 font-mono text-xs font-medium tabular-nums text-[#3F4947] whitespace-nowrap"
+            aria-label="Thời gian làm bài đã trôi qua"
+          >
+            <Clock className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
+            {formatElapsedTime(elapsedSeconds)}
+          </span>
         </div>
 
         <button
           type="button"
-          onClick={() => setDrawerOpen(true)}
-          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-[#BEC9C6]/85 bg-white px-3 text-xs font-semibold tabular-nums text-[#191C1C] active:bg-[#F2F4F2]"
+          onClick={handleOpenSubmitDialog}
+          className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg border border-[#00443E]/30 bg-[#CAE5E0]/55 px-3 text-xs font-semibold text-[#00443E] transition-colors duration-100 active:bg-[#CAE5E0] whitespace-nowrap"
         >
-          <LayoutGrid className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
-          <span className="sr-only">Mở danh sách câu hỏi </span>
-          <span>
-            {answeredCount}/{payload.questions.length}
-          </span>
+          Nộp bài
         </button>
 
-        {/* Flush 3px progress rail along bottom of mobile quiz bar */}
+        {/* Flush 3px progress rail along bottom of mobile focus bar */}
         <div
           className="absolute bottom-0 left-0 right-0 h-[3px] bg-[#ECEEED]"
           role="progressbar"
@@ -684,6 +660,8 @@ export function AttemptPage() {
   return (
     <AppShell
       hideMobileNav
+      collapseDesktopSidebar
+      compactMainPadding
       pageTitle={payload?.topic.title ?? 'Làm bài'}
       mobileTopBar={mobileQuizTopBar}
     >
@@ -703,11 +681,11 @@ export function AttemptPage() {
           }
         />
       ) : payload && currentQuestion ? (
-        <div className="space-y-4 lg:space-y-6">
-          {/* Mobile-only error banners when autosave/flag fails */}
+        <div className="space-y-3 lg:space-y-5">
+          {/* Autosave / flag error alerts when present */}
           {autosave.errorMessage ? (
             <div
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#A30E0E]/25 bg-[#FFDAD6]/45 px-3.5 py-2.5 text-xs text-[#93000A] lg:hidden"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#A30E0E]/25 bg-[#FFDAD6]/45 px-3.5 py-2.5 text-xs text-[#93000A]"
               role="alert"
             >
               <span className="flex items-center gap-1.5">
@@ -717,7 +695,7 @@ export function AttemptPage() {
               <button
                 type="button"
                 onClick={() => void handleRetrySave()}
-                className="min-h-[40px] px-2 font-semibold underline whitespace-nowrap"
+                className="min-h-[36px] px-2 font-semibold underline whitespace-nowrap"
               >
                 Thử lưu lại
               </button>
@@ -725,152 +703,123 @@ export function AttemptPage() {
           ) : null}
 
           {flagError ? (
-            <p className="text-xs text-[#A30E0E] lg:hidden" role="alert">
+            <p className="text-xs text-[#A30E0E]" role="alert">
               {flagError}
             </p>
           ) : null}
 
-          {/* Desktop Header Summary Bar (hidden on mobile where focus top bar handles status) */}
-          <div className="hidden rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs lg:block">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#00443E]">
-                  <span className="rounded bg-[#CAE5E0]/70 px-2 py-0.5 text-[11px] font-bold text-[#00443E]">
-                    {payload.attempt.mode === 'exam' ||
-                      payload.attempt.topicId.startsWith('topic-course-exam-')
-                      ? 'Kiểm tra tổng hợp'
-                      : 'Ôn tập'}
-                  </span>
-                  <span>{payload.courseTitle}</span>
+          {/* Desktop Compact Focus Top Bar (replaces sidebar + bulky header card) */}
+          <div className="hidden items-center justify-between gap-4 rounded-xl border border-[#BEC9C6]/70 bg-white px-4 py-2.5 lg:flex">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <button
+                type="button"
+                onClick={handleExitAttempt}
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-[#BEC9C6]/70 bg-[#F8FAF8] px-3 text-xs font-semibold text-[#3F4947] transition-colors duration-100 hover:bg-[#F2F4F2] hover:text-[#191C1C]"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Thoát</span>
+              </button>
+
+              <span
+                className="h-5 w-px shrink-0 bg-[#BEC9C6]/70"
+                aria-hidden="true"
+              />
+
+              <span className="shrink-0 rounded bg-[#CAE5E0]/75 px-2 py-0.5 text-[11px] font-semibold text-[#223C39]">
+                {payload.attempt.mode === 'exam' ||
+                  payload.attempt.topicId.startsWith('topic-course-exam-')
+                  ? 'Kiểm tra'
+                  : 'Ôn tập'}
+              </span>
+
+              {isDesktop ? (
+                <h1 className="min-w-0 truncate font-display text-[15px] font-bold tracking-tight text-[#191C1C]">
+                  {payload.topic.title}
+                </h1>
+              ) : (
+                <p className="min-w-0 truncate font-display text-[15px] font-bold tracking-tight text-[#191C1C]">
+                  {payload.topic.title}
+                </p>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-3">
+              <div className="flex items-center gap-2 text-xs text-[#3F4947] tabular-nums">
+                <span className="font-mono font-semibold text-[#191C1C]">
+                  Câu {currentIndex + 1}/{payload.questions.length}
+                </span>
+                <div
+                  className="h-1.5 w-20 overflow-hidden rounded-sm bg-[#ECEEED]"
+                  role="progressbar"
+                  aria-valuenow={progressPercent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Tiến độ trả lời câu hỏi"
+                >
+                  <div
+                    className="h-full bg-[#00443E] transition-[width] duration-200"
+                    style={{ width: `${progressPercent}%` }}
+                  />
                 </div>
-                {isDesktop ? (
-                  <h1 className="mt-1 text-xl font-bold tracking-tight text-[#191C1C]">
-                    {payload.topic.title}
-                  </h1>
+                <span className="font-mono text-[11px]">
+                  {answeredCount}/{payload.questions.length}
+                </span>
+              </div>
+
+              <div
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#BEC9C6]/70 bg-[#F2F4F2] px-2.5 py-1.5 font-mono text-xs font-medium text-[#191C1C] tabular-nums"
+                aria-label="Thời gian làm bài đã trôi qua"
+              >
+                <Clock className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
+                <span>{formatElapsedTime(elapsedSeconds)}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setDesktopGridOpen((prev) => !prev)}
+                aria-pressed={desktopGridOpen}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#BEC9C6]/80 bg-white px-3 text-xs font-semibold text-[#3F4947] transition-colors duration-100 hover:bg-[#F2F4F2] hover:text-[#191C1C]"
+              >
+                {desktopGridOpen ? (
+                  <PanelRightClose className="h-4 w-4 text-[#00443E]" aria-hidden="true" />
                 ) : (
-                  <p className="mt-1 text-xl font-bold tracking-tight text-[#191C1C]">
-                    {payload.topic.title}
-                  </p>
+                  <PanelRightOpen className="h-4 w-4 text-[#00443E]" aria-hidden="true" />
                 )}
-              </div>
+                <span>Bảng câu hỏi</span>
+              </button>
 
-              <div className="flex items-center gap-3">
-                {/* Elapsed timer chip (Stitch sv_06 / sv_07) */}
-                <div
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#BEC9C6]/70 bg-[#F2F4F2] px-2.5 py-1 font-mono text-xs font-medium text-[#191C1C] tabular-nums"
-                  aria-label="Thời gian làm bài đã trôi qua"
-                >
-                  <Clock className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
-                  <span>{formatElapsedTime(elapsedSeconds)}</span>
-                </div>
-
-                {/* Autosave status */}
-                <div
-                  className="flex items-center gap-1.5 text-xs font-semibold"
-                  role="status"
-                  aria-live="polite"
-                  data-testid={isDesktop ? 'autosave-status' : undefined}
-                >
-                  {autosave.status === 'saving' ? (
-                    <>
-                      <Loader2
-                        className="h-3.5 w-3.5 animate-spin text-[#602E19]"
-                        aria-hidden="true"
-                      />
-                      <span className="text-[#602E19]">Đang lưu…</span>
-                    </>
-                  ) : autosave.status === 'error' ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleRetrySave()}
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[#A30E0E]/30 bg-[#FFDAD6]/45 px-3 text-[#93000A] hover:bg-[#FFDAD6]/75"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Lỗi lưu · Thử lưu lại</span>
-                    </button>
-                  ) : (
-                    <>
-                      <CloudCheck
-                        className="h-4 w-4 text-[#00443E]"
-                        aria-hidden="true"
-                      />
-                      <span className="text-[#00443E]">Đã lưu</span>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Progress bar */}
-            <div className="mt-4">
-              <div className="flex items-center justify-between text-xs text-[#3F4947] tabular-nums">
-                <span>
-                  Câu{' '}
-                  <strong className="font-mono font-bold text-[#191C1C]">
-                    {currentIndex + 1} / {payload.questions.length}
-                  </strong>
-                </span>
-                <span>
-                  Đã trả lời {answeredCount}/{payload.questions.length} (
-                  {progressPercent}%)
-                  {flaggedIds.length > 0
-                    ? ` · Đánh dấu ${flaggedIds.length}`
-                    : ''}
-                </span>
-              </div>
-              <div
-                className="mt-2 h-2 w-full overflow-hidden rounded-sm bg-[#ECEEED]"
-                role="progressbar"
-                aria-valuenow={progressPercent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Tiến độ trả lời câu hỏi"
+              <button
+                type="button"
+                onClick={handleOpenSubmitDialog}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#00443E] px-4 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
               >
-                <div
-                  className="h-full rounded-sm bg-[#00443E] transition-[width] duration-200"
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Nộp bài</span>
+              </button>
             </div>
-
-            {autosave.errorMessage ? (
-              <div
-                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#A30E0E]/25 bg-[#FFDAD6]/45 px-3.5 py-2.5 text-xs text-[#93000A]"
-                role="alert"
-              >
-                <span className="flex items-center gap-1.5">
-                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {autosave.errorMessage}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleRetrySave()}
-                  className="font-semibold underline whitespace-nowrap"
-                >
-                  Thử lưu lại
-                </button>
-              </div>
-            ) : null}
-
-            {flagError ? (
-              <p className="mt-2 text-xs text-[#A30E0E]" role="alert">
-                {flagError}
-              </p>
-            ) : null}
           </div>
 
-          {/* Two-column desktop layout: Question stage + Navigator panel */}
-          <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-            {/* Active Question Card (supports horizontal touch swipe on mobile) */}
+          {/* Focus Stage: Centered single card when desktop grid is collapsed, or 2-col with collapsible navigator */}
+          <div
+            className={
+              desktopGridOpen
+                ? 'grid gap-5 lg:grid-cols-12 lg:items-start'
+                : 'mx-auto max-w-3xl'
+            }
+          >
+            {/* Active Question Card (starts immediately below top bar, supports horizontal swipe) */}
             <section
               aria-labelledby="active-question-stem"
               onTouchStart={handleCardTouchStart}
               onTouchEnd={handleCardTouchEnd}
-              className="min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs sm:p-6 lg:col-span-8"
+              className={`min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-6 ${
+                desktopGridOpen ? 'lg:col-span-8' : ''
+              }`}
               data-testid="question-card"
               data-question-id={currentQuestion.id}
             >
-              <div className="flex items-center justify-between gap-2 border-b border-[#ECEEED] pb-3.5">
+              {/* Single subtle 1-line metadata row: Question # + Difficulty | Autosave status + Desktop Flag */}
+              <div className="flex items-center justify-between gap-2 border-b border-[#ECEEED] pb-3">
                 <p className="text-xs font-medium text-[#3F4947] tabular-nums">
                   <span className="font-bold text-[#00443E]">
                     Câu {currentIndex + 1}
@@ -879,38 +828,69 @@ export function AttemptPage() {
                   <span>{DIFFICULTY_LABELS[currentQuestion.difficulty]}</span>
                 </p>
 
-                <button
-                  type="button"
-                  onClick={() => void handleToggleFlag(currentQuestion.id)}
-                  aria-pressed={flaggedIds.includes(currentQuestion.id)}
-                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors duration-100 ${flaggedIds.includes(currentQuestion.id)
-                      ? 'border-[#00443E]/40 bg-[#CAE5E0] text-[#00443E]'
-                      : 'border-[#BEC9C6]/60 bg-[#F2F4F2] text-[#3F4947] hover:text-[#00443E]'
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="inline-flex items-center gap-1 text-[11px] font-medium"
+                    role="status"
+                    aria-live="polite"
+                    data-testid="autosave-status"
+                  >
+                    {autosave.status === 'saving' ? (
+                      <>
+                        <Loader2
+                          className="h-3 w-3 animate-spin text-[#602E19]"
+                          aria-hidden="true"
+                        />
+                        <span className="text-[#602E19]">Đang lưu…</span>
+                      </>
+                    ) : autosave.status === 'error' ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleRetrySave()}
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded px-1.5 font-semibold text-[#A30E0E] underline"
+                      >
+                        <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                        <span>Lỗi lưu</span>
+                      </button>
+                    ) : (
+                      <>
+                        <CloudCheck
+                          className="h-3.5 w-3.5 text-[#00443E]"
+                          aria-hidden="true"
+                        />
+                        <span className="text-[#00443E]">Đã lưu</span>
+                      </>
+                    )}
+                  </span>
+
+                  {/* Desktop flag button (on mobile, flag lives in the sticky bottom thumb bar) */}
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleFlag(currentQuestion.id)}
+                    aria-pressed={isCurrentFlagged}
+                    className={`hidden min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors duration-100 lg:inline-flex ${
+                      isCurrentFlagged
+                        ? 'border-[#602E19]/40 bg-[#FFF3EE] text-[#602E19]'
+                        : 'border-[#BEC9C6]/70 bg-[#F8FAF8] text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
                     }`}
-                >
-                  <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="sm:hidden">
-                    {flaggedIds.includes(currentQuestion.id)
-                      ? 'Đã đánh dấu'
-                      : 'Xem lại'}
-                  </span>
-                  <span className="hidden sm:inline">
-                    {flaggedIds.includes(currentQuestion.id)
-                      ? 'Đã đánh dấu xem lại'
-                      : 'Đánh dấu xem lại'}
-                  </span>
-                </button>
+                  >
+                    <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {isCurrentFlagged ? 'Đã đánh dấu' : 'Đánh dấu'}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               <div
                 id="active-question-stem"
-                className="mt-4 font-display text-[17px] font-semibold leading-relaxed text-[#191C1C] sm:mt-5 sm:text-[19px]"
+                className="mt-4 font-display text-[16px] font-semibold leading-relaxed text-[#191C1C] sm:text-[18px]"
               >
                 <MarkdownContent content={currentQuestion.stem} />
               </div>
 
               <div
-                className="mt-5 space-y-2.5"
+                className="mt-4 space-y-2.5 sm:mt-5"
                 role="radiogroup"
                 aria-labelledby="active-question-stem"
               >
@@ -928,20 +908,22 @@ export function AttemptPage() {
                       onClick={() =>
                         handleSelectOption(currentQuestion.id, option.id)
                       }
-                      className={`flex min-h-[54px] w-full items-start gap-3.5 rounded-xl px-4 py-3.5 text-left transition-colors duration-100 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] sm:px-5 sm:py-4 ${isSelected
-                          ? 'border-2 border-[#00443E] bg-[#CAE5E0]/45 text-[#191C1C]'
-                          : 'border border-[#BEC9C6]/70 bg-white text-[#191C1C] hover:bg-[#F2F4F2]'
-                        }`}
+                      className={`flex min-h-[54px] w-full items-start gap-3 rounded-xl px-4 py-3.5 text-left transition-colors duration-100 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] sm:px-5 ${
+                        isSelected
+                          ? 'border-2 border-[#00443E] bg-[#CAE5E0]/55 text-[#191C1C]'
+                          : 'border border-[#BEC9C6]/75 bg-white text-[#191C1C] hover:bg-[#F2F4F2]'
+                      }`}
                     >
                       <span
-                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold ${isSelected
+                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold ${
+                          isSelected
                             ? 'bg-[#00443E] text-white'
-                            : 'bg-[#00443E]/90 text-white'
-                          }`}
+                            : 'border border-[#BEC9C6] bg-[#F2F4F2] text-[#191C1C]'
+                        }`}
                       >
                         {letter}
                       </span>
-                      <span className="flex-1 text-[15px] leading-relaxed sm:text-base">
+                      <span className="flex-1 text-[15px] leading-relaxed text-[#191C1C] sm:text-base">
                         {option.text}
                       </span>
                       {isSelected ? (
@@ -956,12 +938,12 @@ export function AttemptPage() {
               </div>
 
               {/* Desktop prev/next footer inside question card */}
-              <div className="mt-6 hidden items-center justify-between border-t border-[#ECEEED] pt-5 lg:flex">
+              <div className="mt-6 hidden items-center justify-between border-t border-[#ECEEED] pt-4 lg:flex">
                 <button
                   type="button"
                   disabled={currentIndex === 0}
                   onClick={() => handleNavigateToQuestion(currentIndex - 1)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6]/60 bg-[#F2F4F2] px-5 py-2 text-[15px] font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#ECEEED] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6]/70 bg-[#F2F4F2] px-4 py-2 text-sm font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#ECEEED] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   Câu trước
@@ -972,16 +954,16 @@ export function AttemptPage() {
                     <button
                       type="button"
                       onClick={() => handleNavigateToQuestion(currentIndex + 1)}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#00443E] px-5 py-2 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#00443E] px-5 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
                     >
-                      Câu sau
+                      Câu tiếp
                       <ChevronRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={handleOpenSubmitDialog}
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#00443E] px-5 py-2 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#00443E] px-5 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                       Nộp bài
@@ -991,161 +973,148 @@ export function AttemptPage() {
               </div>
             </section>
 
-            {/* Desktop Question Navigator Sidebar */}
-            <aside
-              aria-label="Danh sách câu hỏi"
-              className="hidden rounded-xl border border-[#BEC9C6]/70 bg-white p-5 shadow-xs lg:col-span-4 lg:block"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-base font-bold tracking-tight text-[#191C1C]">
-                  Bảng câu hỏi
-                </h2>
-                <span className="font-mono text-[11px] font-medium text-[#3F4947] tabular-nums">
-                  {payload.questions.length} câu
-                </span>
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-[#3F4947]">
-                Chọn số câu để chuyển nhanh. Đáp án và giải thích chỉ hiển thị
-                sau khi nộp bài.
-              </p>
-
-              <div className="mt-4 grid grid-cols-5 gap-1.5">
-                {payload.questions.map((q, idx) => {
-                  const answered = selections[q.id] != null;
-                  const flagged = flaggedIds.includes(q.id);
-                  const isCurrent = idx === currentIndex;
-                  return (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => handleNavigateToQuestion(idx)}
-                      aria-label={`Câu ${idx + 1}${answered ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đã đánh dấu' : ''}`}
-                      className={`relative flex h-10 items-center justify-center rounded-lg font-mono text-[14px] font-semibold tabular-nums transition-colors duration-100 ${isCurrent
-                          ? 'border-2 border-[#00443E] bg-[#CAE5E0] text-[#223C39]'
-                          : answered
-                            ? 'bg-[#00443E] text-white'
-                            : 'border-2 border-[#00443E] bg-white text-[#191C1C] hover:bg-[#F2F4F2]'
-                        }`}
-                    >
-                      {idx + 1}
-                      {flagged ? (
-                        <span
-                          className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#A30E0E] ring-2 ring-white"
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mt-4 grid grid-cols-3 gap-1.5 border-t border-[#ECEEED] pt-3 text-center">
-                <div className="rounded-lg border border-[#BEC9C6]/60 bg-[#F8FAF8] p-2">
-                  <p className="text-[11px] text-[#3F4947]">Đã làm</p>
-                  <p className="font-display text-base font-bold tabular-nums text-[#00443E]">
-                    {answeredCount}/{payload.questions.length}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#BEC9C6]/60 bg-[#F8FAF8] p-2">
-                  <p className="text-[11px] text-[#3F4947]">Chưa làm</p>
-                  <p className="font-display text-base font-bold tabular-nums text-[#A30E0E]">
-                    {unansweredCount}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#BEC9C6]/60 bg-[#F8FAF8] p-2">
-                  <p className="text-[11px] text-[#3F4947]">Đánh dấu</p>
-                  <p className="font-display text-base font-bold tabular-nums text-[#191C1C]">
-                    {flaggedIds.length}
-                  </p>
-                </div>
-              </div>
-
-              {unansweredCount > 0 ? (
-                <div
-                  className="mt-3 flex items-start gap-2 rounded-xl border border-[#A30E0E]/30 bg-[#FFDAD6]/50 px-3 py-2.5 text-xs leading-relaxed text-[#93000A]"
-                  data-testid="unanswered-callout"
-                >
-                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#A30E0E]" aria-hidden="true" />
-                  <span>
-                    Bạn còn{' '}
-                    <strong className="font-mono font-bold tabular-nums">
-                      {unansweredCount}
-                    </strong>{' '}
-                    câu chưa chọn đáp án ({unansweredPreviewText}).
+            {/* Desktop Collapsible Question Navigator Panel */}
+            {desktopGridOpen ? (
+              <aside
+                aria-label="Danh sách câu hỏi"
+                className="hidden rounded-xl border border-[#BEC9C6]/70 bg-white p-4 lg:col-span-4 lg:block"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display text-sm font-bold tracking-tight text-[#191C1C]">
+                    Bảng câu hỏi
+                  </h2>
+                  <span className="font-mono text-[11px] font-medium text-[#3F4947] tabular-nums">
+                    {answeredCount}/{payload.questions.length} đã làm
                   </span>
                 </div>
-              ) : null}
 
-              <button
-                type="button"
-                onClick={handleOpenSubmitDialog}
-                className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-5 py-2.5 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
-              >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                Nộp bài ngay ({answeredCount}/{payload.questions.length})
-              </button>
-            </aside>
+                <div className="mt-3 grid grid-cols-5 gap-1.5">
+                  {payload.questions.map((q, idx) => {
+                    const answered = selections[q.id] != null;
+                    const flagged = flaggedIds.includes(q.id);
+                    const isCurrent = idx === currentIndex;
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => handleNavigateToQuestion(idx)}
+                        aria-label={`Câu ${idx + 1}${answered ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đã đánh dấu' : ''}`}
+                        className={`relative flex h-10 items-center justify-center rounded-lg font-mono text-[13px] font-semibold tabular-nums transition-colors duration-100 ${
+                          isCurrent
+                            ? 'border-2 border-[#00443E] bg-[#CAE5E0] text-[#223C39]'
+                            : answered
+                              ? 'bg-[#00443E] text-white'
+                              : 'border border-[#BEC9C6] bg-[#F8FAF8] text-[#191C1C] hover:bg-[#F2F4F2]'
+                        }`}
+                      >
+                        {idx + 1}
+                        {flagged ? (
+                          <span
+                            className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#602E19] ring-2 ring-white"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-3.5 grid grid-cols-3 gap-1.5 border-t border-[#ECEEED] pt-3 text-center">
+                  <div className="rounded-lg border border-[#BEC9C6]/60 bg-[#F8FAF8] p-2">
+                    <p className="text-[11px] text-[#3F4947]">Đã làm</p>
+                    <p className="font-mono text-sm font-bold tabular-nums text-[#00443E]">
+                      {answeredCount}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#BEC9C6]/60 bg-[#F8FAF8] p-2">
+                    <p className="text-[11px] text-[#3F4947]">Chưa làm</p>
+                    <p className="font-mono text-sm font-bold tabular-nums text-[#A30E0E]">
+                      {unansweredCount}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#BEC9C6]/60 bg-[#F8FAF8] p-2">
+                    <p className="text-[11px] text-[#3F4947]">Đánh dấu</p>
+                    <p className="font-mono text-sm font-bold tabular-nums text-[#602E19]">
+                      {flaggedIds.length}
+                    </p>
+                  </div>
+                </div>
+
+                {unansweredCount > 0 ? (
+                  <div
+                    className="mt-3 flex items-start gap-2 rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6]/45 px-3 py-2 text-xs leading-relaxed text-[#93000A]"
+                    data-testid="unanswered-callout"
+                  >
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#A30E0E]" aria-hidden="true" />
+                    <span>
+                      Còn{' '}
+                      <strong className="font-mono font-bold tabular-nums">
+                        {unansweredCount}
+                      </strong>{' '}
+                      câu chưa chọn ({unansweredPreviewText}).
+                    </span>
+                  </div>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={handleOpenSubmitDialog}
+                  className="mt-3.5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Nộp bài ({answeredCount}/{payload.questions.length})
+                </button>
+              </aside>
+            ) : null}
           </div>
 
-          {/* Mobile Sticky Thumb Navigation Bar */}
-          <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#BEC9C6]/70 bg-white/95 px-4 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
+          {/* Mobile Sticky Thumb Navigation Bar: Trước · Đánh dấu · Tiếp / Nộp bài */}
+          <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#BEC9C6]/70 bg-white/95 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
             <div className="mx-auto flex max-w-xl items-center justify-between gap-2">
               <button
                 type="button"
                 disabled={currentIndex === 0}
                 onClick={() => handleNavigateToQuestion(currentIndex - 1)}
                 aria-label="Câu trước"
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-lg border border-[#BEC9C6]/60 bg-[#F2F4F2] px-3.5 text-xs font-semibold text-[#00443E] active:bg-[#ECEEED] disabled:opacity-40 whitespace-nowrap"
+                className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1 rounded-lg border border-[#BEC9C6]/75 bg-[#F2F4F2] px-3.5 text-xs font-semibold text-[#191C1C] active:bg-[#ECEEED] disabled:opacity-40 whitespace-nowrap"
               >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                <ChevronLeft className="h-4 w-4 text-[#00443E]" aria-hidden="true" />
                 <span>Trước</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => void handleToggleFlag(currentQuestion.id)}
+                aria-pressed={isCurrentFlagged}
+                className={`inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
+                  isCurrentFlagged
+                    ? 'border-[#602E19]/45 bg-[#FFF3EE] text-[#602E19]'
+                    : 'border-[#BEC9C6]/75 bg-white text-[#3F4947] active:bg-[#F2F4F2]'
+                }`}
+              >
+                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isCurrentFlagged ? 'Đã đánh dấu' : 'Đánh dấu'}</span>
+              </button>
+
               {!isLastQuestion ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleOpenSubmitDialog}
-                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6]/85 bg-white px-3.5 text-xs font-semibold text-[#191C1C] active:bg-[#F2F4F2] whitespace-nowrap"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
-                    <span>Nộp bài</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleNavigateToQuestion(currentIndex + 1)}
-                    aria-label="Câu tiếp theo"
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-lg bg-[#00443E] px-5 text-sm font-semibold text-white active:bg-[#0B5D56] whitespace-nowrap"
-                  >
-                    <span>Câu tiếp</span>
-                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => handleNavigateToQuestion(currentIndex + 1)}
+                  aria-label="Câu tiếp theo"
+                  className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-1 rounded-lg bg-[#00443E] px-4 text-sm font-semibold text-white active:bg-[#0B5D56] whitespace-nowrap"
+                >
+                  <span>Tiếp</span>
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
               ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setDrawerOpen(true)}
-                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6]/85 bg-white px-3.5 text-xs font-semibold tabular-nums text-[#191C1C] active:bg-[#F2F4F2] whitespace-nowrap"
-                  >
-                    <LayoutGrid className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
-                    <span>
-                      {answeredCount}/{payload.questions.length}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleOpenSubmitDialog}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-5 text-sm font-semibold text-white active:bg-[#0B5D56] whitespace-nowrap"
-                  >
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    <span>
-                      Nộp bài ({answeredCount}/{payload.questions.length})
-                    </span>
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={handleOpenSubmitDialog}
+                  className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-4 text-sm font-semibold text-white active:bg-[#0B5D56] whitespace-nowrap"
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Nộp bài</span>
+                </button>
               )}
             </div>
           </div>
@@ -1256,13 +1225,13 @@ export function AttemptPage() {
                                 ? 'border-2 border-[#00443E] bg-[#CAE5E0] text-[#223C39]'
                                 : answered
                                   ? 'bg-[#00443E] text-white'
-                                  : 'border-2 border-[#00443E] bg-white text-[#191C1C]'
+                                  : 'border border-[#BEC9C6] bg-[#F8FAF8] text-[#191C1C]'
                               }`}
                           >
                             {idx + 1}
                             {flagged ? (
                               <span
-                                className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-[#A30E0E] ring-2 ring-white"
+                                className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-[#602E19] ring-2 ring-white"
                                 aria-hidden="true"
                               />
                             ) : null}
@@ -1285,11 +1254,11 @@ export function AttemptPage() {
                       Đã làm
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-xs border-2 border-[#00443E] bg-white" aria-hidden="true" />
+                      <span className="inline-block h-2.5 w-2.5 rounded-xs border border-[#BEC9C6] bg-[#F8FAF8]" aria-hidden="true" />
                       Chưa làm
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#A30E0E]" aria-hidden="true" />
+                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#602E19]" aria-hidden="true" />
                       Đánh dấu
                     </span>
                   </div>
