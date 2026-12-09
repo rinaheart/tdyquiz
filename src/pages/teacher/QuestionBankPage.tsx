@@ -5,7 +5,9 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  Eye,
   FileText,
+  Filter,
   Flag,
   Pencil,
   Plus,
@@ -121,6 +123,8 @@ export function QuestionBankPage() {
   );
   const [tagFilter, setTagFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [previewQuestion, setPreviewQuestion] = useState<ManagedQuestion | null>(null);
 
   // Sync URL ?flagStatus=open changes (e.g. navigating from Owner Action Center)
   useEffect(() => {
@@ -719,24 +723,51 @@ export function QuestionBankPage() {
     }
   };
 
+  const activeFilterCount =
+    (courseFilter !== 'all' ? 1 : 0) +
+    (lessonFilter !== 'all' ? 1 : 0) +
+    (topicFilter !== 'all' ? 1 : 0) +
+    (difficultyFilter !== 'all' ? 1 : 0) +
+    (statusFilter !== 'all' ? 1 : 0) +
+    (flagStatusFilter === 'open' ? 1 : 0) +
+    (tagFilter.trim() ? 1 : 0);
+
+  const handleResetAllFilters = () => {
+    setCourseFilter('all');
+    setLessonFilter('all');
+    setTopicFilter('all');
+    setDifficultyFilter('all');
+    setStatusFilter('all');
+    setFlagStatusFilter('all');
+    setTagFilter('');
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('flagStatus');
+    setSearchParams(nextParams, { replace: true });
+  };
+
   return (
-    <AppShell pageTitle="Ngân hàng câu hỏi">
-      <div className="space-y-6">
+    <AppShell
+      pageTitle="Ngân hàng câu hỏi"
+      mobileBackTo="/teacher"
+      mobileBackLabel="Quản trị"
+      compactMainPadding
+    >
+      <div className="min-w-0 space-y-4 sm:space-y-6">
         <DemoModeBanner compact />
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#191C1C]">
-              Ngân hàng câu hỏi & Nhập CSV/JSON
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="font-display text-xl font-bold tracking-tight text-[#191C1C] sm:text-2xl">
+              Ngân hàng câu hỏi &amp; Nhập CSV/JSON
             </h1>
-            <p className="mt-1 text-sm text-[#3F4947]">
+            <p className="mt-1 hidden text-sm text-[#3F4947] sm:block">
               Quản lý câu hỏi theo chủ đề, độ khó, trạng thái xuất bản và nhập
               hàng loạt qua CSV hoặc JSON.
             </p>
           </div>
           {canWriteAnyCourse &&
           (isOwner || courseFilter === 'all' || Boolean(selectedCourseBankRole)) ? (
-            <div className="flex flex-wrap gap-2.5 shrink-0">
+            <div className="grid grid-cols-2 gap-2 shrink-0 sm:flex sm:flex-wrap sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -756,18 +787,18 @@ export function QuestionBankPage() {
                   );
                   setImportOpen(true);
                 }}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#BEC9C6] bg-white px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs font-semibold text-[#191C1C] hover:bg-[#F8FAF8] sm:px-4 sm:text-sm sm:font-medium whitespace-nowrap"
               >
-                <Upload className="h-4 w-4" aria-hidden="true" />
-                Nhập CSV / JSON
+                <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Nhập CSV / JSON</span>
               </button>
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56]"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-3 py-2 text-xs font-semibold text-white hover:bg-[#0B5D56] sm:px-4 sm:text-sm whitespace-nowrap"
               >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Tạo câu hỏi mới
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Tạo câu hỏi</span>
               </button>
             </div>
           ) : null}
@@ -776,7 +807,7 @@ export function QuestionBankPage() {
         {/* RBAC Scope Banner for Teacher */}
         {!isOwner && (!canWriteAnyCourse || (courseFilter !== 'all' && !selectedCourseBankRole)) ? (
           <div
-            className="flex items-start gap-2.5 rounded-xl border border-[#BEC9C6]/80 bg-[#F2F4F2] px-4 py-3 text-xs leading-relaxed text-[#3F4947]"
+            className="flex items-start gap-2.5 rounded-xl border border-[#BEC9C6]/80 bg-[#F2F4F2] px-3.5 py-2.5 text-xs leading-relaxed text-[#3F4947] sm:px-4 sm:py-3"
             role="status"
             data-testid="qb-readonly-banner"
           >
@@ -784,25 +815,25 @@ export function QuestionBankPage() {
               className="mt-0.5 h-4 w-4 shrink-0 text-[#00443E]"
               aria-hidden="true"
             />
-            <div>
+            <div className="min-w-0">
               <p className="font-semibold text-[#191C1C]">
                 Chế độ chỉ xem (theo Lớp học phần được phân công)
               </p>
               <p className="mt-0.5">
-                Bạn chỉ xem các câu hỏi đã xuất bản thuộc học phần đang giảng dạy. Nếu phát hiện sai sót về đáp án hoặc nội dung, hãy nhấn <strong>Báo lỗi</strong> ngay trên câu hỏi để Reviewer / Owner xử lý.
+                Bạn chỉ xem các câu hỏi đã xuất bản thuộc học phần đang giảng dạy. Nếu phát hiện sai sót về đáp án hoặc nội dung, hãy nhấn <strong>Báo lỗi câu hỏi</strong> để Reviewer / Owner xử lý.
               </p>
             </div>
           </div>
         ) : !isOwner && courseFilter !== 'all' && selectedCourseBankRole === 'contributor' ? (
           <div
-            className="flex items-start gap-2.5 rounded-xl border border-[#BEC9C6]/80 bg-[#FFF3EE] px-4 py-3 text-xs leading-relaxed text-[#602E19]"
+            className="flex items-start gap-2.5 rounded-xl border border-[#BEC9C6]/80 bg-[#FFF3EE] px-3.5 py-2.5 text-xs leading-relaxed text-[#602E19] sm:px-4 sm:py-3"
             role="status"
           >
             <ShieldAlert
               className="mt-0.5 h-4 w-4 shrink-0 text-[#7C442E]"
               aria-hidden="true"
             />
-            <div>
+            <div className="min-w-0">
               <p className="font-semibold">
                 Quyền Đóng góp (Contributor) cho học phần này
               </p>
@@ -813,175 +844,17 @@ export function QuestionBankPage() {
           </div>
         ) : null}
 
-        {/* Course -> Lesson (B01..B08) Hierarchy Strip */}
-        {courses.length > 0 ? (
-          <section className="space-y-3 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
-            <div className="space-y-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#191C1C]">
-                <BookOpen className="h-4 w-4 text-[#00443E]" aria-hidden="true" />
-                Học phần
-              </span>
-              <div className="no-scrollbar flex snap-x items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCourseFilter('all');
-                    setLessonFilter('all');
-                  }}
-                  className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${courseFilter === 'all'
-                      ? 'bg-[#00443E] text-white'
-                      : 'border border-[#BEC9C6] bg-white text-[#3F4947] hover:text-[#191C1C]'
-                    }`}
-                >
-                  Tất cả Học phần
-                </button>
-                {courses.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      setCourseFilter(c.id);
-                      setLessonFilter('all');
-                    }}
-                    className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${courseFilter === c.id
-                        ? 'bg-[#00443E] text-white'
-                        : 'border border-[#BEC9C6] bg-white text-[#3F4947] hover:text-[#191C1C]'
-                      }`}
-                  >
-                    {c.code} ({c.questionCount ?? 0})
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {availableCourseLessons.length > 0 ? (
-              <div className="space-y-2 border-t border-[#ECEEED] pt-3">
-                <span className="block text-xs font-medium text-[#3F4947]">
-                  Bài học
-                </span>
-                <div className="no-scrollbar flex snap-x items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setLessonFilter('all')}
-                    className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3 py-2 text-xs font-medium whitespace-nowrap ${lessonFilter === 'all'
-                        ? 'border border-[#BEC9C6] bg-[#CAE5E0] text-[#00443E]'
-                        : 'bg-[#F8FAF8] text-[#3F4947] hover:text-[#191C1C]'
-                      }`}
-                  >
-                    Tất cả bài
-                  </button>
-                  {availableCourseLessons.map((les) => (
-                    <button
-                      key={les.id}
-                      type="button"
-                      onClick={() => setLessonFilter(les.id)}
-                      className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3 py-2 text-xs font-medium whitespace-nowrap tabular-nums ${lessonFilter === les.id
-                          ? 'border border-[#BEC9C6] bg-[#CAE5E0] text-[#00443E]'
-                          : 'bg-[#F8FAF8] text-[#3F4947] hover:text-[#191C1C]'
-                        }`}
-                    >
-                      <span className="font-mono font-bold">{les.lessonCode}</span> · {les.lessonName} ({les.questionCount})
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
-        {/* Filter Bar */}
-        <section className="grid gap-3 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:grid-cols-2 lg:grid-cols-5">
-          <div>
-            <label
-              htmlFor="qb-filter-topic"
-              className="block text-xs font-medium text-[#3F4947]"
-            >
-              Chủ đề
-            </label>
-            <select
-              id="qb-filter-topic"
-              value={topicFilter}
-              onChange={(e) => setTopicFilter(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
-            >
-              <option value="all">Tất cả chủ đề</option>
-              {topics.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="qb-filter-difficulty"
-              className="block text-xs font-medium text-[#3F4947]"
-            >
-              Độ khó
-            </label>
-            <select
-              id="qb-filter-difficulty"
-              value={difficultyFilter}
-              onChange={(e) =>
-                setDifficultyFilter(e.target.value as 'all' | Difficulty)
-              }
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
-            >
-              <option value="all">Tất cả độ khó</option>
-              <option value="easy">Dễ (Easy)</option>
-              <option value="medium">Trung bình (Medium)</option>
-              <option value="hard">Khó (Hard)</option>
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="qb-filter-status"
-              className="block text-xs font-medium text-[#3F4947]"
-            >
-              Trạng thái
-            </label>
-            <select
-              id="qb-filter-status"
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as 'all' | QuestionStatus)
-              }
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
-            >
-              <option value="all">Tất cả trạng thái</option>
-              <option value="published">Đã xuất bản</option>
-              <option value="draft">Bản nháp</option>
-              <option value="archived">Đã lưu trữ</option>
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="qb-filter-tag"
-              className="block text-xs font-medium text-[#3F4947]"
-            >
-              Lọc theo Tag
-            </label>
-            <input
-              id="qb-filter-tag"
-              type="text"
-              value={tagFilter}
-              onChange={(e) => setTagFilter(e.target.value)}
-              placeholder="mon-dth, bang-so-lieu..."
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base placeholder:text-[#3F4947] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="qb-filter-search"
-              className="block text-xs font-medium text-[#3F4947]"
-            >
-              Tìm kiếm câu hỏi / mã
-            </label>
-            <div className="relative mt-1">
+        {/* Unified Mobile 1-Row Search + Collapsible Filter Panel (Always expanded on Desktop lg+) */}
+        <section
+          aria-label="Tìm kiếm và bộ lọc câu hỏi"
+          className="rounded-xl border border-[#BEC9C6]/70 bg-white p-3 sm:p-4"
+        >
+          {/* Top Row: 1-row Search + Bộ lọc button on mobile; Search + Count on desktop */}
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <label htmlFor="qb-filter-search" className="sr-only">
+                Tìm kiếm câu hỏi hoặc mã
+              </label>
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F4947]"
                 aria-hidden="true"
@@ -991,46 +864,252 @@ export function QuestionBankPage() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm nội dung hoặc external_code..."
-                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white pl-9 pr-3 py-2 text-base placeholder:text-[#3F4947] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                placeholder="Tìm câu hỏi, mã..."
+                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] pl-9 pr-3 py-2 text-base placeholder:text-[#3F4947] focus:border-[#00443E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              aria-expanded={mobileFiltersOpen}
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors lg:hidden ${
+                mobileFiltersOpen || activeFilterCount > 0
+                  ? 'border-[#00443E] bg-[#CAE5E0]/55 text-[#00443E]'
+                  : 'border-[#BEC9C6] bg-white text-[#191C1C] hover:bg-[#F8FAF8]'
+              }`}
+            >
+              <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                Bộ lọc{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+              </span>
+            </button>
+
+            <span className="hidden shrink-0 text-xs font-medium text-[#3F4947] tabular-nums lg:inline">
+              Hiển thị {questions.length} câu hỏi
+            </span>
           </div>
 
-          <div className="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEEED] pt-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleFlagStatusFilter}
-                aria-pressed={flagStatusFilter === 'open'}
-                data-testid="qb-filter-flagged-toggle"
-                className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                  flagStatusFilter === 'open'
-                    ? 'border-[#A30E0E] bg-[#FFDAD6] text-[#93000A]'
-                    : 'border-[#BEC9C6] bg-white text-[#3F4947] hover:bg-[#F8FAF8] hover:text-[#191C1C]'
-                }`}
-              >
-                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {flagStatusFilter === 'open'
-                    ? 'Đang lọc: Câu có báo lỗi chờ xử lý'
-                    : 'Chỉ câu có báo lỗi (open)'}
-                </span>
-              </button>
-              {flagStatusFilter === 'open' ? (
+          {/* Collapsible Filter Details (Hidden by default on mobile < lg, always visible on lg+) */}
+          <div
+            className={
+              mobileFiltersOpen
+                ? 'mt-3 space-y-3 border-t border-[#ECEEED] pt-3'
+                : 'hidden lg:mt-3 lg:block lg:space-y-3 lg:border-t lg:border-[#ECEEED] lg:pt-3'
+            }
+          >
+            {/* Course -> Lesson (B01..B08) Hierarchy Strip */}
+            {courses.length > 0 ? (
+              <div className="space-y-2.5">
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#191C1C]">
+                    <BookOpen className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
+                    Học phần
+                  </span>
+                  <div className="no-scrollbar flex snap-x items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCourseFilter('all');
+                        setLessonFilter('all');
+                      }}
+                      className={`min-h-[40px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                        courseFilter === 'all'
+                          ? 'bg-[#00443E] text-white'
+                          : 'border border-[#BEC9C6] bg-white text-[#3F4947] hover:text-[#191C1C]'
+                      }`}
+                    >
+                      Tất cả Học phần
+                    </button>
+                    {courses.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setCourseFilter(c.id);
+                          setLessonFilter('all');
+                        }}
+                        className={`min-h-[40px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
+                          courseFilter === c.id
+                            ? 'bg-[#00443E] text-white'
+                            : 'border border-[#BEC9C6] bg-white text-[#3F4947] hover:text-[#191C1C]'
+                        }`}
+                      >
+                        {c.code} ({c.questionCount ?? 0})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {availableCourseLessons.length > 0 ? (
+                  <div className="space-y-1.5 border-t border-[#ECEEED] pt-2.5">
+                    <span className="block text-xs font-medium text-[#3F4947]">
+                      Bài học
+                    </span>
+                    <div className="no-scrollbar flex snap-x items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setLessonFilter('all')}
+                        className={`min-h-[40px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
+                          lessonFilter === 'all'
+                            ? 'border border-[#BEC9C6] bg-[#CAE5E0] text-[#00443E]'
+                            : 'bg-[#F8FAF8] text-[#3F4947] hover:text-[#191C1C]'
+                        }`}
+                      >
+                        Tất cả bài
+                      </button>
+                      {availableCourseLessons.map((les) => (
+                        <button
+                          key={les.id}
+                          type="button"
+                          onClick={() => setLessonFilter(les.id)}
+                          className={`min-h-[40px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap tabular-nums ${
+                            lessonFilter === les.id
+                              ? 'border border-[#BEC9C6] bg-[#CAE5E0] text-[#00443E]'
+                              : 'bg-[#F8FAF8] text-[#3F4947] hover:text-[#191C1C]'
+                          }`}
+                        >
+                          <span className="font-mono font-bold">{les.lessonCode}</span> · {les.lessonName} ({les.questionCount})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* Detailed Dropdowns & Tag Input */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="min-w-0">
+                <label
+                  htmlFor="qb-filter-topic"
+                  className="block text-xs font-medium text-[#3F4947]"
+                >
+                  Chủ đề
+                </label>
+                <select
+                  id="qb-filter-topic"
+                  value={topicFilter}
+                  onChange={(e) => setTopicFilter(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                >
+                  <option value="all">Tất cả chủ đề</option>
+                  {topics.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="min-w-0">
+                <label
+                  htmlFor="qb-filter-difficulty"
+                  className="block text-xs font-medium text-[#3F4947]"
+                >
+                  Độ khó
+                </label>
+                <select
+                  id="qb-filter-difficulty"
+                  value={difficultyFilter}
+                  onChange={(e) =>
+                    setDifficultyFilter(e.target.value as 'all' | Difficulty)
+                  }
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                >
+                  <option value="all">Tất cả độ khó</option>
+                  <option value="easy">Dễ (Easy)</option>
+                  <option value="medium">Trung bình (Medium)</option>
+                  <option value="hard">Khó (Hard)</option>
+                </select>
+              </div>
+
+              <div className="min-w-0">
+                <label
+                  htmlFor="qb-filter-status"
+                  className="block text-xs font-medium text-[#3F4947]"
+                >
+                  Trạng thái
+                </label>
+                <select
+                  id="qb-filter-status"
+                  value={statusFilter}
+                  onChange={(e) =>
+                    setStatusFilter(e.target.value as 'all' | QuestionStatus)
+                  }
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                >
+                  <option value="all">Tất cả trạng thái</option>
+                  <option value="published">Đã xuất bản</option>
+                  <option value="draft">Bản nháp</option>
+                  <option value="archived">Đã lưu trữ</option>
+                </select>
+              </div>
+
+              <div className="min-w-0">
+                <label
+                  htmlFor="qb-filter-tag"
+                  className="block text-xs font-medium text-[#3F4947]"
+                >
+                  Lọc theo Tag
+                </label>
+                <input
+                  id="qb-filter-tag"
+                  type="text"
+                  value={tagFilter}
+                  onChange={(e) => setTagFilter(e.target.value)}
+                  placeholder="mon-dth, bang-so-lieu..."
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base placeholder:text-[#3F4947] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                />
+              </div>
+            </div>
+
+            {/* Flag Status Toggle & Reset Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEEED] pt-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={toggleFlagStatusFilter}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-[#3F4947] hover:text-[#191C1C]"
+                  aria-pressed={flagStatusFilter === 'open'}
+                  data-testid="qb-filter-flagged-toggle"
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors sm:min-h-[40px] ${
+                    flagStatusFilter === 'open'
+                      ? 'border-[#602E19]/40 bg-[#FFF3EE] text-[#602E19]'
+                      : 'border-[#BEC9C6] bg-white text-[#3F4947] hover:bg-[#F8FAF8] hover:text-[#191C1C]'
+                  }`}
                 >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  Bỏ lọc báo lỗi
+                  <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {flagStatusFilter === 'open'
+                      ? 'Đang lọc: Có báo lỗi (open)'
+                      : 'Chỉ câu có báo lỗi (open)'}
+                  </span>
                 </button>
-              ) : null}
+                {activeFilterCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleResetAllFilters}
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 text-xs font-medium text-[#3F4947] hover:text-[#191C1C] sm:min-h-[40px]"
+                  >
+                    <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Xóa bộ lọc</span>
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="flex items-center gap-2 lg:hidden">
+                <span className="text-xs text-[#3F4947] tabular-nums">
+                  {questions.length} câu
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileFiltersOpen(false)}
+                  className="inline-flex min-h-[44px] items-center rounded-lg bg-[#00443E] px-4 text-xs font-semibold text-white"
+                >
+                  Xong
+                </button>
+              </div>
             </div>
-            <span className="text-xs text-[#3F4947] tabular-nums">
-              Hiển thị {questions.length} câu hỏi
-            </span>
           </div>
         </section>
 
@@ -1051,10 +1130,10 @@ export function QuestionBankPage() {
         ) : questions.length === 0 ? (
           <EmptyState
             title="Chưa có câu hỏi phù hợp"
-            description="Thử điều chỉnh bộ lọc hoặc nhấn 'Tạo câu hỏi mới' / 'Nhập CSV / JSON' để bổ sung vào ngân hàng."
+            description="Thử điều chỉnh bộ lọc hoặc nhấn 'Tạo câu hỏi' / 'Nhập CSV / JSON' để bổ sung vào ngân hàng."
           />
         ) : (
-          <div ref={questionListTopRef} className="scroll-mt-20 space-y-4">
+          <div ref={questionListTopRef} className="scroll-mt-20 space-y-3 sm:space-y-4">
             <PaginationToolbar
               totalItems={paginatedQuestions.totalItems}
               startIndex={paginatedQuestions.startIndex}
@@ -1085,166 +1164,207 @@ export function QuestionBankPage() {
               const canResolveFlags =
                 qBankRole === 'owner' || qBankRole === 'reviewer';
               const openFlags = q.openFlagsCount ?? 0;
+              const isReadOnlyCard =
+                !canEdit && !canPublishOrArchive && !canDelete && !canResolveFlags;
 
               return (
                 <article
                   key={q.id}
                   data-testid="bank-question-card"
                   data-external-code={q.externalCode ?? ''}
-                  className="min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5"
+                  className="grid min-w-0 grid-cols-1 rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 md:grid-cols-[1fr_auto] md:gap-x-3 md:p-5"
                 >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-mono font-bold tabular-nums text-[#00443E]">
+                  {/* Line 1: external_code / #N + Difficulty + Status + Open Flag Badge */}
+                  <div className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs md:gap-2">
+                    <span className="font-mono font-bold tabular-nums text-[#00443E]">
+                      {q.externalCode ? q.externalCode : `#${globalNumber}`}
+                    </span>
+                    {q.externalCode ? (
+                      <span className="hidden font-mono text-[#3F4947] tabular-nums md:inline">
                         #{globalNumber}
                       </span>
+                    ) : null}
+                    <span className="rounded-full bg-[#F2F4F2] px-2 py-0.5 text-[11px] font-medium text-[#191C1C] md:px-2.5 md:text-xs">
+                      {formatDifficultyLabel(q.difficulty)}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold md:px-2.5 md:text-xs ${badge.className}`}
+                    >
+                      {badge.label}
+                    </span>
+                    {openFlags > 0 ? (
                       <span
-                        className={`rounded-full px-2.5 py-0.5 font-semibold ${badge.className}`}
+                        data-testid="question-open-flags-badge"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#602E19]/25 bg-[#FFF3EE] px-2 py-0.5 text-[11px] font-semibold text-[#602E19] tabular-nums md:px-2.5 md:text-xs"
                       >
-                        {badge.label}
+                        <Flag className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        {openFlags} báo lỗi
                       </span>
-                      <span className="rounded-full bg-[#F2F4F2] px-2.5 py-0.5 font-medium text-[#191C1C]">
-                        {formatDifficultyLabel(q.difficulty)}
+                    ) : null}
+                    <span className="hidden font-mono text-[#3F4947] md:inline">
+                      v{q.version}
+                    </span>
+                    {topic ? (
+                      <span className="hidden text-[#3F4947] md:inline">
+                        · {topic.title}
                       </span>
-                      <span className="font-mono text-[#3F4947]">
-                        v{q.version}
-                      </span>
-                      {openFlags > 0 ? (
-                        <span
-                          data-testid="question-open-flags-badge"
-                          className="inline-flex items-center gap-1 rounded-full bg-[#FFDAD6] px-2.5 py-0.5 font-semibold text-[#93000A] tabular-nums"
-                        >
-                          <Flag className="h-3 w-3" aria-hidden="true" />
-                          {openFlags} báo lỗi
-                        </span>
-                      ) : null}
-                      {q.externalCode ? (
-                        <span className="rounded-full bg-[#F2F4F2] px-2.5 py-0.5 font-mono text-[#3F4947]">
-                          {q.externalCode}
-                        </span>
-                      ) : null}
-                      {topic ? (
-                        <span className="text-[#3F4947]">· {topic.title}</span>
-                      ) : null}
-                    </div>
+                    ) : null}
+                  </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {canResolveFlags && openFlags > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => void openResolveModal(q)}
-                          data-testid="qb-resolve-flags-btn"
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#7C442E] bg-[#FFF3EE] px-3.5 py-2 text-xs font-semibold text-[#602E19] hover:bg-[#FFB69B]/35 sm:min-h-[38px] tabular-nums"
-                        >
-                          <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                          Xử lý báo lỗi ({openFlags})
-                        </button>
+                  {/* Line 2 (Mobile): 2-line truncated stem tappable to preview full details */}
+                  <div className="col-start-1 row-start-2 min-w-0 md:col-span-2">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewQuestion(q)}
+                      className="mt-2 block w-full text-left md:hidden"
+                      aria-label={`Xem chi tiết câu hỏi ${q.externalCode || `#${globalNumber}`}`}
+                    >
+                      <div className="line-clamp-2 text-sm font-medium leading-snug text-[#191C1C]">
+                        <MarkdownContent content={q.stem} compact />
+                      </div>
+                    </button>
+
+                    {/* Desktop Full Card Body (Preserved untouched on >= md) */}
+                    <div className="hidden md:block">
+                      <div className="mt-3 text-sm font-medium text-[#191C1C]">
+                        <MarkdownContent content={q.stem} compact />
+                      </div>
+
+                      {q.tags && q.tags.length > 0 ? (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {q.tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className={`rounded border px-2 py-0.5 font-mono text-[11px] ${
+                                tag === 'test-table'
+                                  ? 'border-[#BEC9C6] bg-[#CAE5E0] font-medium text-[#00443E]'
+                                  : 'border-[#ECEEED] bg-[#F8FAF8] text-[#3F4947]'
+                              }`}
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                        </div>
                       ) : null}
+
+                      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {q.options.map((opt) => {
+                          const isCorrect =
+                            opt.id.toUpperCase() === q.correctOptionId.toUpperCase();
+                          return (
+                            <li
+                              key={opt.id}
+                              className={`rounded-lg border px-3 py-2 text-xs ${
+                                isCorrect
+                                  ? 'border-[#00443E] bg-[#CAE5E0] font-medium text-[#00443E]'
+                                  : 'border-[#ECEEED] bg-[#F8FAF8] text-[#3F4947]'
+                              }`}
+                            >
+                              <span className="font-mono font-semibold">
+                                {opt.id}.
+                              </span>{' '}
+                              {opt.text}
+                            </li>
+                          );
+                        })}
+                      </ul>
+
+                      <div className="mt-3 text-xs text-[#3F4947]">
+                        <p className="font-semibold text-[#191C1C]">Giải thích:</p>
+                        <div className="mt-0.5">
+                          <MarkdownContent content={q.explanation} compact />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Line 3 (Mobile) / Top-Right (Desktop): Role-Accurate Action Bar */}
+                  <div className="col-start-1 row-start-3 mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#ECEEED] pt-2.5 md:col-start-2 md:row-start-1 md:mt-0 md:justify-end md:gap-2 md:border-t-0 md:pt-0">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewQuestion(q)}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-2 text-xs font-medium text-[#191C1C] hover:bg-[#F2F4F2] md:hidden"
+                    >
+                      <Eye className="h-3.5 w-3.5 shrink-0 text-[#00443E]" aria-hidden="true" />
+                      <span>Chi tiết</span>
+                    </button>
+
+                    {canResolveFlags && openFlags > 0 ? (
                       <button
                         type="button"
-                        onClick={() => openFlagModal(q)}
-                        data-testid="qb-report-flag-btn"
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs font-medium text-[#602E19] hover:bg-[#FFF3EE] sm:min-h-[38px]"
+                        onClick={() => void openResolveModal(q)}
+                        data-testid="qb-resolve-flags-btn"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#602E19]/35 bg-[#FFF3EE] px-3 py-2 text-xs font-semibold text-[#602E19] hover:bg-[#FFB69B]/35 md:min-h-[38px] md:px-3.5 tabular-nums"
                       >
-                        <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                        Báo lỗi
+                        <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Xử lý báo lỗi ({openFlags})</span>
                       </button>
-                      {canEdit ? (
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(q)}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3.5 py-2 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8] sm:min-h-[38px]"
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                          Sửa
-                        </button>
-                      ) : null}
-                      {canPublishOrArchive && q.status !== 'published' ? (
-                        <button
-                          type="button"
-                          onClick={() => void handlePublish(q.id)}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#00443E] bg-white px-3.5 py-2 text-xs font-medium text-[#00443E] hover:bg-[#CAE5E0] sm:min-h-[38px]"
-                        >
-                          <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                          Xuất bản
-                        </button>
-                      ) : null}
-                      {canPublishOrArchive && q.status !== 'archived' ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleArchive(q.id)}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3.5 py-2 text-xs font-medium text-[#3F4947] hover:bg-[#F8FAF8] sm:min-h-[38px]"
-                        >
-                          <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                          Lưu trữ
-                        </button>
-                      ) : null}
-                      {canDelete ? (
-                        <button
-                          type="button"
-                          onClick={() => setPendingDeleteQuestion(q)}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#A30E0E] bg-white px-3.5 py-2 text-xs font-medium text-[#A30E0E] hover:bg-[#FFDAD6] sm:min-h-[38px]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          Xóa
-                        </button>
-                      ) : qBankRole === 'reviewer' && q.createdByRole === 'owner' ? (
-                        <span
-                          title="Giảng viên không được phép xóa câu hỏi do Owner đưa lên"
-                          className="inline-flex min-h-[44px] items-center rounded-lg border border-[#ECEEED] bg-[#F8FAF8] px-2.5 text-[11px] text-[#3F4947] sm:min-h-[38px]"
-                        >
-                          Khóa (Owner)
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
+                    ) : null}
 
-                  <div className="mt-3 text-sm font-medium text-[#191C1C]">
-                    <MarkdownContent content={q.stem} compact />
-                  </div>
+                    <button
+                      type="button"
+                      onClick={() => openFlagModal(q)}
+                      data-testid="qb-report-flag-btn"
+                      className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors md:min-h-[38px] md:font-medium ${
+                        isReadOnlyCard
+                          ? 'flex-1 border-[#602E19]/30 bg-[#FFF3EE] text-[#602E19] hover:bg-[#FFB69B]/30 md:flex-none md:border-[#BEC9C6] md:bg-white md:hover:bg-[#FFF3EE]'
+                          : 'border-[#BEC9C6] bg-white text-[#602E19] hover:bg-[#FFF3EE]'
+                      }`}
+                    >
+                      <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{isReadOnlyCard ? 'Báo lỗi câu hỏi' : 'Báo lỗi'}</span>
+                    </button>
 
-                  {q.tags && q.tags.length > 0 ? (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {q.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className={`rounded border px-2 py-0.5 font-mono text-[11px] ${tag === 'test-table'
-                            ? 'border-[#BEC9C6] bg-[#CAE5E0] font-medium text-[#00443E]'
-                            : 'border-[#ECEEED] bg-[#F8FAF8] text-[#3F4947]'
-                            }`}
-                        >
-                          #{tag}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(q)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8] md:min-h-[38px] md:px-3.5"
+                      >
+                        <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Sửa</span>
+                      </button>
+                    ) : null}
 
-                  <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-                    {q.options.map((opt) => {
-                      const isCorrect =
-                        opt.id.toUpperCase() === q.correctOptionId.toUpperCase();
-                      return (
-                        <li
-                          key={opt.id}
-                          className={`rounded-lg border px-3 py-2 text-xs ${isCorrect
-                            ? 'border-[#00443E] bg-[#CAE5E0] font-medium text-[#00443E]'
-                            : 'border-[#ECEEED] bg-[#F8FAF8] text-[#3F4947]'
-                            }`}
-                        >
-                          <span className="font-mono font-semibold">
-                            {opt.id}.
-                          </span>{' '}
-                          {opt.text}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                    {canPublishOrArchive && q.status !== 'published' ? (
+                      <button
+                        type="button"
+                        onClick={() => void handlePublish(q.id)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#00443E] bg-white px-3 py-2 text-xs font-medium text-[#00443E] hover:bg-[#CAE5E0] md:min-h-[38px] md:px-3.5"
+                      >
+                        <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Xuất bản</span>
+                      </button>
+                    ) : null}
 
-                  <div className="mt-3 text-xs text-[#3F4947]">
-                    <p className="font-semibold text-[#191C1C]">Giải thích:</p>
-                    <div className="mt-0.5">
-                      <MarkdownContent content={q.explanation} compact />
-                    </div>
+                    {canPublishOrArchive && q.status !== 'archived' ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleArchive(q.id)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs font-medium text-[#3F4947] hover:bg-[#F8FAF8] md:min-h-[38px] md:px-3.5"
+                      >
+                        <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Lưu trữ</span>
+                      </button>
+                    ) : null}
+
+                    {canDelete ? (
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteQuestion(q)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#A30E0E] bg-white px-3 py-2 text-xs font-medium text-[#A30E0E] hover:bg-[#FFDAD6] md:min-h-[38px] md:px-3.5"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Xóa</span>
+                      </button>
+                    ) : qBankRole === 'reviewer' && q.createdByRole === 'owner' ? (
+                      <span
+                        title="Giảng viên không được phép xóa câu hỏi do Owner đưa lên"
+                        className="inline-flex min-h-[44px] items-center rounded-lg border border-[#ECEEED] bg-[#F8FAF8] px-2.5 text-[11px] text-[#3F4947] md:min-h-[38px]"
+                      >
+                        Khóa (Owner)
+                      </span>
+                    ) : null}
                   </div>
                 </article>
               );
@@ -1296,7 +1416,7 @@ export function QuestionBankPage() {
                     setQStatus('draft');
                   }
                 }}
-                className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
               >
                 {writableTopics.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -1316,7 +1436,7 @@ export function QuestionBankPage() {
                 id="qb-q-difficulty"
                 value={qDifficulty}
                 onChange={(e) => setQDifficulty(e.target.value as Difficulty)}
-                className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
               >
                 <option value="easy">Dễ (Easy)</option>
                 <option value="medium">Trung bình (Medium)</option>
@@ -1338,7 +1458,7 @@ export function QuestionBankPage() {
               required
               value={qStem}
               onChange={(e) => setQStem(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
             />
           </div>
 
@@ -1356,7 +1476,7 @@ export function QuestionBankPage() {
                 required
                 value={optA}
                 onChange={(e) => setOptA(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
               />
             </div>
             <div>
@@ -1372,7 +1492,7 @@ export function QuestionBankPage() {
                 required
                 value={optB}
                 onChange={(e) => setOptB(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
               />
             </div>
             <div>
@@ -1388,7 +1508,7 @@ export function QuestionBankPage() {
                 required
                 value={optC}
                 onChange={(e) => setOptC(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
               />
             </div>
             <div>
@@ -1404,7 +1524,7 @@ export function QuestionBankPage() {
                 required
                 value={optD}
                 onChange={(e) => setOptD(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
               />
             </div>
           </div>
@@ -1421,7 +1541,7 @@ export function QuestionBankPage() {
                 id="qb-q-correct"
                 value={qCorrectId}
                 onChange={(e) => setQCorrectId(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
               >
                 <option value="A">A</option>
                 <option value="B">B</option>
@@ -1445,7 +1565,7 @@ export function QuestionBankPage() {
                 onChange={(e) =>
                   setQStatus(e.target.value as QuestionStatus)
                 }
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 disabled:bg-[#F8FAF8] disabled:opacity-75"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 disabled:bg-[#F8FAF8] disabled:opacity-75 sm:text-sm"
               >
                 {formSelectedTopicCourseRole !== 'contributor' ? (
                   <option value="published">Xuất bản ngay</option>
@@ -1469,7 +1589,7 @@ export function QuestionBankPage() {
                 value={qExternalCode}
                 onChange={(e) => setQExternalCode(e.target.value)}
                 placeholder="VD: RESP-001"
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] px-3 py-1.5 font-mono text-sm placeholder:text-[#3F4947] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 font-mono text-base placeholder:text-[#3F4947] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
               />
             </div>
           </div>
@@ -1487,7 +1607,7 @@ export function QuestionBankPage() {
               required
               value={qExplanation}
               onChange={(e) => setQExplanation(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
             />
           </div>
 
@@ -1502,14 +1622,14 @@ export function QuestionBankPage() {
             <button
               type="button"
               onClick={() => setFormOpen(false)}
-              className="inline-flex min-h-[42px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={savingForm}
-              className="inline-flex min-h-[42px] items-center rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-60"
             >
               {savingForm ? 'Đang lưu…' : 'Lưu câu hỏi'}
             </button>
@@ -1559,7 +1679,7 @@ export function QuestionBankPage() {
                 setImportFormat('csv');
                 setPreviewResult(null);
               }}
-              className={`inline-flex min-h-[36px] items-center rounded-lg px-3 py-1.5 text-xs font-medium ${importFormat === 'csv'
+              className={`inline-flex min-h-[44px] items-center rounded-lg px-3 py-1.5 text-xs font-medium sm:min-h-[38px] ${importFormat === 'csv'
                 ? 'bg-[#00443E] text-white'
                 : 'border border-[#BEC9C6] bg-white text-[#3F4947]'
                 }`}
@@ -1572,7 +1692,7 @@ export function QuestionBankPage() {
                 setImportFormat('json');
                 setPreviewResult(null);
               }}
-              className={`inline-flex min-h-[36px] items-center rounded-lg px-3 py-1.5 text-xs font-medium ${importFormat === 'json'
+              className={`inline-flex min-h-[44px] items-center rounded-lg px-3 py-1.5 text-xs font-medium sm:min-h-[38px] ${importFormat === 'json'
                 ? 'bg-[#00443E] text-white'
                 : 'border border-[#BEC9C6] bg-white text-[#3F4947]'
                 }`}
@@ -1582,13 +1702,13 @@ export function QuestionBankPage() {
             <button
               type="button"
               onClick={() => insertSampleTemplate(importFormat)}
-              className="inline-flex min-h-[36px] items-center rounded-lg border border-[#BEC9C6] px-3 py-1.5 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-[#BEC9C6] px-3 py-1.5 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8] sm:min-h-[38px]"
             >
               Chèn mẫu {importFormat.toUpperCase()}
             </button>
           </div>
 
-          <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8]">
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8] sm:min-h-[38px]">
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Chọn tệp .csv / .json</span>
             <input
@@ -1616,7 +1736,7 @@ export function QuestionBankPage() {
                 setImportCourseId(e.target.value);
                 setPreviewResult(null);
               }}
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none sm:text-sm"
             >
               <option value="">-- Nhập theo topic_id thủ công (Legacy) --</option>
               {writableCourses.map((c) => (
@@ -1641,7 +1761,7 @@ export function QuestionBankPage() {
                 setImportDefaultTopicId(e.target.value);
                 setPreviewResult(null);
               }}
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none disabled:bg-[#F8FAF8] disabled:opacity-60"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none disabled:bg-[#F8FAF8] disabled:opacity-60 sm:text-sm"
             >
               <option value="">-- Yêu cầu tệp chỉ định topic_id --</option>
               {writableTopics.map((t) => (
@@ -1726,7 +1846,7 @@ export function QuestionBankPage() {
                 </p>
               </div>
             ) : null}
-            <div className="mt-3 max-h-48 space-y-2 overflow-y-auto">
+            <div className="mt-3 max-h-48 space-y-2 overflow-y-auto overscroll-contain pr-1">
               {previewResult.rows.map((row) => (
                 <div
                   key={row.rowNumber}
@@ -1758,7 +1878,7 @@ export function QuestionBankPage() {
           <button
             type="button"
             onClick={() => setImportOpen(false)}
-            className="inline-flex min-h-[42px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
           >
             Đóng
           </button>
@@ -1766,7 +1886,7 @@ export function QuestionBankPage() {
             type="button"
             disabled={previewing}
             onClick={() => void handlePreviewImport()}
-            className="inline-flex min-h-[42px] items-center rounded-lg border border-[#00443E] bg-white px-4 py-2 text-sm font-medium text-[#00443E] hover:bg-[#CAE5E0] disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-[#00443E] bg-white px-4 py-2 text-sm font-medium text-[#00443E] hover:bg-[#CAE5E0] disabled:opacity-50"
           >
             {previewing ? 'Đang kiểm tra…' : 'Xem trước & Kiểm tra'}
           </button>
@@ -1778,7 +1898,7 @@ export function QuestionBankPage() {
               previewResult.validCount === 0
             }
             onClick={() => void handleCommitImport()}
-            className="inline-flex min-h-[42px] items-center rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
           >
             {committing
               ? 'Đang nhập câu hỏi…'
@@ -1818,7 +1938,7 @@ export function QuestionBankPage() {
                 onChange={(e) =>
                   setFlagReason(e.target.value as QuestionFlagReasonCode)
                 }
-                className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
               >
                 {FLAG_REASON_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -1842,7 +1962,7 @@ export function QuestionBankPage() {
                 value={flagNote}
                 onChange={(e) => setFlagNote(e.target.value)}
                 placeholder="Mô tả lỗi sai ở đề bài, phương án hoặc lời giải..."
-                className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
               />
             </div>
 
@@ -1860,14 +1980,14 @@ export function QuestionBankPage() {
               <button
                 type="button"
                 onClick={() => setFlagTarget(null)}
-                className="inline-flex min-h-[42px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={flagSubmitting}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#602E19] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7C442E] disabled:opacity-60"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#602E19] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7C442E] disabled:opacity-60"
               >
                 <Flag className="h-4 w-4" aria-hidden="true" />
                 {flagSubmitting ? 'Đang gửi…' : 'Gửi báo lỗi'}
@@ -1904,7 +2024,7 @@ export function QuestionBankPage() {
                   setResolveTarget(null);
                   openEditModal(target);
                 }}
-                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-[#00443E] bg-white px-3 py-1.5 text-xs font-semibold text-[#00443E] hover:bg-[#CAE5E0]"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#00443E] bg-white px-3 py-1.5 text-xs font-semibold text-[#00443E] hover:bg-[#CAE5E0] sm:min-h-[38px]"
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 Mở sửa câu hỏi
@@ -1928,7 +2048,7 @@ export function QuestionBankPage() {
                 Chưa có báo lỗi nào cho câu hỏi này.
               </p>
             ) : (
-              <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+              <div className="max-h-[60vh] space-y-3 overflow-y-auto overscroll-contain pr-1">
                 {resolveFlags.map((flag) => {
                   const isOpen = flag.status === 'open';
                   const isBusy = resolvingFlagId === flag.id;
@@ -1942,7 +2062,7 @@ export function QuestionBankPage() {
                           <span
                             className={`rounded-full px-2.5 py-0.5 font-semibold ${
                               isOpen
-                                ? 'bg-[#FFDAD6] text-[#93000A]'
+                                ? 'border border-[#602E19]/25 bg-[#FFF3EE] text-[#602E19]'
                                 : flag.status === 'resolved'
                                   ? 'bg-[#CAE5E0] text-[#00443E]'
                                   : 'bg-[#F2F4F2] text-[#3F4947]'
@@ -1989,7 +2109,7 @@ export function QuestionBankPage() {
                               }))
                             }
                             placeholder="Ghi chú xử lý (VD: Đã sửa đáp án sang B ở phiên bản mới)..."
-                            className="min-h-[38px] w-full rounded-lg border border-[#BEC9C6] px-3 py-1.5 text-xs focus:border-[#00443E] focus:outline-none"
+                            className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none sm:min-h-[38px] sm:text-xs"
                           />
                           <div className="flex flex-wrap justify-end gap-2">
                             <button
@@ -1998,7 +2118,7 @@ export function QuestionBankPage() {
                               onClick={() =>
                                 void handleResolveFlag(flag.id, 'dismissed')
                               }
-                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-medium text-[#3F4947] hover:bg-[#F8FAF8] disabled:opacity-50"
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-medium text-[#3F4947] hover:bg-[#F8FAF8] disabled:opacity-50 sm:min-h-[38px]"
                             >
                               <X className="h-3.5 w-3.5" aria-hidden="true" />
                               Bỏ qua
@@ -2009,7 +2129,7 @@ export function QuestionBankPage() {
                               onClick={() =>
                                 void handleResolveFlag(flag.id, 'resolved')
                               }
-                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#00443E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#00443E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50 sm:min-h-[38px]"
                             >
                               <Check className="h-3.5 w-3.5" aria-hidden="true" />
                               {isBusy ? 'Đang lưu…' : 'Đánh dấu đã sửa'}
@@ -2032,7 +2152,102 @@ export function QuestionBankPage() {
               <button
                 type="button"
                 onClick={() => setResolveTarget(null)}
-                className="inline-flex min-h-[42px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </ModalDialog>
+
+      {/* Mobile Full Question Preview Modal */}
+      <ModalDialog
+        open={Boolean(previewQuestion)}
+        title={
+          previewQuestion?.externalCode
+            ? `Câu hỏi ${previewQuestion.externalCode}`
+            : 'Chi tiết câu hỏi'
+        }
+        description={
+          previewQuestion
+            ? `${formatDifficultyLabel(previewQuestion.difficulty)} · ${getQuestionStatusBadge(previewQuestion.status).label} · v${previewQuestion.version}`
+            : undefined
+        }
+        onClose={() => setPreviewQuestion(null)}
+        maxWidthClass="max-w-xl"
+        closeLabel="Đóng xem chi tiết câu hỏi"
+      >
+        {previewQuestion ? (
+          <div className="space-y-4">
+            <div className="max-h-[60vh] space-y-3 overflow-y-auto overscroll-contain pr-1">
+              <div className="text-sm font-medium text-[#191C1C]">
+                <MarkdownContent content={previewQuestion.stem} compact />
+              </div>
+
+              {previewQuestion.tags && previewQuestion.tags.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {previewQuestion.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className={`rounded border px-2 py-0.5 font-mono text-[11px] ${
+                        tag === 'test-table'
+                          ? 'border-[#BEC9C6] bg-[#CAE5E0] font-medium text-[#00443E]'
+                          : 'border-[#ECEEED] bg-[#F8FAF8] text-[#3F4947]'
+                      }`}
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+
+              <ul className="grid grid-cols-1 gap-2">
+                {previewQuestion.options.map((opt) => {
+                  const isCorrect =
+                    opt.id.toUpperCase() ===
+                    previewQuestion.correctOptionId.toUpperCase();
+                  return (
+                    <li
+                      key={opt.id}
+                      className={`rounded-lg border px-3 py-2.5 text-xs ${
+                        isCorrect
+                          ? 'border-[#00443E] bg-[#CAE5E0] font-medium text-[#00443E]'
+                          : 'border-[#ECEEED] bg-[#F8FAF8] text-[#3F4947]'
+                      }`}
+                    >
+                      <span className="font-mono font-semibold">{opt.id}.</span>{' '}
+                      {opt.text}
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <div className="rounded-lg border border-[#ECEEED] bg-[#F8FAF8] p-3 text-xs text-[#3F4947]">
+                <p className="font-semibold text-[#191C1C]">Giải thích:</p>
+                <div className="mt-1">
+                  <MarkdownContent content={previewQuestion.explanation} compact />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 border-t border-[#ECEEED] pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = previewQuestion;
+                  setPreviewQuestion(null);
+                  openFlagModal(target);
+                }}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#602E19]/30 bg-[#FFF3EE] px-3.5 py-2 text-xs font-semibold text-[#602E19]"
+              >
+                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                Báo lỗi câu hỏi
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewQuestion(null)}
+                className="inline-flex min-h-[44px] items-center rounded-lg bg-[#00443E] px-4 py-2 text-xs font-semibold text-white"
               >
                 Đóng
               </button>

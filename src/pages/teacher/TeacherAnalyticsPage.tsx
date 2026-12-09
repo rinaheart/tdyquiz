@@ -360,7 +360,44 @@ export function TeacherAnalyticsPage() {
     (courseId ? 1 : 0) +
     (sectionId ? 1 : 0) +
     (studentClassId ? 1 : 0) +
-    (days !== null ? 1 : 0);
+    (days !== null ? 1 : 0) +
+    (mode !== 'practice' ? 1 : 0);
+
+  const mobileFilterSummary = useMemo(() => {
+    const parts: string[] = [];
+    const modeLabel = MODE_OPTIONS.find((m) => m.value === mode)?.label ?? 'Ôn tập';
+    parts.push(modeLabel);
+    if (courseId) {
+      const c = overview?.filterOptions.courses.find((item) => item.id === courseId);
+      parts.push(c?.code ?? '1 học phần');
+    }
+    if (sectionId) {
+      const s = overview?.filterOptions.sections.find((item) => item.id === sectionId);
+      parts.push(s?.code ?? '1 LHP');
+    }
+    if (studentClassId) {
+      const sc = overview?.filterOptions.studentClasses.find(
+        (item) => item.id === studentClassId,
+      );
+      parts.push(sc?.code ?? '1 lớp SV');
+    }
+    if (days !== null) {
+      parts.push(`${days} ngày qua`);
+    } else if (parts.length === 1) {
+      parts.push('Tất cả HP · Toàn bộ');
+    }
+    return parts.join(' · ');
+  }, [mode, courseId, sectionId, studentClassId, days, overview]);
+
+  const handleResetFilters = () => {
+    setCourseId('');
+    setSectionId('');
+    setStudentClassId('');
+    setMode('practice');
+    setDays(null);
+    setStudentPage(1);
+    setSearchParams({}, { replace: true });
+  };
 
   const scopeBadgeText =
     user?.role === 'owner'
@@ -368,34 +405,39 @@ export function TeacherAnalyticsPage() {
       : 'Theo LHP được phân công';
 
   return (
-    <AppShell pageTitle="Tiến độ ôn tập" mobileBackTo="/teacher" mobileBackLabel="Quản trị">
-      <div className="min-w-0 space-y-5 sm:space-y-6">
+    <AppShell
+      pageTitle="Tiến độ ôn tập"
+      mobileBackTo="/teacher"
+      mobileBackLabel="Quản trị"
+      compactMainPadding
+    >
+      <div className="min-w-0 space-y-4 sm:space-y-6">
         <DemoModeBanner compact />
 
         {/* Page Header */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center rounded-full bg-[#CAE5E0] px-2.5 py-0.5 text-[11px] font-semibold text-[#00443E]">
                 {scopeBadgeText}
               </span>
-              <span className="text-xs font-medium text-[#3F4947]">
+              <span className="hidden text-xs font-medium text-[#3F4947] sm:inline">
                 Tỷ lệ đúng tính theo tổng số câu trả lời đúng / tổng câu đã làm
               </span>
             </div>
-            <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-[#191C1C]">
+            <h1 className="mt-1 font-display text-xl font-bold tracking-tight text-[#191C1C] sm:mt-1.5 sm:text-2xl">
               Theo dõi tiến độ &amp; tỷ lệ đúng SV
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
                 void loadOverviewAndLessons();
                 void loadStudents();
               }}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3.5 py-2 text-xs font-semibold text-[#191C1C] transition-colors hover:bg-[#F2F4F2]"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs font-semibold text-[#191C1C] transition-colors hover:bg-[#F2F4F2] sm:min-h-[40px] sm:flex-none sm:px-3.5"
             >
               <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Làm mới</span>
@@ -404,7 +446,7 @@ export function TeacherAnalyticsPage() {
               type="button"
               disabled={exportingCsv || loadingOverview}
               onClick={() => void handleExportCsv()}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#00443E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B5D56] disabled:opacity-50"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B5D56] disabled:opacity-50 sm:min-h-[40px] sm:flex-none sm:px-4"
             >
               <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{exportingCsv ? 'Đang xuất…' : 'Xuất CSV'}</span>
@@ -412,17 +454,40 @@ export function TeacherAnalyticsPage() {
           </div>
         </div>
 
-        {/* Filter Bar: Desktop Horizontal + Mobile Collapsible */}
+        {/* Filter Bar: Mobile 1-Line Summary + Bottom Sheet, Desktop Horizontal */}
         <section
           aria-label="Bộ lọc thống kê"
-          className="rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 sm:p-4"
+          className="rounded-xl border border-[#BEC9C6]/70 bg-white p-2.5 sm:p-4"
         >
-          {/* Top row: Mode switcher + Mobile filter toggle */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {/* Mobile Compact Summary Row */}
+          <div className="flex items-center justify-between gap-2 lg:hidden">
+            <div className="min-w-0 flex-1 pl-1">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3F4947]">
+                Đang xem
+              </p>
+              <p className="truncate text-xs font-semibold text-[#191C1C]">
+                {mobileFilterSummary}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileFilterOpen(true)}
+              aria-expanded={mobileFilterOpen}
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3.5 py-2 text-xs font-semibold text-[#191C1C] transition-colors hover:bg-[#F2F4F2]"
+            >
+              <Filter className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
+              <span>
+                Bộ lọc{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+              </span>
+            </button>
+          </div>
+
+          {/* Desktop Horizontal Filter Bar */}
+          <div className="hidden lg:flex lg:items-center lg:justify-between lg:gap-2">
             <div
               role="group"
               aria-label="Chế độ bài làm"
-              className="inline-flex rounded-lg border border-[#BEC9C6]/80 bg-[#F8FAF8] p-1"
+              className="inline-flex shrink-0 rounded-lg border border-[#BEC9C6]/80 bg-[#F8FAF8] p-1"
             >
               {MODE_OPTIONS.map((opt) => {
                 const active = mode === opt.value;
@@ -435,7 +500,7 @@ export function TeacherAnalyticsPage() {
                       setMode(opt.value);
                       setStudentPage(1);
                     }}
-                    className={`min-h-[36px] rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                    className={`min-h-[36px] rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-[#00443E] text-white shadow-xs'
                         : 'text-[#3F4947] hover:text-[#191C1C]'
@@ -447,27 +512,12 @@ export function TeacherAnalyticsPage() {
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setMobileFilterOpen((v) => !v)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-semibold text-[#191C1C] lg:hidden"
-            >
-              <Filter className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
-              <span>Bộ lọc</span>
-              {activeFilterCount > 0 ? (
-                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#00443E] px-1.5 font-mono text-[11px] font-bold text-white">
-                  {activeFilterCount}
-                </span>
-              ) : null}
-            </button>
-
-            {/* Desktop inline dropdowns */}
-            <div className="hidden lg:flex lg:flex-1 lg:flex-wrap lg:items-center lg:justify-end lg:gap-2.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
               <select
                 aria-label="Lọc theo Học phần"
                 value={courseId}
                 onChange={(e) => handleCourseChange(e.target.value)}
-                className="min-h-[40px] max-w-[220px] rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-medium text-[#191C1C]"
+                className="min-h-[40px] max-w-[170px] rounded-lg border border-[#BEC9C6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#191C1C]"
               >
                 <option value="">Tất cả Học phần</option>
                 {(overview?.filterOptions.courses ?? []).map((c) => (
@@ -481,7 +531,7 @@ export function TeacherAnalyticsPage() {
                 aria-label="Lọc theo Lớp học phần"
                 value={sectionId}
                 onChange={(e) => handleSectionChange(e.target.value)}
-                className="min-h-[40px] max-w-[220px] rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-medium text-[#191C1C]"
+                className="min-h-[40px] max-w-[160px] rounded-lg border border-[#BEC9C6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#191C1C]"
               >
                 <option value="">Tất cả LHP</option>
                 {availableSections.map((s) => (
@@ -495,7 +545,7 @@ export function TeacherAnalyticsPage() {
                 aria-label="Lọc theo Lớp sinh viên"
                 value={studentClassId}
                 onChange={(e) => handleClassChange(e.target.value)}
-                className="min-h-[40px] max-w-[190px] rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-medium text-[#191C1C]"
+                className="min-h-[40px] max-w-[140px] rounded-lg border border-[#BEC9C6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#191C1C]"
               >
                 <option value="">Tất cả Lớp SV</option>
                 {(overview?.filterOptions.studentClasses ?? []).map((sc) => (
@@ -513,7 +563,7 @@ export function TeacherAnalyticsPage() {
                   setDays(v === '7' ? 7 : v === '30' ? 30 : null);
                   setStudentPage(1);
                 }}
-                className="min-h-[40px] rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-medium text-[#191C1C]"
+                className="min-h-[40px] rounded-lg border border-[#BEC9C6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#191C1C]"
               >
                 {DAYS_OPTIONS.map((d) => (
                   <option key={d.value} value={d.value}>
@@ -523,89 +573,6 @@ export function TeacherAnalyticsPage() {
               </select>
             </div>
           </div>
-
-          {/* Mobile collapsible filters */}
-          {mobileFilterOpen ? (
-            <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-[#ECEEED] pt-3 lg:hidden">
-              <select
-                aria-label="Chọn Học phần"
-                value={courseId}
-                onChange={(e) => handleCourseChange(e.target.value)}
-                className="min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs font-medium text-[#191C1C]"
-              >
-                <option value="">Tất cả Học phần</option>
-                {(overview?.filterOptions.courses ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.title}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                aria-label="Chọn Lớp học phần"
-                value={sectionId}
-                onChange={(e) => handleSectionChange(e.target.value)}
-                className="min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs font-medium text-[#191C1C]"
-              >
-                <option value="">Tất cả Lớp học phần</option>
-                {availableSections.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
-                  </option>
-                ))}
-              </select>
-
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  aria-label="Chọn Lớp sinh viên"
-                  value={studentClassId}
-                  onChange={(e) => handleClassChange(e.target.value)}
-                  className="min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs font-medium text-[#191C1C]"
-                >
-                  <option value="">Tất cả Lớp SV</option>
-                  {(overview?.filterOptions.studentClasses ?? []).map((sc) => (
-                    <option key={sc.id} value={sc.id}>
-                      {sc.code}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label="Chọn thời gian"
-                  value={days === null ? 'all' : String(days)}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setDays(v === '7' ? 7 : v === '30' ? 30 : null);
-                    setStudentPage(1);
-                  }}
-                  className="min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs font-medium text-[#191C1C]"
-                >
-                  {DAYS_OPTIONS.map((d) => (
-                    <option key={d.value} value={d.value}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {activeFilterCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCourseId('');
-                    setSectionId('');
-                    setStudentClassId('');
-                    setDays(null);
-                    setSearchParams({}, { replace: true });
-                  }}
-                  className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 text-xs font-semibold text-[#3F4947]"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Xóa bộ lọc</span>
-                </button>
-              ) : null}
-            </div>
-          ) : null}
         </section>
 
         {loadingOverview && !overview ? (
@@ -619,23 +586,8 @@ export function TeacherAnalyticsPage() {
               aria-label="Chỉ số tổng hợp"
               className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4"
             >
-              <div className="flex flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 sm:p-4">
-                <p className="text-xs font-medium text-[#3F4947]">Tỷ lệ tham gia</p>
-                <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#00443E]">
-                  {overview.kpi.participationRatePercent}%
-                </p>
-                <p className="mt-1 text-[11px] text-[#3F4947] tabular-nums">
-                  {overview.kpi.participatedStudents}/{overview.kpi.totalStudents} SV ·{' '}
-                  <span className="font-semibold text-[#602E19]">
-                    {overview.kpi.notStartedStudents} chưa ôn
-                  </span>
-                </p>
-              </div>
-
-              <div className="flex flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 sm:p-4">
-                <p className="text-xs font-medium text-[#3F4947]">
-                  % Đúng (theo tổng câu)
-                </p>
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 sm:p-4">
+                <p className="text-xs font-medium text-[#3F4947]">% Đúng</p>
                 <p
                   className={`mt-1.5 font-mono text-2xl font-bold tabular-nums ${
                     getAccuracyTone(overview.kpi.weightedAccuracyPercent).textClass
@@ -643,42 +595,77 @@ export function TeacherAnalyticsPage() {
                 >
                   {formatPercentText(overview.kpi.weightedAccuracyPercent)}
                 </p>
-                <p className="mt-1 text-[11px] text-[#3F4947] tabular-nums">
+                <p className="mt-1 truncate text-[11px] text-[#3F4947] tabular-nums">
                   {overview.kpi.totalCorrectAnswers.toLocaleString('vi-VN')}/
                   {overview.kpi.totalQuestionsAnswered.toLocaleString('vi-VN')} câu đúng
                 </p>
               </div>
 
-              <div className="flex flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 sm:p-4">
-                <p className="text-xs font-medium text-[#3F4947]">
-                  Điểm cao nhất TB
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 sm:p-4">
+                <p className="text-xs font-medium text-[#3F4947]">Tỷ lệ tham gia</p>
+                <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#00443E]">
+                  {overview.kpi.participationRatePercent}%
                 </p>
-                <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#191C1C]">
-                  {formatPercentText(overview.kpi.avgBestScorePercent)}
-                </p>
-                <p className="mt-1 text-[11px] text-[#3F4947] tabular-nums">
-                  Đạt ≥ 80%:{' '}
-                  <span className="font-semibold text-[#00443E]">
-                    {formatPercentText(overview.kpi.passRatePercent)}
-                  </span>{' '}
-                  ({overview.kpi.passedStudentsCount} SV)
+                <p className="mt-1 truncate text-[11px] text-[#3F4947] tabular-nums">
+                  {overview.kpi.participatedStudents}/{overview.kpi.totalStudents} SV ·{' '}
+                  {overview.kpi.totalSubmittedAttempts} lượt
                 </p>
               </div>
 
-              <div className="flex flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 sm:p-4">
-                <p className="text-xs font-medium text-[#3F4947]">Tổng lượt nộp</p>
-                <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#191C1C]">
-                  {overview.kpi.totalSubmittedAttempts.toLocaleString('vi-VN')}
+              <button
+                type="button"
+                onClick={() => {
+                  setStudentStatus('not_started');
+                  setStudentPage(1);
+                  setActiveTab('students');
+                }}
+                className="flex min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 text-left transition-colors hover:border-[#602E19]/40 hover:bg-[#FFF3EE]/40 sm:p-4"
+              >
+                <p className="text-xs font-medium text-[#3F4947]">Chưa bắt đầu</p>
+                <p
+                  className={`mt-1.5 font-mono text-2xl font-bold tabular-nums ${
+                    overview.kpi.notStartedStudents > 0
+                      ? 'text-[#602E19]'
+                      : 'text-[#00443E]'
+                  }`}
+                >
+                  {overview.kpi.notStartedStudents}
                 </p>
-                <p className="mt-1 text-[11px] text-[#3F4947] tabular-nums">
-                  7 ngày qua: {overview.kpi.attemptsLast7DaysCount} lượt ·{' '}
-                  {overview.kpi.activeLast7DaysStudents} SV
+                <p className="mt-1 truncate text-[11px] font-medium text-[#602E19] tabular-nums">
+                  SV chưa ôn · Xem DS
                 </p>
-              </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStudentStatus('at_risk');
+                  setStudentPage(1);
+                  setActiveTab('students');
+                }}
+                className="flex min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 text-left transition-colors hover:border-[#A30E0E]/40 hover:bg-[#FFDAD6]/30 sm:p-4"
+              >
+                <p className="text-xs font-medium text-[#3F4947]">Cần chú ý</p>
+                <p
+                  className={`mt-1.5 font-mono text-2xl font-bold tabular-nums ${
+                    overview.kpi.atRiskStudentsCount > 0
+                      ? 'text-[#A30E0E]'
+                      : 'text-[#00443E]'
+                  }`}
+                >
+                  {overview.kpi.atRiskStudentsCount}
+                </p>
+                <p className="mt-1 truncate text-[11px] text-[#3F4947] tabular-nums">
+                  Đạt ≥80%:{' '}
+                  <span className="font-semibold text-[#00443E]">
+                    {formatPercentText(overview.kpi.passRatePercent)}
+                  </span>
+                </p>
+              </button>
             </section>
 
             {/* Segmented View Tabs (Sticky scrollable on mobile) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-[#BEC9C6]/70 bg-white p-1.5">
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-xl border border-[#BEC9C6]/70 bg-white p-1.5">
               {(
                 [
                   {
@@ -710,7 +697,7 @@ export function TeacherAnalyticsPage() {
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:min-h-[40px] ${
                       active
                         ? 'bg-[#00443E] text-white'
                         : 'text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
@@ -1032,7 +1019,7 @@ export function TeacherAnalyticsPage() {
                                 handleSectionChange(sec.sectionId);
                                 setActiveTab('students');
                               }}
-                              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-[#00443E] underline"
+                              className="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-[#00443E] underline"
                             >
                               <span>Xem danh sách SV của LHP</span>
                               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1241,9 +1228,9 @@ export function TeacherAnalyticsPage() {
 
             {/* TAB 4: Student Drill-down */}
             {activeTab === 'students' ? (
-              <section className="rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex flex-wrap items-center gap-1.5">
+              <section className="space-y-3.5 rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 sm:space-y-4 sm:p-5">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
                     {(
                       [
                         {
@@ -1277,7 +1264,7 @@ export function TeacherAnalyticsPage() {
                             setStudentStatus(st.id);
                             setStudentPage(1);
                           }}
-                          className={`min-h-[36px] rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                          className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-[36px] ${
                             active
                               ? 'bg-[#00443E] text-white'
                               : 'border border-[#BEC9C6]/80 bg-[#F8FAF8] text-[#3F4947] hover:bg-[#F2F4F2]'
@@ -1300,7 +1287,7 @@ export function TeacherAnalyticsPage() {
                       onChange={(e) => setStudentSearch(e.target.value)}
                       placeholder="Tìm MSSV, họ tên, email…"
                       aria-label="Tìm kiếm sinh viên"
-                      className="min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] pr-3 pl-9 text-xs text-[#191C1C]"
+                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] pr-3 pl-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:min-h-[40px] sm:text-xs"
                     />
                   </div>
                 </div>
@@ -1314,8 +1301,8 @@ export function TeacherAnalyticsPage() {
                   />
                 ) : (
                   <>
-                    {/* Mobile Card List (Zero horizontal table scrolling) */}
-                    <div className="divide-y divide-[#ECEEED] md:hidden">
+                    {/* Mobile 3-Line Student Cards (Zero horizontal table scrolling) */}
+                    <div className="space-y-2.5 md:hidden">
                       {studentsData.items.map((stu) => {
                         const tone = getAccuracyTone(stu.weightedAccuracyPercent);
                         const statusMeta = STATUS_BADGE_MAP[stu.statusBucket];
@@ -1324,35 +1311,51 @@ export function TeacherAnalyticsPage() {
                             key={stu.email}
                             type="button"
                             onClick={() => void handleOpenStudentDetail(stu)}
-                            className="flex w-full flex-col gap-2 py-3.5 text-left first:pt-1 last:pb-1"
+                            className="flex w-full min-w-0 flex-col gap-2 rounded-xl border border-[#BEC9C6]/70 bg-[#F8FAF8] p-3.5 text-left transition-colors active:bg-[#F2F4F2]"
                           >
+                            {/* Line 1: Name + MSSV + Status Badge */}
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0 flex-1">
-                                <p className="text-sm font-semibold text-[#191C1C]">
+                                <p className="truncate text-sm font-semibold text-[#191C1C]">
                                   {stu.fullName}
                                 </p>
-                                <p className="mt-0.5 font-mono text-xs text-[#3F4947] tabular-nums">
+                                <p className="mt-0.5 truncate font-mono text-xs text-[#3F4947] tabular-nums">
                                   {stu.studentCode || '—'} · {stu.studentClassCode}
                                 </p>
                               </div>
-                              <div className="flex shrink-0 flex-col items-end gap-1">
-                                <span
-                                  className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${tone.pillClass}`}
-                                >
-                                  {formatPercentText(stu.weightedAccuracyPercent)}
-                                </span>
-                                <span
-                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusMeta.badgeClass}`}
-                                >
-                                  {statusMeta.label}
-                                </span>
-                              </div>
+                              <span
+                                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${statusMeta.badgeClass}`}
+                              >
+                                {statusMeta.label}
+                              </span>
                             </div>
-                            <p className="text-[11px] text-[#3F4947] tabular-nums">
-                              Bài: {stu.studiedTopicsCount}/{stu.totalScopeTopicsCount} · Lượt:{' '}
-                              {stu.submittedAttemptsCount} · Cao nhất:{' '}
-                              {formatPercentText(stu.bestScorePercent)}
-                            </p>
+
+                            {/* Line 2: Accuracy % + Attempt Count + Studied Lessons */}
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#3F4947] tabular-nums">
+                              <span
+                                className={`inline-flex rounded-full px-2 py-0.5 font-mono text-xs font-bold ${tone.pillClass}`}
+                              >
+                                Đúng {formatPercentText(stu.weightedAccuracyPercent)}
+                              </span>
+                              <span>
+                                <strong className="font-mono text-[#191C1C]">
+                                  {stu.submittedAttemptsCount}
+                                </strong>{' '}
+                                lượt
+                              </span>
+                              <span>
+                                · Bài:{' '}
+                                <strong className="font-mono text-[#191C1C]">
+                                  {stu.studiedTopicsCount}/{stu.totalScopeTopicsCount}
+                                </strong>
+                              </span>
+                            </div>
+
+                            {/* Line 3: Tap affordance to open per-lesson breakdown */}
+                            <div className="flex items-center justify-between border-t border-[#ECEEED] pt-2 text-xs font-semibold text-[#00443E]">
+                              <span>Xem chi tiết từng bài (B01..Bxx)</span>
+                              <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            </div>
                           </button>
                         );
                       })}
@@ -1559,7 +1562,7 @@ export function TeacherAnalyticsPage() {
                 Chưa có bài học nào trong phạm vi LHP của sinh viên này.
               </p>
             ) : (
-              <div className="max-h-[52vh] divide-y divide-[#ECEEED] overflow-y-auto pr-1">
+              <div className="max-h-[52vh] divide-y divide-[#ECEEED] overflow-y-auto overscroll-contain pr-1">
                 {studentDetail.lessons.map((les) => {
                   const tone = getAccuracyTone(les.weightedAccuracyPercent);
                   return (
@@ -1569,7 +1572,7 @@ export function TeacherAnalyticsPage() {
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="rounded bg-[#F2F4F2] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#00443E]">
+                          <span className="shrink-0 whitespace-nowrap rounded bg-[#F2F4F2] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#00443E]">
                             {les.courseCode} · {les.lessonCode}
                           </span>
                           <p className="truncate text-xs font-semibold text-[#191C1C]">
@@ -1594,6 +1597,161 @@ export function TeacherAnalyticsPage() {
             )}
           </div>
         ) : null}
+      </ModalDialog>
+
+      {/* Mobile Filter Bottom Sheet */}
+      <ModalDialog
+        open={mobileFilterOpen}
+        title="Bộ lọc thống kê tiến độ"
+        description="Chọn chế độ, phạm vi lớp học và khoảng thời gian."
+        maxWidthClass="max-w-lg"
+        closeLabel="Đóng bộ lọc thống kê"
+        onClose={() => setMobileFilterOpen(false)}
+      >
+        <div className="space-y-4">
+          <div>
+            <p className="text-xs font-semibold text-[#191C1C]">Chế độ bài làm</p>
+            <div
+              role="group"
+              aria-label="Chọn chế độ bài làm"
+              className="mt-1.5 grid grid-cols-3 gap-1.5 rounded-lg border border-[#BEC9C6]/80 bg-[#F8FAF8] p-1"
+            >
+              {MODE_OPTIONS.map((opt) => {
+                const active = mode === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setMode(opt.value);
+                      setStudentPage(1);
+                    }}
+                    className={`min-h-[40px] rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#00443E] text-white shadow-xs'
+                        : 'text-[#3F4947] hover:text-[#191C1C]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="analytics-mobile-course"
+              className="block text-xs font-semibold text-[#191C1C]"
+            >
+              Học phần
+            </label>
+            <select
+              id="analytics-mobile-course"
+              value={courseId}
+              onChange={(e) => handleCourseChange(e.target.value)}
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+            >
+              <option value="">Tất cả Học phần</option>
+              {(overview?.filterOptions.courses ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.code} — {c.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="analytics-mobile-section"
+              className="block text-xs font-semibold text-[#191C1C]"
+            >
+              Lớp học phần (LHP)
+            </label>
+            <select
+              id="analytics-mobile-section"
+              value={sectionId}
+              onChange={(e) => handleSectionChange(e.target.value)}
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+            >
+              <option value="">Tất cả Lớp học phần</option>
+              {availableSections.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} — {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="analytics-mobile-class"
+                className="block text-xs font-semibold text-[#191C1C]"
+              >
+                Lớp sinh viên
+              </label>
+              <select
+                id="analytics-mobile-class"
+                value={studentClassId}
+                onChange={(e) => handleClassChange(e.target.value)}
+                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+              >
+                <option value="">Tất cả Lớp SV</option>
+                {(overview?.filterOptions.studentClasses ?? []).map((sc) => (
+                  <option key={sc.id} value={sc.id}>
+                    {sc.code} — {sc.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="analytics-mobile-days"
+                className="block text-xs font-semibold text-[#191C1C]"
+              >
+                Khoảng thời gian
+              </label>
+              <select
+                id="analytics-mobile-days"
+                value={days === null ? 'all' : String(days)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setDays(v === '7' ? 7 : v === '30' ? 30 : null);
+                  setStudentPage(1);
+                }}
+                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+              >
+                {DAYS_OPTIONS.map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 border-t border-[#ECEEED] pt-3">
+            <button
+              type="button"
+              disabled={activeFilterCount === 0}
+              onClick={handleResetFilters}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 text-xs font-semibold text-[#3F4947] transition-colors hover:bg-[#F8FAF8] disabled:opacity-45"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Xóa bộ lọc</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileFilterOpen(false)}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#00443E] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#0B5D56]"
+            >
+              Xem kết quả
+            </button>
+          </div>
+        </div>
       </ModalDialog>
     </AppShell>
   );
