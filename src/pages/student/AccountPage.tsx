@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   BadgeCheck,
+  CheckCircle2,
   ChevronRight,
   Clock,
-  Database,
   Flame,
   GraduationCap,
   LogOut,
+  RefreshCw,
   ShieldCheck,
   Star,
-  TrendingUp,
   Users,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -30,7 +31,8 @@ import {
 } from '../../utils/accountMetrics';
 
 export function AccountPage() {
-  const { user, isDemoMode, dataService, signOut } = useAppServices();
+  const { user, session, isDemoMode, dataService, syncProfileEmail, signOut } =
+    useAppServices();
   const navigate = useNavigate();
 
   const [courses, setCourses] = useState<Course[]>([]);
@@ -40,9 +42,17 @@ export function AccountPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [syncingEmail, setSyncingEmail] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   const isTeacher = user?.role === 'teacher' || user?.role === 'owner';
-  const backPath = isTeacher ? '/teacher' : '/student';
+  const backPath =
+    user?.role === 'owner'
+      ? '/owner'
+      : user?.role === 'teacher'
+        ? '/teacher'
+        : '/student';
 
   useEffect(() => {
     let active = true;
@@ -110,6 +120,24 @@ export function AccountPage() {
     return computeAccountLearningSummary(topics, normalizedAttempts);
   }, [topics, attempts]);
 
+  const handleSyncEmail = async () => {
+    setSyncError(null);
+    setSyncNotice(null);
+    try {
+      setSyncingEmail(true);
+      await syncProfileEmail();
+      setSyncNotice('Đã đồng bộ email Google mới với hồ sơ tài khoản.');
+    } catch (err) {
+      setSyncError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể đồng bộ email mới do xung đột tài khoản.',
+      );
+    } finally {
+      setSyncingEmail(false);
+    }
+  };
+
   const handleSignOut = async () => {
     try {
       setSigningOut(true);
@@ -130,40 +158,37 @@ export function AccountPage() {
   return (
     <AppShell
       hideMobileNav
+      compactMainPadding
       pageTitle="Tài khoản"
       mobileBackTo={backPath}
       mobileBackLabel="Quay lại trang tổng quan"
     >
-      <div className="min-w-0 space-y-6">
+      <div className="min-w-0 space-y-4 sm:space-y-5">
         <div className="hidden items-center justify-between lg:flex">
           <Link
             to={backPath}
-            className="inline-flex min-h-[40px] items-center gap-2 text-sm font-semibold text-[#3F4947] transition-colors duration-100 hover:text-[#00443E]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#3F4947] transition-colors duration-100 hover:text-[#00443E]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Quay lại trang tổng quan
           </Link>
         </div>
 
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="font-display text-2xl font-bold leading-tight tracking-[-0.02em] text-[#191C1C] lg:text-[32px]">
-              {isTeacher ? 'Tài khoản giảng viên' : 'Tài khoản sinh viên'}
-            </h1>
-            <p className="mt-1 text-sm text-[#3F4947]">
-              {isTeacher
-                ? 'Thông tin định danh, ngân hàng câu hỏi và lớp học phần phụ trách.'
-                : 'Thông tin định danh, tiến độ ôn tập và lớp học phần đang tham gia.'}
-            </p>
-          </div>
+        <header className="flex items-center justify-between gap-3">
+          <h1 className="font-display text-xl font-bold leading-tight tracking-tight text-[#191C1C] sm:text-2xl">
+            {isTeacher ? 'Hồ sơ giảng viên' : 'Hồ sơ cá nhân'}
+          </h1>
           <span
             role="status"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#CAE5E0] px-3.5 py-1.5 text-xs font-semibold text-[#223C39]"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#CAE5E0] px-3 py-1 text-xs font-semibold text-[#223C39]"
           >
             {isTeacher ? (
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             ) : (
-              <GraduationCap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <GraduationCap
+                className="h-3.5 w-3.5 shrink-0"
+                aria-hidden="true"
+              />
             )}
             <span>{roleLabel}</span>
           </span>
@@ -174,129 +199,150 @@ export function AccountPage() {
         ) : error ? (
           <ErrorState message={error} />
         ) : (
-          <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
-            {/* Left Column: Profile Identity Card + Metric Card */}
-            <div className="min-w-0 space-y-6">
-              {/* Profile Identity Card (Stitch sv_11 / gv_10) */}
-              <section
-                aria-label="Thông tin tài khoản"
-                className="rounded-xl border border-[#BEC9C6]/70 bg-white p-6 shadow-xs"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="relative shrink-0">
-                    <div
-                      role="img"
-                      aria-label={`Ảnh đại diện ${user?.displayName ?? 'Tài khoản'}`}
-                      className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#00443E] bg-transparent font-display text-xl font-bold text-[#00443E]"
-                    >
-                      <span aria-hidden="true">{avatarInitial}</span>
-                    </div>
-                    <span
-                      className="absolute right-0 bottom-0 flex h-6 w-6 items-center justify-center rounded-full border border-[#BEC9C6]/70 bg-white text-[#00443E]"
-                      title="Tài khoản đã xác thực"
-                    >
-                      <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    </span>
+          <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2 lg:gap-5">
+            {/* Primary Card 1: Thông tin tài khoản */}
+            <section
+              aria-label="Thông tin tài khoản"
+              className="min-w-0 rounded-xl border border-[#BEC9C6]/75 bg-white p-4 sm:p-5"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="relative shrink-0">
+                  <div
+                    role="img"
+                    aria-label={`Ảnh đại diện ${user?.displayName ?? 'Tài khoản'}`}
+                    className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#00443E] bg-transparent font-display text-lg font-bold text-[#00443E] sm:h-16 sm:w-16 sm:text-xl"
+                  >
+                    <span aria-hidden="true">{avatarInitial}</span>
                   </div>
-
-                  <div className="min-w-0 flex-1">
-                    <h2 className="truncate font-display text-xl font-semibold tracking-tight text-[#191C1C]">
-                      {user?.displayName ?? 'Tài khoản TdyQuiz'}
-                    </h2>
-                    <p className="mt-0.5 truncate text-sm text-[#3F4947]">
-                      {user?.email}
-                    </p>
-                    <p className="mt-1 text-xs font-medium text-[#00443E]">
-                      {roleLabel}
-                      {isDemoMode ? ' · Demo Mode' : ' · Google Workspace'}
-                    </p>
-                  </div>
+                  <span
+                    className="absolute right-0 bottom-0 flex h-5 w-5 items-center justify-center rounded-full border border-[#BEC9C6]/70 bg-white text-[#00443E]"
+                    title="Tài khoản đã xác thực"
+                  >
+                    <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
                 </div>
 
-                {/* Metadata 2-col strip */}
-                <dl className="mt-5 grid grid-cols-2 gap-2.5 border-t border-[#ECEEED] pt-4 text-left">
-                  <div className="rounded-lg bg-[#F2F4F2] p-3">
-                    <dt className="text-[12px] font-medium text-[#3F4947]">
-                      {isTeacher ? 'Vai trò hệ thống' : 'Mã sinh viên'}
-                    </dt>
-                    <dd
-                      className={`mt-1 text-sm font-semibold text-[#191C1C] ${!isTeacher && user?.studentCode ? 'font-mono tabular-nums' : ''
-                        }`}
-                    >
-                      {isTeacher
-                        ? user?.role === 'owner'
-                          ? 'Chủ hệ thống'
-                          : 'Giảng viên'
-                        : user?.studentCode || 'Chưa cập nhật'}
-                    </dd>
-                  </div>
-                  <div className="rounded-lg bg-[#F2F4F2] p-3">
-                    <dt className="text-[12px] font-medium text-[#3F4947]">
-                      {isTeacher ? 'Số lớp quản lý' : 'Lớp sinh hoạt'}
-                    </dt>
-                    <dd className="mt-1">
-                      {isTeacher ? (
-                        <span className="font-mono text-sm font-semibold tabular-nums text-[#191C1C]">
-                          {classes.length} lớp
-                        </span>
-                      ) : primaryClass ? (
-                        <>
-                          <span className="block font-display text-sm font-semibold text-[#191C1C]">
-                            {primaryClass.code}
-                          </span>
-                          {primaryClass.name ? (
-                            <span className="mt-0.5 block text-[11px] font-medium leading-snug text-[#3F4947]">
-                              {primaryClass.name}
-                            </span>
-                          ) : null}
-                        </>
-                      ) : (
-                        <span className="text-sm font-semibold text-[#191C1C]">
-                          Chưa gán lớp
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                </dl>
-              </section>
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate font-display text-lg font-bold tracking-tight text-[#191C1C]">
+                    {user?.displayName ?? 'Tài khoản TdyQuiz'}
+                  </h2>
+                  <p className="mt-0.5 truncate font-mono text-xs text-[#3F4947]">
+                    {user?.email}
+                  </p>
+                  <p className="mt-0.5 text-xs font-medium text-[#00443E]">
+                    {roleLabel}
+                    {isDemoMode ? ' · Demo' : ' · Google Workspace'}
+                  </p>
+                </div>
+              </div>
 
-              {/* Learning / Teaching Metrics Card */}
-              <section
-                aria-labelledby="account-progress-heading"
-                className="rounded-xl border border-[#BEC9C6]/70 bg-white p-6 shadow-xs"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p
-                      id="account-progress-heading"
-                      className="text-xs font-medium text-[#3F4947]"
-                    >
-                      {isTeacher ? 'Phạm vi học phần quản lý' : 'Hoàn thành ngân hàng đề'}
+              {/* Email Mismatch Sync Control */}
+              {session?.emailMismatch && session.tokenEmail ? (
+                <div className="mt-4 rounded-lg border border-[#602E19]/35 bg-[#FFF3EE] p-3 text-xs text-[#602E19]">
+                  <p className="flex items-start gap-2 leading-relaxed">
+                    <AlertTriangle
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Email Google mới (
+                      <strong className="break-all font-mono">
+                        {session.tokenEmail}
+                      </strong>
+                      ) lệch với email hồ sơ.
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    disabled={syncingEmail}
+                    onClick={() => void handleSyncEmail()}
+                    className="mt-2.5 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#602E19] px-4 text-xs font-semibold text-white hover:bg-[#602E19]/90 disabled:opacity-60"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {syncingEmail
+                        ? 'Đang đồng bộ…'
+                        : 'Đồng bộ email Google mới'}
+                    </span>
+                  </button>
+                  {syncError ? (
+                    <p className="mt-2 text-xs font-medium text-[#93000A]">
+                      {syncError}
                     </p>
-                    <div className="mt-1 flex items-baseline gap-2">
-                      <span className="font-display text-3xl font-bold tabular-nums text-[#00443E] sm:text-4xl">
-                        {isTeacher
-                          ? `${topics.length} chủ đề`
-                          : `${metrics.completionRatePct}%`}
-                      </span>
-                      <span className="text-xs text-[#3F4947] tabular-nums">
-                        {isTeacher
-                          ? `(${courses.length} học phần)`
-                          : `(${metrics.studiedTopicsCount}/${metrics.totalAccessibleTopics} chủ đề)`}
-                      </span>
-                    </div>
-                  </div>
-                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#CAE5E0] text-[#223C39]">
+                  ) : null}
+                </div>
+              ) : syncNotice ? (
+                <div
+                  role="status"
+                  className="mt-4 flex items-center gap-2 rounded-lg border border-[#00443E]/25 bg-[#CAE5E0]/55 px-3 py-2 text-xs font-medium text-[#00443E]"
+                >
+                  <CheckCircle2
+                    className="h-4 w-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{syncNotice}</span>
+                </div>
+              ) : null}
+
+              {/* Compact 2-Col Identity Strip: MSSV & Lớp */}
+              <dl className="mt-4 grid min-w-0 grid-cols-2 gap-2.5 border-t border-[#ECEEED] pt-4 text-left">
+                <div className="min-w-0 rounded-lg bg-[#F2F4F2] p-3">
+                  <dt className="text-[11px] font-medium text-[#3F4947]">
+                    {isTeacher ? 'Vai trò hệ thống' : 'Mã sinh viên'}
+                  </dt>
+                  <dd
+                    className={`mt-1 truncate text-sm font-semibold text-[#191C1C] ${
+                      !isTeacher && user?.studentCode
+                        ? 'font-mono tabular-nums'
+                        : ''
+                    }`}
+                  >
+                    {isTeacher
+                      ? user?.role === 'owner'
+                        ? 'Chủ hệ thống'
+                        : 'Giảng viên'
+                      : user?.studentCode || 'Chưa cập nhật'}
+                  </dd>
+                </div>
+                <div className="min-w-0 rounded-lg bg-[#F2F4F2] p-3">
+                  <dt className="text-[11px] font-medium text-[#3F4947]">
+                    {isTeacher ? 'Số lớp quản lý' : 'Lớp sinh hoạt'}
+                  </dt>
+                  <dd className="mt-1 truncate">
                     {isTeacher ? (
-                      <Database className="h-5 w-5" aria-hidden="true" />
+                      <span className="font-mono text-sm font-semibold tabular-nums text-[#191C1C]">
+                        {classes.length} lớp
+                      </span>
+                    ) : primaryClass ? (
+                      <span className="font-mono text-sm font-semibold text-[#191C1C]">
+                        {primaryClass.code}
+                      </span>
                     ) : (
-                      <TrendingUp className="h-5 w-5" aria-hidden="true" />
+                      <span className="text-sm font-semibold text-[#191C1C]">
+                        Chưa gán lớp
+                      </span>
                     )}
+                  </dd>
+                </div>
+              </dl>
+
+              {/* Embedded Compact Learning Progress */}
+              <div className="mt-4 border-t border-[#ECEEED] pt-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs font-medium text-[#3F4947]">
+                    {isTeacher
+                      ? 'Phạm vi quản lý'
+                      : 'Tiến độ hoàn thành bài học'}
+                  </span>
+                  <span className="font-mono text-sm font-bold tabular-nums text-[#00443E]">
+                    {isTeacher
+                      ? `${topics.length} chủ đề`
+                      : `${metrics.completionRatePct}%`}
                   </span>
                 </div>
 
                 {!isTeacher ? (
-                  <div className="mt-3.5 h-2.5 w-full overflow-hidden rounded-full bg-[#ECEEED]">
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#ECEEED]">
                     <div
                       className="h-full rounded-full bg-[#00443E] transition-[width] duration-300"
                       style={{ width: `${metrics.completionRatePct}%` }}
@@ -304,124 +350,140 @@ export function AccountPage() {
                   </div>
                 ) : null}
 
-                <div className="mt-4 grid grid-cols-2 gap-3 pt-1">
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#3F4947] tabular-nums">
                   {isTeacher ? (
                     <>
-                      <div className="flex items-center gap-2 text-xs text-[#3F4947] tabular-nums">
-                        <Users className="h-4 w-4 shrink-0 text-[#00443E]" aria-hidden="true" />
-                        <span>
-                          Lớp SV: <strong className="text-[#191C1C]">{classes.length} lớp</strong>
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-[#3F4947] tabular-nums">
-                        <Clock className="h-4 w-4 shrink-0 text-[#00443E]" aria-hidden="true" />
-                        <span>
-                          Bài thử: <strong className="text-[#191C1C]">{metrics.submittedAttemptsCount} bài</strong>
-                        </span>
-                      </div>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Users
+                          className="h-3.5 w-3.5 text-[#00443E]"
+                          aria-hidden="true"
+                        />
+                        <strong className="font-mono text-[#191C1C]">
+                          {courses.length}
+                        </strong>{' '}
+                        học phần
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock
+                          className="h-3.5 w-3.5 text-[#00443E]"
+                          aria-hidden="true"
+                        />
+                        <strong className="font-mono text-[#191C1C]">
+                          {metrics.submittedAttemptsCount}
+                        </strong>{' '}
+                        bài thử
+                      </span>
                     </>
                   ) : (
                     <>
-                      <div className="flex items-center gap-2 text-xs text-[#3F4947] tabular-nums">
-                        <Star className="h-4 w-4 shrink-0 text-[#00443E]" aria-hidden="true" />
-                        <span>
-                          Điểm TB:{' '}
-                          <strong className="text-[#191C1C]">
-                            {metrics.averageScore10 !== null ? metrics.averageScore10 : '—'}
-                          </strong>
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-[#3F4947] tabular-nums">
-                        <Flame className="h-4 w-4 shrink-0 text-[#00443E]" aria-hidden="true" />
-                        <span>
-                          Chuỗi:{' '}
-                          <strong className="text-[#191C1C]">
-                            {metrics.studyStreakDays} ngày
-                          </strong>
-                        </span>
-                      </div>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Star
+                          className="h-3.5 w-3.5 text-[#00443E]"
+                          aria-hidden="true"
+                        />
+                        Điểm TB:{' '}
+                        <strong className="font-mono text-[#191C1C]">
+                          {metrics.averageScore10 !== null
+                            ? metrics.averageScore10
+                            : '—'}
+                        </strong>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Flame
+                          className="h-3.5 w-3.5 text-[#00443E]"
+                          aria-hidden="true"
+                        />
+                        Chuỗi:{' '}
+                        <strong className="font-mono text-[#191C1C]">
+                          {metrics.studyStreakDays} ngày
+                        </strong>
+                      </span>
+                      <span className="font-mono text-[11px]">
+                        ({metrics.studiedTopicsCount}/
+                        {metrics.totalAccessibleTopics} bài)
+                      </span>
                     </>
                   )}
                 </div>
-              </section>
-            </div>
+              </div>
+            </section>
 
-            {/* Right Column: Enrolled Courses & Isolated Sign Out Action */}
-            <div className="min-w-0 space-y-6">
-              <section
-                aria-labelledby="enrolled-courses-heading"
-                className="space-y-3"
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2
-                    id="enrolled-courses-heading"
-                    className="font-display text-lg font-semibold tracking-tight text-[#191C1C]"
-                  >
-                    {isTeacher ? 'Lớp học phần phụ trách' : 'Lớp học phần'}
-                  </h2>
-                  <span className="font-mono text-xs text-[#3F4947] tabular-nums">
-                    {courses.length} học phần
-                  </span>
+            {/* Primary Card 2: Thao tác nhanh (Học phần + Cài PWA + Đăng xuất) */}
+            <section
+              aria-label="Thao tác nhanh"
+              className="min-w-0 rounded-xl border border-[#BEC9C6]/75 bg-white p-4 sm:p-5"
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="font-display text-base font-bold tracking-tight text-[#191C1C]">
+                  Thao tác nhanh
+                </h2>
+                <span className="shrink-0 font-mono text-xs text-[#3F4947] tabular-nums">
+                  {courses.length} học phần
+                </span>
+              </div>
+
+              {courses.length > 0 ? (
+                <div className="mt-3 space-y-2">
+                  {courses.map((course) => {
+                    const topicTotal = course.chapters.reduce(
+                      (sum, ch) =>
+                        sum +
+                        ch.lessons.reduce(
+                          (lSum, l) => lSum + l.topics.length,
+                          0,
+                        ),
+                      0,
+                    );
+                    return (
+                      <Link
+                        key={course.id}
+                        to={`/catalog?mode=practice&courseId=${course.id}`}
+                        className="group flex min-h-[52px] min-w-0 items-center justify-between gap-2.5 rounded-lg border border-[#BEC9C6]/65 bg-[#F8FAF8] px-3 py-2 transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F2F4F2]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-[#191C1C] group-hover:text-[#00443E]">
+                            {course.title}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-[#3F4947] tabular-nums">
+                            <span className="font-mono font-semibold text-[#00443E]">
+                              {course.code}
+                            </span>{' '}
+                            · {topicTotal} bài học
+                          </p>
+                        </div>
+                        <ChevronRight
+                          className="h-4 w-4 shrink-0 text-[#3F4947] transition-transform duration-100 group-hover:translate-x-0.5 group-hover:text-[#00443E]"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    );
+                  })}
                 </div>
+              ) : (
+                <p className="mt-3 rounded-lg bg-[#F2F4F2] p-3 text-xs text-[#3F4947]">
+                  Chưa có học phần nào được phân công cho tài khoản của bạn.
+                </p>
+              )}
 
-                {courses.length === 0 ? (
-                  <div className="rounded-xl border border-[#BEC9C6]/70 bg-white px-6 py-8 text-center text-sm text-[#3F4947]">
-                    Chưa có học phần nào được phân công cho tài khoản của bạn.
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {courses.map((course) => {
-                      const topicTotal = course.chapters.reduce(
-                        (sum, ch) =>
-                          sum +
-                          ch.lessons.reduce(
-                            (lSum, l) => lSum + l.topics.length,
-                            0,
-                          ),
-                        0,
-                      );
-                      return (
-                        <Link
-                          key={course.id}
-                          to={`/catalog?mode=practice&courseId=${course.id}`}
-                          className="group flex items-center justify-between gap-3 rounded-lg border border-[#BEC9C6]/60 bg-white p-4 transition-colors duration-100 hover:bg-[#F2F4F2]"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <h3 className="truncate font-display text-base font-semibold text-[#191C1C] group-hover:text-[#00443E]">
-                              {course.title}
-                            </h3>
-                            <p className="mt-0.5 text-xs text-[#3F4947] tabular-nums">
-                              <span className="font-mono">{course.code}</span> · GV: {course.instructorName} · {topicTotal} chủ đề
-                            </p>
-                          </div>
-                          <ChevronRight
-                            className="h-4 w-4 shrink-0 text-[#3F4947] transition-transform duration-100 group-hover:translate-x-0.5 group-hover:text-[#00443E]"
-                            aria-hidden="true"
-                          />
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-
-              {/* App Install + Isolated Sign Out */}
-              <section
-                aria-label="Thiết lập phiên đăng nhập"
-                className="flex flex-col gap-3"
-              >
-                <PWAInstallButton variant="outline" className="w-full !rounded-lg" />
+              {/* App Install + Clear Sign Out */}
+              <div className="mt-4 space-y-2.5 border-t border-[#ECEEED] pt-4">
+                <PWAInstallButton
+                  variant="outline"
+                  className="min-h-[46px] w-full !rounded-lg"
+                />
                 <button
                   type="button"
                   disabled={signingOut}
                   onClick={() => void handleSignOut()}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg border border-[#A30E0E]/40 bg-white px-6 py-2.5 text-[15px] font-semibold text-[#A30E0E] transition-colors duration-100 hover:bg-[#FFDAD6]/40 focus-visible:outline-2 focus-visible:outline-[#A30E0E] disabled:opacity-60"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg border border-[#A30E0E]/45 bg-white px-5 text-sm font-semibold text-[#A30E0E] transition-colors duration-100 hover:bg-[#FFDAD6]/45 focus-visible:outline-2 focus-visible:outline-[#A30E0E] disabled:opacity-60"
                 >
                   <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{signingOut ? 'Đang đăng xuất…' : 'Đăng xuất tài khoản'}</span>
+                  <span>
+                    {signingOut ? 'Đang đăng xuất…' : 'Đăng xuất tài khoản'}
+                  </span>
                 </button>
-              </section>
-            </div>
+              </div>
+            </section>
           </div>
         )}
       </div>

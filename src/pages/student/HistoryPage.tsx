@@ -15,11 +15,24 @@ import { paginateItems } from '../../utils/pagination';
 
 const HISTORY_PAGE_SIZE = 20;
 
+type HistoryModeFilter = 'all' | 'practice' | 'exam';
+
+function isExamAttempt(row: AttemptHistoryRow): boolean {
+  return (
+    row.mode === 'exam' ||
+    row.topicId.startsWith('topic-course-exam-') ||
+    row.topicId.startsWith('course-exam:')
+  );
+}
+
 export function HistoryPage() {
   const { user, dataService } = useAppServices();
   const [rows, setRows] = useState<AttemptHistoryRow[]>([]);
+  const [modeFilter, setModeFilter] = useState<HistoryModeFilter>('all');
   const [topicFilter, setTopicFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | AttemptStatus>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | AttemptStatus>(
+    'all',
+  );
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -59,15 +72,17 @@ export function HistoryPage() {
 
   const filteredRows = useMemo(() => {
     return rows.filter((row) => {
+      if (modeFilter === 'exam' && !isExamAttempt(row)) return false;
+      if (modeFilter === 'practice' && isExamAttempt(row)) return false;
       if (topicFilter !== 'all' && row.topicId !== topicFilter) return false;
       if (statusFilter !== 'all' && row.status !== statusFilter) return false;
       return true;
     });
-  }, [rows, topicFilter, statusFilter]);
+  }, [rows, modeFilter, topicFilter, statusFilter]);
 
   useEffect(() => {
     setPage(1);
-  }, [topicFilter, statusFilter]);
+  }, [modeFilter, topicFilter, statusFilter]);
 
   const pagedHistory = useMemo(
     () => paginateItems(filteredRows, page, HISTORY_PAGE_SIZE),
@@ -75,71 +90,102 @@ export function HistoryPage() {
   );
 
   return (
-    <AppShell pageTitle="Lịch sử làm bài">
-      <div className="min-w-0 space-y-5 sm:space-y-6">
-        <div>
-          <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-[#191C1C] sm:text-[32px]">
-            Lịch sử bài làm
-          </h1>
-          <p className="mt-1.5 break-words text-sm text-[#3F4947]">
-            Chỉ hiển thị bài làm thuộc tài khoản{' '}
-            <span className="font-mono font-medium text-[#191C1C]">
+    <AppShell pageTitle="Lịch sử làm bài" compactMainPadding>
+      <div className="min-w-0 space-y-4 sm:space-y-5">
+        {/* Compact Header */}
+        <header className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="font-display text-xl font-bold leading-tight tracking-tight text-[#191C1C] sm:text-2xl">
+              Lịch sử làm bài
+            </h1>
+            <p className="mt-0.5 truncate font-mono text-xs text-[#3F4947]">
               {user?.email}
+            </p>
+          </div>
+          {!loading && !error ? (
+            <span className="font-mono text-xs font-medium text-[#3F4947] tabular-nums">
+              {filteredRows.length} lượt
             </span>
-            .
-          </p>
-        </div>
+          ) : null}
+        </header>
 
-        {/* Filter bar */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* Filter Bar: 1-row Mode Segmented Pills + Status & Topic Selects */}
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
           <div
-            className="grid w-full grid-cols-3 gap-1 rounded-lg border border-[#BEC9C6]/65 bg-[#F2F4F2] p-1 sm:inline-flex sm:w-auto"
+            className="grid w-full grid-cols-3 gap-1 rounded-lg border border-[#BEC9C6]/70 bg-[#F2F4F2] p-1 lg:inline-flex lg:w-auto"
             role="group"
-            aria-label="Lọc theo trạng thái bài làm"
+            aria-label="Lọc theo chế độ làm bài"
           >
             {(
               [
                 ['all', 'Tất cả'],
-                ['submitted', 'Đã nộp'],
-                ['in_progress', 'Đang làm'],
+                ['practice', 'Ôn tập'],
+                ['exam', 'Kiểm tra'],
               ] as const
             ).map(([val, label]) => (
               <button
                 key={val}
                 type="button"
-                onClick={() => setStatusFilter(val)}
-                className={`min-h-[38px] rounded-md px-4 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${statusFilter === val
-                    ? 'bg-white text-[#191C1C] shadow-xs'
-                    : 'text-[#3F4947] hover:text-[#191C1C]'
-                  }`}
+                aria-pressed={modeFilter === val}
+                onClick={() => setModeFilter(val)}
+                className={`min-h-[44px] rounded-md px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
+                  modeFilter === val
+                    ? 'bg-[#00443E] text-white'
+                    : 'text-[#3F4947] hover:bg-white/70 hover:text-[#191C1C]'
+                }`}
               >
                 {label}
               </button>
             ))}
           </div>
 
-          <div className="relative w-full sm:w-72">
-            <label htmlFor="history-topic-filter" className="sr-only">
-              Lọc theo chủ đề
-            </label>
-            <select
-              id="history-topic-filter"
-              name="topicFilter"
-              value={topicFilter}
-              onChange={(e) => setTopicFilter(e.target.value)}
-              className="min-h-[42px] w-full appearance-none rounded-lg border border-[#BEC9C6]/75 bg-white pl-3.5 pr-10 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/25 sm:text-sm"
-            >
-              <option value="all">Tất cả chủ đề</option>
-              {topicOptions.map(([id, title]) => (
-                <option key={id} value={id}>
-                  {title}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F4947]"
-              aria-hidden="true"
-            />
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+            <div className="relative min-w-0 sm:w-40">
+              <label htmlFor="history-status-filter" className="sr-only">
+                Lọc theo trạng thái
+              </label>
+              <select
+                id="history-status-filter"
+                name="statusFilter"
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as 'all' | AttemptStatus)
+                }
+                className="min-h-[44px] w-full appearance-none rounded-lg border border-[#BEC9C6]/75 bg-white pl-3 pr-8 text-xs font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
+              >
+                <option value="all">Mọi trạng thái</option>
+                <option value="submitted">Đã nộp</option>
+                <option value="in_progress">Đang làm</option>
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F4947]"
+                aria-hidden="true"
+              />
+            </div>
+
+            <div className="relative min-w-0 sm:w-56">
+              <label htmlFor="history-topic-filter" className="sr-only">
+                Lọc theo chủ đề
+              </label>
+              <select
+                id="history-topic-filter"
+                name="topicFilter"
+                value={topicFilter}
+                onChange={(e) => setTopicFilter(e.target.value)}
+                className="min-h-[44px] w-full appearance-none rounded-lg border border-[#BEC9C6]/75 bg-white pl-3 pr-8 text-xs font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
+              >
+                <option value="all">Tất cả chủ đề</option>
+                {topicOptions.map(([id, title]) => (
+                  <option key={id} value={id}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F4947]"
+                aria-hidden="true"
+              />
+            </div>
           </div>
         </div>
 
@@ -150,11 +196,11 @@ export function HistoryPage() {
         ) : filteredRows.length === 0 ? (
           <EmptyState
             title="Chưa có bài làm nào phù hợp"
-            description="Hãy chọn một chủ đề trong danh mục khóa học để bắt đầu bài luyện tập đầu tiên."
+            description="Hãy chọn một chủ đề trong danh mục khóa học hoặc thay đổi bộ lọc."
             action={
               <Link
                 to="/catalog?mode=practice"
-                className="inline-flex min-h-[42px] items-center justify-center rounded-lg bg-[#00443E] px-5 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#00443E] px-5 py-2 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
               >
                 Đi tới khóa học
               </Link>
@@ -162,125 +208,118 @@ export function HistoryPage() {
           />
         ) : (
           <>
-            {/* Desktop Table */}
-            <div className="hidden overflow-hidden rounded-xl border border-[#BEC9C6]/70 bg-white shadow-xs md:block">
+            {/* Desktop Table (md+) */}
+            <div className="hidden overflow-hidden rounded-xl border border-[#BEC9C6]/75 bg-white md:block">
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-[#BEC9C6]/70 bg-[#F2F4F2] text-[11px] font-semibold uppercase tracking-wider text-[#3F4947]">
-                      <th className="px-6 py-3.5">Chủ đề</th>
-                      <th className="px-4 py-3.5">Thời điểm</th>
-                      <th className="px-4 py-3.5 text-right">Số câu</th>
-                      <th className="px-4 py-3.5 text-right">Điểm</th>
-                      <th className="px-4 py-3.5">Trạng thái</th>
-                      <th className="px-6 py-3.5 text-right">Thao tác</th>
+                      <th className="px-5 py-3">Chủ đề</th>
+                      <th className="px-4 py-3">Thời điểm</th>
+                      <th className="px-4 py-3 text-right">Số câu</th>
+                      <th className="px-4 py-3 text-right">Điểm</th>
+                      <th className="px-4 py-3">Trạng thái</th>
+                      <th className="px-5 py-3 text-right">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#ECEEED]">
-                    {pagedHistory.items.map((row) => (
-                      <tr
-                        key={row.attemptId}
-                        className="transition-colors duration-100 hover:bg-[#F2F4F2]/50"
-                      >
-                        <td className="px-6 py-4">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${row.mode === 'exam' ||
-                                  row.topicId.startsWith('topic-course-exam-')
-                                  ? 'bg-[#CAE5E0] text-[#223C39]'
-                                  : 'bg-[#F2F4F2] text-[#3F4947]'
+                    {pagedHistory.items.map((row) => {
+                      const exam = isExamAttempt(row);
+                      return (
+                        <tr
+                          key={row.attemptId}
+                          className="transition-colors duration-100 hover:bg-[#F2F4F2]/50"
+                        >
+                          <td className="px-5 py-3.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                  exam
+                                    ? 'bg-[#CAE5E0] text-[#223C39]'
+                                    : 'bg-[#F2F4F2] text-[#3F4947]'
                                 }`}
-                            >
-                              {row.mode === 'exam' ||
-                                row.topicId.startsWith('topic-course-exam-')
-                                ? 'Kiểm tra'
-                                : 'Ôn tập'}
-                            </span>
-                            <p className="font-display font-semibold text-[#191C1C]">
-                              {row.topicTitle}
+                              >
+                                {exam ? 'Kiểm tra' : 'Ôn tập'}
+                              </span>
+                              <p className="font-display font-semibold text-[#191C1C]">
+                                {row.topicTitle}
+                              </p>
+                            </div>
+                            <p className="mt-0.5 text-xs text-[#3F4947]">
+                              {row.courseTitle}
                             </p>
-                          </div>
-                          <p className="mt-0.5 text-xs text-[#3F4947]">
-                            {row.courseTitle}
-                          </p>
-                        </td>
-                        <td className="px-4 py-4 font-mono text-xs tabular-nums text-[#3F4947]">
-                          {formatDateTimeVi(row.submittedAt ?? row.startedAt)}
-                        </td>
-                        <td className="px-4 py-4 text-right font-mono text-xs font-medium tabular-nums text-[#191C1C]">
-                          {row.status === 'submitted'
-                            ? `${row.correctCount ?? 0}/${row.totalQuestions}`
-                            : `${row.answeredCount}/${row.totalQuestions}`}
-                        </td>
-                        <td className="px-4 py-4 text-right font-mono text-sm font-bold tabular-nums">
-                          {row.scorePercent !== null ? (
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${row.passed
-                                  ? 'bg-[#CAE5E0] text-[#223C39]'
-                                  : 'bg-[#FFDAD6] text-[#93000A]'
+                          </td>
+                          <td className="px-4 py-3.5 font-mono text-xs tabular-nums text-[#3F4947]">
+                            {formatDateTimeVi(row.submittedAt ?? row.startedAt)}
+                          </td>
+                          <td className="px-4 py-3.5 text-right font-mono text-xs font-medium tabular-nums text-[#191C1C]">
+                            {row.status === 'submitted'
+                              ? `${row.correctCount ?? 0}/${row.totalQuestions}`
+                              : `${row.answeredCount}/${row.totalQuestions}`}
+                          </td>
+                          <td className="px-4 py-3.5 text-right font-mono text-sm font-bold tabular-nums">
+                            {row.scorePercent !== null ? (
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                  row.passed
+                                    ? 'bg-[#CAE5E0] text-[#223C39]'
+                                    : 'bg-[#FFDAD6] text-[#93000A]'
                                 }`}
-                            >
-                              {row.scorePercent}%
-                            </span>
-                          ) : (
-                            <span className="text-[#3F4947]">—</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-4 text-xs font-semibold">
-                          {row.status === 'submitted' ? (
-                            <span
-                              className={
-                                row.passed
-                                  ? 'text-[#00443E]'
-                                  : 'text-[#A30E0E]'
+                              >
+                                {row.scorePercent}%
+                              </span>
+                            ) : (
+                              <span className="text-[#3F4947]">—</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs font-semibold">
+                            {row.status === 'submitted' ? (
+                              <span
+                                className={
+                                  row.passed
+                                    ? 'text-[#00443E]'
+                                    : 'text-[#A30E0E]'
+                                }
+                              >
+                                {getAttemptStatusLabel(row.status)} ·{' '}
+                                {row.passed ? 'Đạt' : 'Chưa đạt'}
+                              </span>
+                            ) : (
+                              <span className="text-[#602E19]">Đang làm</span>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <Link
+                              to={
+                                row.status === 'submitted'
+                                  ? `/result/${row.attemptId}`
+                                  : `/attempt/${row.attemptId}`
                               }
+                              className="inline-flex min-h-[44px] items-center gap-0.5 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
                             >
-                              {getAttemptStatusLabel(row.status)} ·{' '}
-                              {row.passed ? 'Đạt' : 'Chưa đạt'}
-                            </span>
-                          ) : (
-                            <span className="text-[#602E19]">Đang làm</span>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <Link
-                            to={
-                              row.status === 'submitted'
-                                ? `/result/${row.attemptId}`
-                                : `/attempt/${row.attemptId}`
-                            }
-                            className="inline-flex min-h-[34px] items-center gap-0.5 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
-                          >
-                            <span>
-                              {row.status === 'submitted'
-                                ? 'Xem kết quả'
-                                : 'Tiếp tục'}
-                            </span>
-                            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
+                              <span>
+                                {row.status === 'submitted'
+                                  ? 'Xem kết quả'
+                                  : 'Tiếp tục'}
+                              </span>
+                              <ChevronRight
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                            </Link>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             </div>
 
-            {/* Mobile Individual Elevated Cards (Stitch sv_10) */}
-            <div className="space-y-3 md:hidden">
+            {/* Mobile Compact 2-Line History Cards (< md) */}
+            <div className="space-y-2 md:hidden">
               {pagedHistory.items.map((row) => {
-                const progressPct = Math.min(
-                  100,
-                  Math.max(
-                    0,
-                    row.status === 'submitted'
-                      ? (row.scorePercent ?? 0)
-                      : Math.round(
-                        (row.answeredCount / Math.max(1, row.totalQuestions)) *
-                        100,
-                      ),
-                  ),
-                );
+                const exam = isExamAttempt(row);
                 return (
                   <Link
                     key={row.attemptId}
@@ -289,74 +328,62 @@ export function HistoryPage() {
                         ? `/result/${row.attemptId}`
                         : `/attempt/${row.attemptId}`
                     }
-                    className="block rounded-xl border border-[#BEC9C6]/70 bg-white p-4 transition-colors duration-100 hover:border-[#00443E]/45 active:bg-[#F2F4F2]"
+                    className="group flex min-h-[64px] items-center justify-between gap-2.5 rounded-xl border border-[#BEC9C6]/75 bg-white px-3.5 py-2.5 transition-colors duration-100 hover:border-[#00443E]/45 active:bg-[#F2F4F2]"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <span
-                          className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${row.mode === 'exam' ||
-                              row.topicId.startsWith('topic-course-exam-')
-                              ? 'bg-[#CAE5E0] text-[#223C39]'
-                              : 'bg-[#F2F4F2] text-[#3F4947]'
+                    <div className="min-w-0 flex-1">
+                      {/* Line 1: Topic Title + Mode Badge + Score */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                          <span
+                            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              exam
+                                ? 'bg-[#CAE5E0] text-[#223C39]'
+                                : 'bg-[#F2F4F2] text-[#3F4947]'
                             }`}
-                        >
-                          {row.mode === 'exam' ||
-                            row.topicId.startsWith('topic-course-exam-')
-                            ? 'Kiểm tra'
-                            : 'Ôn tập'}
-                        </span>
-                        <p className="mt-1.5 break-words font-display text-base font-bold leading-snug text-[#191C1C]">
-                          {row.topicTitle}
-                        </p>
-                        <p className="mt-1 text-xs text-[#3F4947]">
-                          {row.courseTitle} ·{' '}
-                          {formatDateTimeVi(row.submittedAt ?? row.startedAt)}
-                        </p>
+                          >
+                            {exam ? 'Kiểm tra' : 'Ôn tập'}
+                          </span>
+                          <p className="min-w-0 truncate text-sm font-semibold text-[#191C1C] group-hover:text-[#00443E]">
+                            {row.topicTitle}
+                          </p>
+                        </div>
+
+                        {row.status === 'submitted' &&
+                        row.scorePercent !== null ? (
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-xs font-bold tabular-nums ${
+                              row.passed
+                                ? 'bg-[#CAE5E0] text-[#223C39]'
+                                : 'bg-[#FFDAD6] text-[#93000A]'
+                            }`}
+                          >
+                            {row.scorePercent}%
+                          </span>
+                        ) : (
+                          <span className="shrink-0 rounded-full bg-[#FFF3EE] px-2 py-0.5 text-[11px] font-semibold text-[#602E19]">
+                            Đang làm
+                          </span>
+                        )}
                       </div>
-                      {row.scorePercent !== null ? (
-                        <span
-                          className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-sm font-bold tabular-nums ${row.passed
-                              ? 'bg-[#CAE5E0] text-[#223C39]'
-                              : 'bg-[#FFDAD6] text-[#93000A]'
-                            }`}
-                        >
-                          {row.scorePercent}%
+
+                      {/* Line 2: Date/time + Correct/Answered Count */}
+                      <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-[#3F4947] tabular-nums">
+                        <span className="truncate font-mono text-[11px]">
+                          {formatDateTimeVi(row.submittedAt ?? row.startedAt)}
                         </span>
-                      ) : null}
+                        <span aria-hidden="true">·</span>
+                        <span className="shrink-0 font-medium text-[#191C1C]">
+                          {row.status === 'submitted'
+                            ? `${row.correctCount ?? 0}/${row.totalQuestions} đúng`
+                            : `${row.answeredCount}/${row.totalQuestions} câu`}
+                        </span>
+                      </p>
                     </div>
 
-                    <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-[#ECEEED]">
-                      <div
-                        className={`h-full rounded-full ${row.status === 'submitted'
-                            ? row.passed
-                              ? 'bg-[#00443E]'
-                              : 'bg-[#A30E0E]'
-                            : 'bg-[#602E19]'
-                          }`}
-                        style={{ width: `${progressPct}%` }}
-                      />
-                    </div>
-
-                    <div className="mt-3.5 flex items-center justify-between gap-2 text-xs">
-                      <span
-                        className={`tabular-nums ${row.status === 'submitted'
-                            ? row.passed
-                              ? 'font-semibold text-[#00443E]'
-                              : 'font-semibold text-[#A30E0E]'
-                            : 'font-semibold text-[#602E19]'
-                          }`}
-                      >
-                        {row.status === 'submitted'
-                          ? `Đúng ${row.correctCount ?? 0}/${row.totalQuestions} · ${row.passed ? 'Đạt' : 'Chưa đạt'}`
-                          : `Đang làm (${row.answeredCount}/${row.totalQuestions})`}
-                      </span>
-                      <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-[#00443E] whitespace-nowrap">
-                        <span>
-                          {row.status === 'submitted' ? 'Xem kết quả' : 'Tiếp tục'}
-                        </span>
-                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                    </div>
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 text-[#00443E] transition-transform duration-100 group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
                   </Link>
                 );
               })}
