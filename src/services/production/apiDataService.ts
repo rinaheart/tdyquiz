@@ -9,18 +9,23 @@ import type {
   AssignTeacherInput,
   AttemptHistoryRow,
   AttemptResultPayload,
+  AuditLogPageResponse,
+  AuditLogQueryParams,
   BulkStudentClassMembersResult,
   BulkStudentRosterImportInput,
   BulkStudentRosterImportResult,
   ChapterSetupInput,
   ClassInput,
   Course,
+  CourseBankPermissionAssignment,
+  CourseBankPermissionInput,
   CourseLesson,
   CourseLessonsSyncResult,
   CourseSection,
   CourseSectionInput,
   CourseSetupInput,
   CreateAccessRequestInput,
+  CreateQuestionFlagInput,
   DemoClass,
   EnrollFromClassInput,
   EnrollFromClassResult,
@@ -28,14 +33,19 @@ import type {
   LessonSetupInput,
   ManagedClass,
   ManagedQuestion,
+  QuestionFlagPageResponse,
+  QuestionFlagQueryParams,
+  QuestionFlagRecord,
   QuestionImportCommitInput,
   QuestionImportCommitResult,
   QuestionImportPreview,
   QuestionInput,
+  ResolveQuestionFlagInput,
   SaveResponseInput,
   SaveResponseResult,
   SectionEnrollment,
   SectionTeacherAssignment,
+  SectionTeacherAssignmentInput,
   StartAttemptInput,
   StartCourseExamInput,
   StudentClass,
@@ -330,6 +340,7 @@ export class ApiDataService implements IDataService {
     if (filters?.topicId) params.set('topicId', filters.topicId);
     if (filters?.difficulty) params.set('difficulty', filters.difficulty);
     if (filters?.status) params.set('status', filters.status);
+    if (filters?.flagStatus) params.set('flagStatus', filters.flagStatus);
     if (filters?.tag) params.set('tag', filters.tag);
     if (filters?.search) params.set('search', filters.search);
     const qs = params.toString();
@@ -853,13 +864,97 @@ export class ApiDataService implements IDataService {
 
   public async setSectionTeachers(
     sectionId: string,
-    teacherUserIds: string[],
+    assignments: Array<string | SectionTeacherAssignmentInput>,
   ): Promise<SectionTeacherAssignment[]> {
+    const hasObjectEntries = assignments.some((item) => typeof item !== 'string');
+    const body = hasObjectEntries
+      ? {
+          assignments: assignments.map((item) =>
+            typeof item === 'string'
+              ? { teacherUserId: item, sectionRole: 'lead' as const, expiresAt: null }
+              : item,
+          ),
+        }
+      : { teacherUserIds: assignments as string[] };
     const res = await this.client.put<{ teachers: SectionTeacherAssignment[] }>(
       `/api/owner/sections/${encodeURIComponent(sectionId)}/teachers`,
-      { teacherUserIds },
+      body,
     );
     return res.teachers;
+  }
+
+  public async listCourseBankPermissions(
+    courseId: string,
+  ): Promise<CourseBankPermissionAssignment[]> {
+    const res = await this.client.get<{ permissions: CourseBankPermissionAssignment[] }>(
+      `/api/owner/courses/${encodeURIComponent(courseId)}/bank-permissions`,
+    );
+    return res.permissions;
+  }
+
+  public async setCourseBankPermissions(
+    courseId: string,
+    assignments: CourseBankPermissionInput[],
+  ): Promise<CourseBankPermissionAssignment[]> {
+    const res = await this.client.put<{ permissions: CourseBankPermissionAssignment[] }>(
+      `/api/owner/courses/${encodeURIComponent(courseId)}/bank-permissions`,
+      { assignments },
+    );
+    return res.permissions;
+  }
+
+  public async createQuestionFlag(
+    questionId: string,
+    input: CreateQuestionFlagInput,
+  ): Promise<QuestionFlagRecord> {
+    const res = await this.client.post<{ flag: QuestionFlagRecord }>(
+      `/api/questions/${encodeURIComponent(questionId)}/flags`,
+      input,
+    );
+    return res.flag;
+  }
+
+  public async listQuestionFlags(
+    params?: QuestionFlagQueryParams,
+  ): Promise<QuestionFlagPageResponse> {
+    const qs = new URLSearchParams();
+    if (params?.courseId) qs.set('courseId', params.courseId);
+    if (params?.questionId) qs.set('questionId', params.questionId);
+    if (params?.status) qs.set('status', params.status);
+    if (params?.page !== undefined) qs.set('page', String(params.page));
+    if (params?.pageSize !== undefined) qs.set('pageSize', String(params.pageSize));
+    const encoded = qs.toString();
+    return this.client.get<QuestionFlagPageResponse>(
+      `/api/teacher/question-flags${encoded ? `?${encoded}` : ''}`,
+    );
+  }
+
+  public async resolveQuestionFlag(
+    flagId: string,
+    input: ResolveQuestionFlagInput,
+  ): Promise<QuestionFlagRecord> {
+    const res = await this.client.patch<{ flag: QuestionFlagRecord }>(
+      `/api/teacher/question-flags/${encodeURIComponent(flagId)}`,
+      input,
+    );
+    return res.flag;
+  }
+
+  public async listAuditLogs(
+    params?: AuditLogQueryParams,
+  ): Promise<AuditLogPageResponse> {
+    const qs = new URLSearchParams();
+    if (params?.action) qs.set('action', params.action);
+    if (params?.actorEmail) qs.set('actorEmail', params.actorEmail);
+    if (params?.targetType) qs.set('targetType', params.targetType);
+    if (params?.from) qs.set('from', params.from);
+    if (params?.to) qs.set('to', params.to);
+    if (params?.page !== undefined) qs.set('page', String(params.page));
+    if (params?.pageSize !== undefined) qs.set('pageSize', String(params.pageSize));
+    const encoded = qs.toString();
+    return this.client.get<AuditLogPageResponse>(
+      `/api/owner/audit-logs${encoded ? `?${encoded}` : ''}`,
+    );
   }
 
   private buildAnalyticsQueryString(params?: AnalyticsStudentQueryParams): string {

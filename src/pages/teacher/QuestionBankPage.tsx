@@ -3,16 +3,20 @@ import {
   AlertCircle,
   Archive,
   BookOpen,
+  Check,
   CheckCircle2,
-  FileSpreadsheet,
   FileText,
+  Flag,
   Pencil,
   Plus,
   Search,
   Send,
+  ShieldAlert,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { MarkdownContent } from '../../components/common/MarkdownContent';
@@ -30,20 +34,35 @@ import {
 import { AppShell } from '../../components/layout/AppShell';
 import type {
   Course,
+  CourseBankPermissionRole,
   CourseLesson,
   Difficulty,
   ManagedQuestion,
+  QuestionFlagReasonCode,
+  QuestionFlagRecord,
   QuestionImportPreview,
   QuestionOption,
   QuestionStatus,
   TopicWithStats,
 } from '../../types/domain';
-import { formatDifficultyLabel } from '../../utils/format';
+import { formatDateTimeVi, formatDifficultyLabel } from '../../utils/format';
 import {
   DEFAULT_PAGE_SIZE,
   normalizePageSize,
   paginateItems,
 } from '../../utils/pagination';
+
+const FLAG_REASON_OPTIONS: Array<{ value: QuestionFlagReasonCode; label: string }> = [
+  { value: 'wrong_answer', label: 'Đáp án đúng chưa chính xác' },
+  { value: 'ambiguous_stem', label: 'Câu hỏi chưa rõ nghĩa / gây hiểu nhầm' },
+  { value: 'typo_formatting', label: 'Lỗi chính tả / định dạng công thức' },
+  { value: 'outdated_content', label: 'Nội dung lỗi thời / không còn phù hợp' },
+  { value: 'other', label: 'Lý do khác' },
+];
+
+function getFlagReasonLabel(code: QuestionFlagReasonCode): string {
+  return FLAG_REASON_OPTIONS.find((item) => item.value === code)?.label ?? code;
+}
 
 const QB_PAGE_SIZE_STORAGE_KEY = 'tdyquiz.qb.pageSize';
 
@@ -81,6 +100,7 @@ function getQuestionStatusBadge(status: QuestionStatus): {
 
 export function QuestionBankPage() {
   const { user, dataService } = useAppServices();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isOwner = user?.role === 'owner';
 
   const [questions, setQuestions] = useState<ManagedQuestion[]>([]);
@@ -96,8 +116,17 @@ export function QuestionBankPage() {
   const [topicFilter, setTopicFilter] = useState('all');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | Difficulty>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | QuestionStatus>('all');
+  const [flagStatusFilter, setFlagStatusFilter] = useState<'all' | 'open'>(() =>
+    searchParams.get('flagStatus') === 'open' ? 'open' : 'all',
+  );
   const [tagFilter, setTagFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Sync URL ?flagStatus=open changes (e.g. navigating from Owner Action Center)
+  useEffect(() => {
+    const param = searchParams.get('flagStatus');
+    setFlagStatusFilter(param === 'open' ? 'open' : 'all');
+  }, [searchParams]);
 
   // Pagination (default 10 questions/page, user-configurable)
   const [currentPage, setCurrentPage] = useState(1);
@@ -122,6 +151,21 @@ export function QuestionBankPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [pendingDeleteQuestion, setPendingDeleteQuestion] = useState<ManagedQuestion | null>(null);
   const [deletingQuestion, setDeletingQuestion] = useState(false);
+
+  // Question Flag reporting modal state
+  const [flagTarget, setFlagTarget] = useState<ManagedQuestion | null>(null);
+  const [flagReason, setFlagReason] = useState<QuestionFlagReasonCode>('wrong_answer');
+  const [flagNote, setFlagNote] = useState('');
+  const [flagSubmitting, setFlagSubmitting] = useState(false);
+  const [flagError, setFlagError] = useState<string | null>(null);
+
+  // Question Flag resolution modal state (Owner / Reviewer)
+  const [resolveTarget, setResolveTarget] = useState<ManagedQuestion | null>(null);
+  const [resolveFlags, setResolveFlags] = useState<QuestionFlagRecord[]>([]);
+  const [resolveLoading, setResolveLoading] = useState(false);
+  const [resolveError, setResolveError] = useState<string | null>(null);
+  const [resolveNotes, setResolveNotes] = useState<Record<string, string>>({});
+  const [resolvingFlagId, setResolvingFlagId] = useState<string | null>(null);
 
   // Import modal state
   const [importOpen, setImportOpen] = useState(false);
@@ -158,6 +202,7 @@ export function QuestionBankPage() {
           topicId: topicFilter !== 'all' ? topicFilter : undefined,
           difficulty: difficultyFilter !== 'all' ? difficultyFilter : undefined,
           status: statusFilter !== 'all' ? statusFilter : undefined,
+          flagStatus: flagStatusFilter === 'open' ? 'open' : undefined,
           tag: tagFilter.trim() || undefined,
           search: debouncedSearch || undefined,
         }),
@@ -165,9 +210,20 @@ export function QuestionBankPage() {
       setCourses(courseList);
       setTopics(topicList);
       setQuestions(questionList);
-      setQTopicId((prev) => prev || topicList[0]?.id || '');
-      setImportCourseId((prev) => prev || courseList[0]?.id || '');
-      setImportDefaultTopicId((prev) => prev || topicList[0]?.id || '');
+      const editableCourses = isOwner
+        ? courseList
+        : courseList.filter(
+            (c) =>
+              c.bankPermissionRole === 'contributor' ||
+              c.bankPermissionRole === 'reviewer',
+          );
+      const editableCourseIds = new Set(editableCourses.map((c) => c.id));
+      const editableTopics = isOwner
+        ? topicList
+        : topicList.filter((t) => editableCourseIds.has(t.courseId));
+      setQTopicId((prev) => prev || editableTopics[0]?.id || topicList[0]?.id || '');
+      setImportCourseId((prev) => prev || editableCourses[0]?.id || '');
+      setImportDefaultTopicId((prev) => prev || editableTopics[0]?.id || '');
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Không thể tải ngân hàng câu hỏi.'
@@ -177,11 +233,13 @@ export function QuestionBankPage() {
     }
   }, [
     dataService,
+    isOwner,
     courseFilter,
     lessonFilter,
     topicFilter,
     difficultyFilter,
     statusFilter,
+    flagStatusFilter,
     tagFilter,
     debouncedSearch,
   ]);
@@ -199,6 +257,7 @@ export function QuestionBankPage() {
     topicFilter,
     difficultyFilter,
     statusFilter,
+    flagStatusFilter,
     tagFilter,
     debouncedSearch,
   ]);
@@ -239,9 +298,158 @@ export function QuestionBankPage() {
     [topics]
   );
 
+  const courseBankRoleMap = useMemo(
+    () =>
+      new Map<string, CourseBankPermissionRole | null>(
+        courses.map((c) => [c.id, c.bankPermissionRole ?? null]),
+      ),
+    [courses],
+  );
+
+  const getBankRoleForCourse = useCallback(
+    (courseId?: string | null): 'owner' | CourseBankPermissionRole | null => {
+      if (isOwner) return 'owner';
+      if (!courseId) return null;
+      return courseBankRoleMap.get(courseId) ?? null;
+    },
+    [isOwner, courseBankRoleMap],
+  );
+
+  const writableCourses = useMemo(
+    () =>
+      isOwner
+        ? courses
+        : courses.filter(
+            (c) =>
+              c.bankPermissionRole === 'contributor' ||
+              c.bankPermissionRole === 'reviewer',
+          ),
+    [courses, isOwner],
+  );
+
+  const writableTopics = useMemo(() => {
+    if (isOwner) return topics;
+    const allowedIds = new Set(writableCourses.map((c) => c.id));
+    return topics.filter((t) => allowedIds.has(t.courseId));
+  }, [isOwner, topics, writableCourses]);
+
+  const canWriteAnyCourse = isOwner || writableCourses.length > 0;
+  const selectedCourseBankRole = useMemo(() => {
+    if (courseFilter === 'all') return isOwner ? 'owner' : null;
+    return getBankRoleForCourse(courseFilter);
+  }, [courseFilter, isOwner, getBankRoleForCourse]);
+
+  const formSelectedTopicCourseRole = useMemo(() => {
+    const topic = topicMap.get(qTopicId);
+    return getBankRoleForCourse(topic?.courseId);
+  }, [topicMap, qTopicId, getBankRoleForCourse]);
+
+  const toggleFlagStatusFilter = () => {
+    const next = flagStatusFilter === 'open' ? 'all' : 'open';
+    setFlagStatusFilter(next);
+    const nextParams = new URLSearchParams(searchParams);
+    if (next === 'open') {
+      nextParams.set('flagStatus', 'open');
+    } else {
+      nextParams.delete('flagStatus');
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const openFlagModal = (q: ManagedQuestion) => {
+    setFlagTarget(q);
+    setFlagReason('wrong_answer');
+    setFlagNote('');
+    setFlagError(null);
+  };
+
+  const handleSubmitFlag = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!flagTarget) return;
+    setFlagSubmitting(true);
+    setFlagError(null);
+    setNotice(null);
+    try {
+      await dataService.createQuestionFlag(flagTarget.id, {
+        reasonCode: flagReason,
+        note: flagNote.trim() || undefined,
+      });
+      setNotice(
+        `Đã gửi báo lỗi cho câu hỏi${flagTarget.externalCode ? ` [${flagTarget.externalCode}]` : ''}.`,
+      );
+      setFlagTarget(null);
+      await loadData();
+    } catch (err) {
+      setFlagError(
+        err instanceof Error ? err.message : 'Không thể gửi báo lỗi câu hỏi.',
+      );
+    } finally {
+      setFlagSubmitting(false);
+    }
+  };
+
+  const openResolveModal = async (q: ManagedQuestion) => {
+    setResolveTarget(q);
+    setResolveFlags([]);
+    setResolveError(null);
+    setResolveNotes({});
+    setResolveLoading(true);
+    try {
+      const page = await dataService.listQuestionFlags({
+        questionId: q.id,
+        status: 'all',
+        pageSize: 50,
+      });
+      setResolveFlags(page.items);
+    } catch (err) {
+      setResolveError(
+        err instanceof Error ? err.message : 'Không thể tải danh sách báo lỗi.',
+      );
+    } finally {
+      setResolveLoading(false);
+    }
+  };
+
+  const handleResolveFlag = async (
+    flagId: string,
+    status: 'resolved' | 'dismissed',
+  ) => {
+    setResolvingFlagId(flagId);
+    setResolveError(null);
+    setNotice(null);
+    try {
+      const updated = await dataService.resolveQuestionFlag(flagId, {
+        status,
+        resolutionNote: resolveNotes[flagId]?.trim() || undefined,
+      });
+      setResolveFlags((prev) =>
+        prev.map((f) => (f.id === flagId ? updated : f)),
+      );
+      setNotice(
+        status === 'resolved'
+          ? 'Đã đánh dấu xử lý xong báo lỗi câu hỏi.'
+          : 'Đã bỏ qua báo lỗi câu hỏi.',
+      );
+      await loadData();
+    } catch (err) {
+      setResolveError(
+        err instanceof Error ? err.message : 'Không thể cập nhật trạng thái báo lỗi.',
+      );
+    } finally {
+      setResolvingFlagId(null);
+    }
+  };
+
   const openCreateModal = () => {
     setEditingQuestion(null);
-    setQTopicId(topicFilter !== 'all' ? topicFilter : topics[0]?.id ?? '');
+    const defaultTopic =
+      (topicFilter !== 'all' && writableTopics.some((t) => t.id === topicFilter)
+        ? topicFilter
+        : writableTopics[0]?.id) ?? '';
+    setQTopicId(defaultTopic);
+    const defaultCourseRole = getBankRoleForCourse(
+      topicMap.get(defaultTopic)?.courseId,
+    );
     setQDifficulty('easy');
     setQStem('');
     setOptA('');
@@ -250,7 +458,7 @@ export function QuestionBankPage() {
     setOptD('');
     setQCorrectId('A');
     setQExplanation('');
-    setQStatus('published');
+    setQStatus(defaultCourseRole === 'contributor' ? 'draft' : 'published');
     setQExternalCode('');
     setFormError(null);
     setFormOpen(true);
@@ -292,6 +500,8 @@ export function QuestionBankPage() {
 
     try {
       setSavingForm(true);
+      const effectiveStatus =
+        formSelectedTopicCourseRole === 'contributor' ? 'draft' : qStatus;
       if (editingQuestion) {
         const updated = await dataService.updateQuestion(editingQuestion.id, {
           topicId: qTopicId,
@@ -300,7 +510,7 @@ export function QuestionBankPage() {
           options,
           correctOptionId: qCorrectId,
           explanation: qExplanation.trim(),
-          status: qStatus,
+          status: effectiveStatus,
           externalCode: qExternalCode.trim() || undefined,
         });
         setNotice(`Đã cập nhật câu hỏi (phiên bản v${updated.version}).`);
@@ -312,10 +522,14 @@ export function QuestionBankPage() {
           options,
           correctOptionId: qCorrectId,
           explanation: qExplanation.trim(),
-          status: qStatus,
+          status: effectiveStatus,
           externalCode: qExternalCode.trim() || undefined,
         });
-        setNotice('Đã tạo câu hỏi mới vào ngân hàng câu hỏi.');
+        setNotice(
+          effectiveStatus === 'draft' && formSelectedTopicCourseRole === 'contributor'
+            ? 'Đã lưu câu hỏi bản nháp (chờ Reviewer/Owner xuất bản).'
+            : 'Đã tạo câu hỏi mới vào ngân hàng câu hỏi.',
+        );
       }
       setFormOpen(false);
       await loadData();
@@ -520,32 +734,84 @@ export function QuestionBankPage() {
               hàng loạt qua CSV hoặc JSON.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setImportError(null);
-                setPreviewResult(null);
-                setImportDefaultTopicId(
-                  topicFilter !== 'all' ? topicFilter : topics[0]?.id ?? '',
-                );
-                setImportOpen(true);
-              }}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#BEC9C6] bg-white px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
-            >
-              <Upload className="h-4 w-4" aria-hidden="true" />
-              Nhập CSV / JSON
-            </button>
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56]"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Tạo câu hỏi mới
-            </button>
-          </div>
+          {canWriteAnyCourse &&
+          (isOwner || courseFilter === 'all' || Boolean(selectedCourseBankRole)) ? (
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setImportError(null);
+                  setPreviewResult(null);
+                  setImportCourseId(
+                    courseFilter !== 'all' &&
+                      writableCourses.some((c) => c.id === courseFilter)
+                      ? courseFilter
+                      : writableCourses[0]?.id ?? '',
+                  );
+                  setImportDefaultTopicId(
+                    topicFilter !== 'all' &&
+                      writableTopics.some((t) => t.id === topicFilter)
+                      ? topicFilter
+                      : writableTopics[0]?.id ?? '',
+                  );
+                  setImportOpen(true);
+                }}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#BEC9C6] bg-white px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+              >
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                Nhập CSV / JSON
+              </button>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56]"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Tạo câu hỏi mới
+              </button>
+            </div>
+          ) : null}
         </div>
+
+        {/* RBAC Scope Banner for Teacher */}
+        {!isOwner && (!canWriteAnyCourse || (courseFilter !== 'all' && !selectedCourseBankRole)) ? (
+          <div
+            className="flex items-start gap-2.5 rounded-xl border border-[#BEC9C6]/80 bg-[#F2F4F2] px-4 py-3 text-xs leading-relaxed text-[#3F4947]"
+            role="status"
+            data-testid="qb-readonly-banner"
+          >
+            <ShieldAlert
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#00443E]"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="font-semibold text-[#191C1C]">
+                Chế độ chỉ xem (theo Lớp học phần được phân công)
+              </p>
+              <p className="mt-0.5">
+                Bạn chỉ xem các câu hỏi đã xuất bản thuộc học phần đang giảng dạy. Nếu phát hiện sai sót về đáp án hoặc nội dung, hãy nhấn <strong>Báo lỗi</strong> ngay trên câu hỏi để Reviewer / Owner xử lý.
+              </p>
+            </div>
+          </div>
+        ) : !isOwner && courseFilter !== 'all' && selectedCourseBankRole === 'contributor' ? (
+          <div
+            className="flex items-start gap-2.5 rounded-xl border border-[#BEC9C6]/80 bg-[#FFF3EE] px-4 py-3 text-xs leading-relaxed text-[#602E19]"
+            role="status"
+          >
+            <ShieldAlert
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#7C442E]"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="font-semibold">
+                Quyền Đóng góp (Contributor) cho học phần này
+              </p>
+              <p className="mt-0.5">
+                Bạn có thể tạo mới và chỉnh sửa câu hỏi <strong>Bản nháp</strong> do mình tạo. Quyền xuất bản, lưu trữ và xử lý báo lỗi thuộc về Reviewer / Owner.
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         {/* Course -> Lesson (B01..B08) Hierarchy Strip */}
         {courses.length > 0 ? (
@@ -730,6 +996,42 @@ export function QuestionBankPage() {
               />
             </div>
           </div>
+
+          <div className="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEEED] pt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleFlagStatusFilter}
+                aria-pressed={flagStatusFilter === 'open'}
+                data-testid="qb-filter-flagged-toggle"
+                className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  flagStatusFilter === 'open'
+                    ? 'border-[#A30E0E] bg-[#FFDAD6] text-[#93000A]'
+                    : 'border-[#BEC9C6] bg-white text-[#3F4947] hover:bg-[#F8FAF8] hover:text-[#191C1C]'
+                }`}
+              >
+                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {flagStatusFilter === 'open'
+                    ? 'Đang lọc: Câu có báo lỗi chờ xử lý'
+                    : 'Chỉ câu có báo lỗi (open)'}
+                </span>
+              </button>
+              {flagStatusFilter === 'open' ? (
+                <button
+                  type="button"
+                  onClick={toggleFlagStatusFilter}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-[#3F4947] hover:text-[#191C1C]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  Bỏ lọc báo lỗi
+                </button>
+              ) : null}
+            </div>
+            <span className="text-xs text-[#3F4947] tabular-nums">
+              Hiển thị {questions.length} câu hỏi
+            </span>
+          </div>
         </section>
 
         {notice ? (
@@ -767,6 +1069,23 @@ export function QuestionBankPage() {
               const badge = getQuestionStatusBadge(q.status);
               const topic = topicMap.get(q.topicId);
               const globalNumber = paginatedQuestions.startIndex + indexOnPage;
+              const qCourseId = q.courseId ?? topic?.courseId;
+              const qBankRole = getBankRoleForCourse(qCourseId);
+              const canEdit =
+                qBankRole === 'owner' ||
+                qBankRole === 'reviewer' ||
+                (qBankRole === 'contributor' &&
+                  q.status === 'draft' &&
+                  q.createdByUserId === user?.id);
+              const canPublishOrArchive =
+                qBankRole === 'owner' || qBankRole === 'reviewer';
+              const canDelete =
+                qBankRole === 'owner' ||
+                (qBankRole === 'reviewer' && q.createdByRole !== 'owner');
+              const canResolveFlags =
+                qBankRole === 'owner' || qBankRole === 'reviewer';
+              const openFlags = q.openFlagsCount ?? 0;
+
               return (
                 <article
                   key={q.id}
@@ -790,6 +1109,15 @@ export function QuestionBankPage() {
                       <span className="font-mono text-[#3F4947]">
                         v{q.version}
                       </span>
+                      {openFlags > 0 ? (
+                        <span
+                          data-testid="question-open-flags-badge"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#FFDAD6] px-2.5 py-0.5 font-semibold text-[#93000A] tabular-nums"
+                        >
+                          <Flag className="h-3 w-3" aria-hidden="true" />
+                          {openFlags} báo lỗi
+                        </span>
+                      ) : null}
                       {q.externalCode ? (
                         <span className="rounded-full bg-[#F2F4F2] px-2.5 py-0.5 font-mono text-[#3F4947]">
                           {q.externalCode}
@@ -801,15 +1129,37 @@ export function QuestionBankPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {canResolveFlags && openFlags > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => void openResolveModal(q)}
+                          data-testid="qb-resolve-flags-btn"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#7C442E] bg-[#FFF3EE] px-3.5 py-2 text-xs font-semibold text-[#602E19] hover:bg-[#FFB69B]/35 sm:min-h-[38px] tabular-nums"
+                        >
+                          <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                          Xử lý báo lỗi ({openFlags})
+                        </button>
+                      ) : null}
                       <button
                         type="button"
-                        onClick={() => openEditModal(q)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3.5 py-2 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8] sm:min-h-[38px]"
+                        onClick={() => openFlagModal(q)}
+                        data-testid="qb-report-flag-btn"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs font-medium text-[#602E19] hover:bg-[#FFF3EE] sm:min-h-[38px]"
                       >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        Sửa
+                        <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                        Báo lỗi
                       </button>
-                      {q.status !== 'published' ? (
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(q)}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3.5 py-2 text-xs font-medium text-[#191C1C] hover:bg-[#F8FAF8] sm:min-h-[38px]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          Sửa
+                        </button>
+                      ) : null}
+                      {canPublishOrArchive && q.status !== 'published' ? (
                         <button
                           type="button"
                           onClick={() => void handlePublish(q.id)}
@@ -819,7 +1169,7 @@ export function QuestionBankPage() {
                           Xuất bản
                         </button>
                       ) : null}
-                      {q.status !== 'archived' ? (
+                      {canPublishOrArchive && q.status !== 'archived' ? (
                         <button
                           type="button"
                           onClick={() => void handleArchive(q.id)}
@@ -829,7 +1179,7 @@ export function QuestionBankPage() {
                           Lưu trữ
                         </button>
                       ) : null}
-                      {isOwner || q.createdByRole !== 'owner' ? (
+                      {canDelete ? (
                         <button
                           type="button"
                           onClick={() => setPendingDeleteQuestion(q)}
@@ -838,14 +1188,14 @@ export function QuestionBankPage() {
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Xóa
                         </button>
-                      ) : (
+                      ) : qBankRole === 'reviewer' && q.createdByRole === 'owner' ? (
                         <span
                           title="Giảng viên không được phép xóa câu hỏi do Owner đưa lên"
                           className="inline-flex min-h-[44px] items-center rounded-lg border border-[#ECEEED] bg-[#F8FAF8] px-2.5 text-[11px] text-[#3F4947] sm:min-h-[38px]"
                         >
                           Khóa (Owner)
                         </span>
-                      )}
+                      ) : null}
                     </div>
                   </div>
 
@@ -936,10 +1286,19 @@ export function QuestionBankPage() {
               <select
                 id="qb-q-topic"
                 value={qTopicId}
-                onChange={(e) => setQTopicId(e.target.value)}
+                onChange={(e) => {
+                  const nextTopicId = e.target.value;
+                  setQTopicId(nextTopicId);
+                  const nextRole = getBankRoleForCourse(
+                    topicMap.get(nextTopicId)?.courseId,
+                  );
+                  if (nextRole === 'contributor') {
+                    setQStatus('draft');
+                  }
+                }}
                 className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
               >
-                {topics.map((t) => (
+                {writableTopics.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.title}
                   </option>
@@ -1079,15 +1438,22 @@ export function QuestionBankPage() {
               </label>
               <select
                 id="qb-q-status"
-                value={qStatus}
+                value={
+                  formSelectedTopicCourseRole === 'contributor' ? 'draft' : qStatus
+                }
+                disabled={formSelectedTopicCourseRole === 'contributor'}
                 onChange={(e) =>
                   setQStatus(e.target.value as QuestionStatus)
                 }
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 disabled:bg-[#F8FAF8] disabled:opacity-75"
               >
-                <option value="published">Xuất bản ngay</option>
+                {formSelectedTopicCourseRole !== 'contributor' ? (
+                  <option value="published">Xuất bản ngay</option>
+                ) : null}
                 <option value="draft">Lưu bản nháp</option>
-                <option value="archived">Lưu trữ</option>
+                {formSelectedTopicCourseRole !== 'contributor' ? (
+                  <option value="archived">Lưu trữ</option>
+                ) : null}
               </select>
             </div>
             <div>
@@ -1253,7 +1619,7 @@ export function QuestionBankPage() {
               className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none"
             >
               <option value="">-- Nhập theo topic_id thủ công (Legacy) --</option>
-              {courses.map((c) => (
+              {writableCourses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.code} — {c.title} ({c.courseLessons?.length ?? 0} bài)
                 </option>
@@ -1278,7 +1644,7 @@ export function QuestionBankPage() {
               className="mt-1 min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-sm focus:border-[#00443E] focus:outline-none disabled:bg-[#F8FAF8] disabled:opacity-60"
             >
               <option value="">-- Yêu cầu tệp chỉ định topic_id --</option>
-              {topics.map((t) => (
+              {writableTopics.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.title} ({t.id})
                 </option>
@@ -1419,6 +1785,260 @@ export function QuestionBankPage() {
               : `Nhập ${previewResult?.validCount ?? 0} câu hợp lệ`}
           </button>
         </div>
+      </ModalDialog>
+
+      {/* Report Question Flag Modal */}
+      <ModalDialog
+        open={Boolean(flagTarget)}
+        title="Báo lỗi câu hỏi"
+        onClose={() => setFlagTarget(null)}
+        busy={flagSubmitting}
+        maxWidthClass="max-w-lg"
+        closeLabel="Đóng hộp thoại báo lỗi câu hỏi"
+      >
+        {flagTarget ? (
+          <form onSubmit={(e) => void handleSubmitFlag(e)} className="space-y-4">
+            <div className="rounded-lg border border-[#ECEEED] bg-[#F8FAF8] p-3 text-xs text-[#3F4947]">
+              <p className="font-mono font-semibold text-[#00443E]">
+                {flagTarget.externalCode || flagTarget.id}
+              </p>
+              <p className="mt-1 line-clamp-3 text-[#191C1C]">{flagTarget.stem}</p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="qb-flag-reason"
+                className="block text-xs font-medium text-[#191C1C]"
+              >
+                Lý do báo lỗi *
+              </label>
+              <select
+                id="qb-flag-reason"
+                value={flagReason}
+                onChange={(e) =>
+                  setFlagReason(e.target.value as QuestionFlagReasonCode)
+                }
+                className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+              >
+                {FLAG_REASON_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="qb-flag-note"
+                className="block text-xs font-medium text-[#191C1C]"
+              >
+                Ghi chú chi tiết (tùy chọn)
+              </label>
+              <textarea
+                id="qb-flag-note"
+                rows={3}
+                maxLength={1000}
+                value={flagNote}
+                onChange={(e) => setFlagNote(e.target.value)}
+                placeholder="Mô tả lỗi sai ở đề bài, phương án hoặc lời giải..."
+                className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+              />
+            </div>
+
+            {flagError ? (
+              <div
+                className="flex items-start gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-3 py-2 text-xs text-[#93000A]"
+                role="alert"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{flagError}</span>
+              </div>
+            ) : null}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setFlagTarget(null)}
+                className="inline-flex min-h-[42px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={flagSubmitting}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#602E19] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7C442E] disabled:opacity-60"
+              >
+                <Flag className="h-4 w-4" aria-hidden="true" />
+                {flagSubmitting ? 'Đang gửi…' : 'Gửi báo lỗi'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </ModalDialog>
+
+      {/* Resolve Question Flags Modal (Owner / Reviewer) */}
+      <ModalDialog
+        open={Boolean(resolveTarget)}
+        title="Xử lý báo lỗi câu hỏi"
+        onClose={() => setResolveTarget(null)}
+        busy={Boolean(resolvingFlagId)}
+        maxWidthClass="max-w-2xl"
+        closeLabel="Đóng hộp thoại xử lý báo lỗi"
+      >
+        {resolveTarget ? (
+          <div className="space-y-4">
+            <div className="flex flex-col gap-2 rounded-lg border border-[#ECEEED] bg-[#F8FAF8] p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="font-mono font-semibold text-[#00443E]">
+                  {resolveTarget.externalCode || resolveTarget.id}
+                </p>
+                <p className="mt-1 line-clamp-2 text-[#191C1C]">
+                  {resolveTarget.stem}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = resolveTarget;
+                  setResolveTarget(null);
+                  openEditModal(target);
+                }}
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-[#00443E] bg-white px-3 py-1.5 text-xs font-semibold text-[#00443E] hover:bg-[#CAE5E0]"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                Mở sửa câu hỏi
+              </button>
+            </div>
+
+            {resolveError ? (
+              <div
+                className="flex items-start gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-3 py-2 text-xs text-[#93000A]"
+                role="alert"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{resolveError}</span>
+              </div>
+            ) : null}
+
+            {resolveLoading ? (
+              <LoadingState label="Đang tải danh sách báo lỗi..." />
+            ) : resolveFlags.length === 0 ? (
+              <p className="py-4 text-center text-sm text-[#3F4947]">
+                Chưa có báo lỗi nào cho câu hỏi này.
+              </p>
+            ) : (
+              <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+                {resolveFlags.map((flag) => {
+                  const isOpen = flag.status === 'open';
+                  const isBusy = resolvingFlagId === flag.id;
+                  return (
+                    <div
+                      key={flag.id}
+                      className="rounded-xl border border-[#BEC9C6]/70 bg-white p-3.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                              isOpen
+                                ? 'bg-[#FFDAD6] text-[#93000A]'
+                                : flag.status === 'resolved'
+                                  ? 'bg-[#CAE5E0] text-[#00443E]'
+                                  : 'bg-[#F2F4F2] text-[#3F4947]'
+                            }`}
+                          >
+                            {isOpen
+                              ? 'Đang mở'
+                              : flag.status === 'resolved'
+                                ? 'Đã xử lý'
+                                : 'Đã bỏ qua'}
+                          </span>
+                          <span className="font-semibold text-[#191C1C]">
+                            {getFlagReasonLabel(flag.reasonCode)}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[11px] text-[#3F4947] tabular-nums">
+                          {formatDateTimeVi(flag.createdAt)}
+                        </span>
+                      </div>
+
+                      <p className="mt-1.5 text-[#3F4947]">
+                        Người báo:{' '}
+                        <span className="font-medium text-[#191C1C]">
+                          {flag.reporterName || flag.reporterEmail || flag.reportedByUserId}
+                        </span>{' '}
+                        ({flag.reporterRole})
+                      </p>
+
+                      {flag.note ? (
+                        <p className="mt-2 rounded-lg bg-[#F8FAF8] p-2.5 text-[#191C1C]">
+                          {flag.note}
+                        </p>
+                      ) : null}
+
+                      {isOpen ? (
+                        <div className="mt-3 space-y-2 border-t border-[#ECEEED] pt-3">
+                          <input
+                            type="text"
+                            value={resolveNotes[flag.id] ?? ''}
+                            onChange={(e) =>
+                              setResolveNotes((prev) => ({
+                                ...prev,
+                                [flag.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Ghi chú xử lý (VD: Đã sửa đáp án sang B ở phiên bản mới)..."
+                            className="min-h-[38px] w-full rounded-lg border border-[#BEC9C6] px-3 py-1.5 text-xs focus:border-[#00443E] focus:outline-none"
+                          />
+                          <div className="flex flex-wrap justify-end gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleResolveFlag(flag.id, 'dismissed')
+                              }
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-medium text-[#3F4947] hover:bg-[#F8FAF8] disabled:opacity-50"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              Bỏ qua
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleResolveFlag(flag.id, 'resolved')
+                              }
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#00443E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
+                            >
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              {isBusy ? 'Đang lưu…' : 'Đánh dấu đã sửa'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : flag.resolutionNote ? (
+                        <p className="mt-2 border-t border-[#ECEEED] pt-2 text-[#3F4947]">
+                          <strong className="text-[#191C1C]">Ghi chú xử lý:</strong>{' '}
+                          {flag.resolutionNote}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setResolveTarget(null)}
+                className="inline-flex min-h-[42px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        ) : null}
       </ModalDialog>
 
       <ConfirmDialog

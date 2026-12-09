@@ -37,14 +37,18 @@ export function getVietnameseAvatarInitial(
     return firstChar ? firstChar.toLocaleUpperCase('vi-VN') : 'T';
   }
 
-  const normalized = displayName?.trim();
+  const cleaned = displayName
+    ?.replace(/\s*\([^)]*\)\s*/g, ' ')
+    .replace(/\s*\[[^\]]*\]\s*/g, ' ')
+    .trim();
+  const normalized = cleaned || displayName?.trim();
   if (!normalized) {
     return 'T';
   }
 
   const parts = normalized.split(/\s+/).filter(Boolean);
-  const lastWord = parts[parts.length - 1] ?? normalized;
-  const firstChar = Array.from(lastWord)[0];
+  const lastWord = (parts[parts.length - 1] ?? normalized).replace(/^[^\p{L}\p{N}]+/u, '');
+  const firstChar = Array.from(lastWord || normalized)[0];
   return firstChar ? firstChar.toLocaleUpperCase('vi-VN') : 'T';
 }
 

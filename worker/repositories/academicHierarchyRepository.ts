@@ -6,6 +6,9 @@ import type {
   BulkStudentRosterImportInput,
   BulkStudentRosterImportResult,
   Course,
+  CourseBankPermissionAssignment,
+  CourseBankPermissionInput,
+  CourseBankPermissionRole,
   CourseLesson,
   CourseLessonsSyncResult,
   CourseSection,
@@ -17,6 +20,8 @@ import type {
   RosterImportInitialStatus,
   SectionEnrollment,
   SectionTeacherAssignment,
+  SectionTeacherAssignmentInput,
+  SectionTeacherRole,
   StudentClass,
   StudentClassInput,
   StudentClassMember,
@@ -39,12 +44,14 @@ import {
   assertTeacherCourseManagePermission,
   assertTeacherOrOwner,
   assertTeacherSectionManagePermission,
+  assertTeacherSectionReadPermission,
   buildAuditLogStatement,
   readCourseLockedTopicIdsMap,
   readEnrollmentUnlockedTopicIdsMap,
   readSectionUnlockedTopicIdsMap,
-  resolveTeacherAuthorizedSectionIds,
-  resolveTeacherManagedCourseIds,
+  resolveTeacherCourseBankRoleMap,
+  resolveTeacherQuestionVisibleCourseIds,
+  resolveTeacherSectionRoleMap,
   writeCourseLessonLock,
   writeEnrollmentUnlockedTopicIds,
   writeSectionUnlockedTopicIds,
@@ -1733,10 +1740,17 @@ export async function listTeacherCourses(
 ): Promise<Course[]> {
   assertTeacherOrOwner(principal);
 
-  const [managedCourseIds, coursesRes, lessonsRes, questionCountsRes, courseLocksMap] =
-    await Promise.all([
-      resolveTeacherManagedCourseIds(db, principal),
-      db
+  const [
+    visibleCourseIds,
+    bankRoleMap,
+    coursesRes,
+    lessonsRes,
+    questionCountsRes,
+    courseLocksMap,
+  ] = await Promise.all([
+    resolveTeacherQuestionVisibleCourseIds(db, principal),
+    resolveTeacherCourseBankRoleMap(db, principal),
+    db
       .prepare(
         `SELECT
            c.id, c.code, c.title, c.description, c.instructor_name, c.planned_lesson_count,
@@ -1812,25 +1826,28 @@ export async function listTeacherCourses(
   }
 
   return (coursesRes.results ?? [])
-    .filter((c) => managedCourseIds === null || managedCourseIds.has(c.id))
+    .filter((c) => visibleCourseIds === null || visibleCourseIds.has(c.id))
     .map((c) => {
-    const lockedSet = courseLocksMap.get(c.id);
-    return {
-      id: c.id,
-      code: c.code,
-      title: c.title,
-      description: c.description,
-      instructorName: c.instructor_name,
-      plannedLessonCount: Number(c.planned_lesson_count ?? 0),
-      questionCount: Number(c.question_count ?? 0),
-      allowedClassIds: classIdsByCourse.get(c.id) ?? [],
-      chapters: [],
-      courseLessons: lessonsByCourse.get(c.id) ?? [],
-      ...(lockedSet && lockedSet.size > 0
-        ? { lockedTopicIds: Array.from(lockedSet) }
-        : {}),
-    };
-  });
+      const lockedSet = courseLocksMap.get(c.id);
+      const bankPermissionRole: CourseBankPermissionRole | null =
+        bankRoleMap === null ? null : (bankRoleMap.get(c.id) ?? null);
+      return {
+        id: c.id,
+        code: c.code,
+        title: c.title,
+        description: c.description,
+        instructorName: c.instructor_name,
+        plannedLessonCount: Number(c.planned_lesson_count ?? 0),
+        questionCount: Number(c.question_count ?? 0),
+        allowedClassIds: classIdsByCourse.get(c.id) ?? [],
+        chapters: [],
+        courseLessons: lessonsByCourse.get(c.id) ?? [],
+        bankPermissionRole,
+        ...(lockedSet && lockedSet.size > 0
+          ? { lockedTopicIds: Array.from(lockedSet) }
+          : {}),
+      };
+    });
 }
 
 export async function updateTeacherCourse(
@@ -2214,6 +2231,194 @@ export async function syncCourseLessons(
   };
 }
 
+function parseOptionalExpiryIso(raw: unknown): string | null {
+  if (raw === undefined || raw === null || raw === '') {
+    return null;
+  }
+  if (typeof raw !== 'string') {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Ngày hết hạn phân quyền không hợp lệ.');
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const parsed = Date.parse(trimmed);
+  if (Number.isNaN(parsed)) {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      'Ngày hết hạn phân quyền phải là chuỗi thời gian ISO-8601 hợp lệ.',
+    );
+  }
+  return new Date(parsed).toISOString();
+}
+
+export async function listCourseBankPermissions(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  courseId: string,
+): Promise<CourseBankPermissionAssignment[]> {
+  assertOwnerOnly(principal);
+  const course = await db
+    .prepare(`SELECT id FROM courses WHERE id = ?1 AND is_archived = 0 LIMIT 1`)
+    .bind(courseId)
+    .first<{ id: string }>();
+  if (!course) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Học phần.');
+  }
+
+  const res = await db
+    .prepare(
+      `SELECT
+         cbp.course_id,
+         cbp.teacher_user_id,
+         u.email,
+         u.display_name,
+         cbp.permission_role,
+         cbp.expires_at,
+         cbp.created_at,
+         cbp.updated_at
+       FROM course_bank_permissions cbp
+       INNER JOIN app_users u ON u.id = cbp.teacher_user_id
+       WHERE cbp.course_id = ?1
+       ORDER BY u.display_name ASC, u.email ASC`,
+    )
+    .bind(courseId)
+    .all<{
+      course_id: string;
+      teacher_user_id: string;
+      email: string;
+      display_name: string;
+      permission_role: CourseBankPermissionRole;
+      expires_at: string | null;
+      created_at: string;
+      updated_at: string | null;
+    }>();
+
+  return (res.results ?? []).map((row) => ({
+    courseId: row.course_id,
+    teacherUserId: row.teacher_user_id,
+    email: row.email,
+    displayName: row.display_name,
+    permissionRole: row.permission_role === 'reviewer' ? 'reviewer' : 'contributor',
+    expiresAt: row.expires_at ?? null,
+    assignedAt: row.created_at,
+    updatedAt: row.updated_at ?? row.created_at,
+  }));
+}
+
+export async function setCourseBankPermissions(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  courseId: string,
+  assignments: CourseBankPermissionInput[],
+): Promise<CourseBankPermissionAssignment[]> {
+  assertOwnerOnly(principal);
+  const course = await db
+    .prepare(`SELECT id, code, title FROM courses WHERE id = ?1 AND is_archived = 0 LIMIT 1`)
+    .bind(courseId)
+    .first<{ id: string; code: string; title: string }>();
+  if (!course) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Học phần.');
+  }
+
+  const deduped = new Map<
+    string,
+    { teacherUserId: string; permissionRole: CourseBankPermissionRole; expiresAt: string | null }
+  >();
+  for (const rawItem of Array.isArray(assignments) ? assignments : []) {
+    if (!rawItem || typeof rawItem.teacherUserId !== 'string') continue;
+    const teacherUserId = rawItem.teacherUserId.trim();
+    if (!teacherUserId) continue;
+    const permissionRole: CourseBankPermissionRole =
+      rawItem.permissionRole === 'reviewer'
+        ? 'reviewer'
+        : rawItem.permissionRole === 'contributor'
+          ? 'contributor'
+          : (() => {
+              throw new ApiHttpError(
+                400,
+                'VALIDATION_ERROR',
+                `Vai trò phân quyền ngân hàng câu hỏi không hợp lệ: "${String(rawItem.permissionRole)}".`,
+              );
+            })();
+    const expiresAt = parseOptionalExpiryIso(rawItem.expiresAt);
+    deduped.set(teacherUserId, { teacherUserId, permissionRole, expiresAt });
+  }
+
+  const normalizedList = Array.from(deduped.values());
+  const normalizedIds = normalizedList.map((a) => a.teacherUserId);
+
+  if (normalizedIds.length > 0) {
+    const placeholders = normalizedIds.map((_, idx) => `?${idx + 1}`).join(', ');
+    const validRes = await db
+      .prepare(
+        `SELECT id
+         FROM app_users
+         WHERE id IN (${placeholders})
+           AND system_role IN ('teacher', 'owner')
+           AND account_status = 'active'`,
+      )
+      .bind(...normalizedIds)
+      .all<{ id: string }>();
+    const validSet = new Set((validRes.results ?? []).map((r) => r.id));
+    const invalidIds = normalizedIds.filter((id) => !validSet.has(id));
+    if (invalidIds.length > 0) {
+      throw new ApiHttpError(
+        400,
+        'VALIDATION_ERROR',
+        `Tài khoản giảng viên không hợp lệ hoặc chưa được kích hoạt: ${invalidIds.join(', ')}.`,
+      );
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const statements: D1PreparedStatement[] = [
+    db.prepare(`DELETE FROM course_bank_permissions WHERE course_id = ?1`).bind(courseId),
+  ];
+
+  for (const item of normalizedList) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO course_bank_permissions (
+             course_id, teacher_user_id, permission_role, assigned_by_user_id, expires_at, created_at, updated_at
+           )
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+        )
+        .bind(
+          courseId,
+          item.teacherUserId,
+          item.permissionRole,
+          principal.userId,
+          item.expiresAt,
+          nowIso,
+          nowIso,
+        ),
+    );
+  }
+
+  statements.push(
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'course.bank_permissions.updated',
+      targetType: 'class',
+      targetId: courseId,
+      metadata: {
+        entityType: 'course_bank_permission',
+        courseCode: course.code,
+        courseTitle: course.title,
+        assignments: normalizedList,
+      },
+      createdAt: nowIso,
+    }),
+  );
+
+  await db.batch(statements);
+  return listCourseBankPermissions(db, principal, courseId);
+}
+
 // ============================================================================
 // 3. Lớp học phần (Course Sections / LHP) & Enrollments
 // ============================================================================
@@ -2226,7 +2431,7 @@ async function readSectionTeachersMap(
   const stmt = sectionId
     ? db
         .prepare(
-          `SELECT st.section_id, st.teacher_user_id, u.email, u.display_name, st.created_at
+          `SELECT st.section_id, st.teacher_user_id, u.email, u.display_name, st.section_role, st.expires_at, st.created_at
            FROM section_teachers st
            INNER JOIN app_users u ON u.id = st.teacher_user_id
            WHERE st.section_id = ?1
@@ -2234,7 +2439,7 @@ async function readSectionTeachersMap(
         )
         .bind(sectionId)
     : db.prepare(
-        `SELECT st.section_id, st.teacher_user_id, u.email, u.display_name, st.created_at
+        `SELECT st.section_id, st.teacher_user_id, u.email, u.display_name, st.section_role, st.expires_at, st.created_at
          FROM section_teachers st
          INNER JOIN app_users u ON u.id = st.teacher_user_id
          ORDER BY u.display_name ASC, u.email ASC`,
@@ -2245,15 +2450,23 @@ async function readSectionTeachersMap(
     teacher_user_id: string;
     email: string;
     display_name: string;
+    section_role: SectionTeacherRole | null;
+    expires_at: string | null;
     created_at: string;
   }>();
 
   for (const row of res.results ?? []) {
     const list = map.get(row.section_id) ?? [];
+    const sectionRole: SectionTeacherRole =
+      row.section_role === 'assistant' || row.section_role === 'viewer'
+        ? row.section_role
+        : 'lead';
     list.push({
       teacherUserId: row.teacher_user_id,
       email: row.email,
       displayName: row.display_name,
+      sectionRole,
+      expiresAt: row.expires_at ?? null,
       assignedAt: row.created_at,
     });
     map.set(row.section_id, list);
@@ -2266,8 +2479,8 @@ export async function listCourseSections(
   principal: VerifiedPrincipal,
 ): Promise<CourseSection[]> {
   assertTeacherOrOwner(principal);
-  const [authorizedSectionIds, res, sectionUnlocksMap, sectionTeachersMap] = await Promise.all([
-    resolveTeacherAuthorizedSectionIds(db, principal),
+  const [roleMap, res, sectionUnlocksMap, sectionTeachersMap] = await Promise.all([
+    resolveTeacherSectionRoleMap(db, principal),
     db
       .prepare(
         `SELECT
@@ -2300,7 +2513,7 @@ export async function listCourseSections(
   ]);
 
   return (res.results ?? [])
-    .filter((row) => authorizedSectionIds === null || authorizedSectionIds.has(row.id))
+    .filter((row) => roleMap === null || roleMap.has(row.id))
     .map((row) => ({
       id: row.id,
       code: row.code,
@@ -2312,6 +2525,8 @@ export async function listCourseSections(
       accountCount: Number(row.account_count ?? 0),
       unlockedTopicIds: sectionUnlocksMap.get(row.id) ?? null,
       assignedTeachers: sectionTeachersMap.get(row.id) ?? [],
+      currentUserSectionRole:
+        principal.role === 'owner' ? 'owner' : (roleMap?.get(row.id) ?? null),
       status: row.status,
       createdBy: row.created_by,
       createdAt: row.created_at,
@@ -2324,7 +2539,7 @@ export async function listSectionTeachers(
   principal: VerifiedPrincipal,
   sectionId: string,
 ): Promise<SectionTeacherAssignment[]> {
-  await assertTeacherSectionManagePermission(db, principal, sectionId);
+  await assertTeacherSectionReadPermission(db, principal, sectionId);
   const map = await readSectionTeachersMap(db, sectionId);
   return map.get(sectionId) ?? [];
 }
@@ -2333,7 +2548,7 @@ export async function setSectionTeachers(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
   sectionId: string,
-  teacherUserIds: string[],
+  input: Array<string | SectionTeacherAssignmentInput>,
 ): Promise<SectionTeacherAssignment[]> {
   assertOwnerOnly(principal);
   const sec = await db
@@ -2344,14 +2559,33 @@ export async function setSectionTeachers(
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
   }
 
-  const normalizedIds = Array.from(
-    new Set(
-      (Array.isArray(teacherUserIds) ? teacherUserIds : [])
-        .filter((id): id is string => typeof id === 'string')
-        .map((id) => id.trim())
-        .filter((id) => id.length > 0),
-    ),
-  );
+  const deduped = new Map<
+    string,
+    { teacherUserId: string; sectionRole: SectionTeacherRole; expiresAt: string | null }
+  >();
+  for (const item of Array.isArray(input) ? input : []) {
+    if (typeof item === 'string') {
+      const id = item.trim();
+      if (!id) continue;
+      deduped.set(id, { teacherUserId: id, sectionRole: 'lead', expiresAt: null });
+    } else if (item && typeof item.teacherUserId === 'string') {
+      const id = item.teacherUserId.trim();
+      if (!id) continue;
+      const rawRole = item.sectionRole ?? 'lead';
+      if (rawRole !== 'lead' && rawRole !== 'assistant' && rawRole !== 'viewer') {
+        throw new ApiHttpError(
+          400,
+          'VALIDATION_ERROR',
+          `Vai trò giảng viên tại LHP không hợp lệ: "${String(rawRole)}".`,
+        );
+      }
+      const expiresAt = parseOptionalExpiryIso(item.expiresAt);
+      deduped.set(id, { teacherUserId: id, sectionRole: rawRole, expiresAt });
+    }
+  }
+
+  const normalizedAssignments = Array.from(deduped.values());
+  const normalizedIds = normalizedAssignments.map((a) => a.teacherUserId);
 
   if (normalizedIds.length > 0) {
     const placeholders = normalizedIds.map((_, idx) => `?${idx + 1}`).join(', ');
@@ -2381,14 +2615,23 @@ export async function setSectionTeachers(
     db.prepare(`DELETE FROM section_teachers WHERE section_id = ?1`).bind(sectionId),
   ];
 
-  for (const teacherUserId of normalizedIds) {
+  for (const item of normalizedAssignments) {
     statements.push(
       db
         .prepare(
-          `INSERT INTO section_teachers (section_id, teacher_user_id, assigned_by_user_id, created_at)
-           VALUES (?1, ?2, ?3, ?4)`,
+          `INSERT INTO section_teachers (
+             section_id, teacher_user_id, section_role, assigned_by_user_id, expires_at, created_at
+           )
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
         )
-        .bind(sectionId, teacherUserId, principal.userId, nowIso),
+        .bind(
+          sectionId,
+          item.teacherUserId,
+          item.sectionRole,
+          principal.userId,
+          item.expiresAt,
+          nowIso,
+        ),
     );
   }
 
@@ -2404,6 +2647,7 @@ export async function setSectionTeachers(
         sectionCode: sec.code,
         courseId: sec.course_id,
         teacherUserIds: normalizedIds,
+        assignments: normalizedAssignments,
       },
       createdAt: nowIso,
     }),
@@ -2526,7 +2770,7 @@ export async function updateCourseSection(
   if (!existing) {
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy Lớp học phần.');
   }
-  await assertTeacherCourseManagePermission(db, principal, existing.course_id);
+  await assertTeacherSectionManagePermission(db, principal, sectionId);
 
   const nextCode =
     input.code !== undefined
@@ -2688,7 +2932,7 @@ export async function listSectionEnrollments(
   principal: VerifiedPrincipal,
   sectionId: string,
 ): Promise<SectionEnrollment[]> {
-  await assertTeacherSectionManagePermission(db, principal, sectionId);
+  await assertTeacherSectionReadPermission(db, principal, sectionId);
 
   const [res, enrollmentUnlocksMap] = await Promise.all([
     db

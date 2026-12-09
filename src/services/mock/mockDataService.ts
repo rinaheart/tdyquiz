@@ -16,6 +16,9 @@ import type {
   AttemptHistoryRow,
   AttemptResponse,
   AttemptResultPayload,
+  AuditLogPageResponse,
+  AuditLogQueryParams,
+  AuditLogRecord,
   BulkStudentClassMembersResult,
   BulkStudentRosterClassSummary,
   BulkStudentRosterImportInput,
@@ -24,12 +27,16 @@ import type {
   ClassInput,
   Course,
   CourseAnalyticsRow,
+  CourseBankPermissionAssignment,
+  CourseBankPermissionInput,
+  CourseBankPermissionRole,
   CourseLesson,
   CourseLessonsSyncResult,
   CourseSection,
   CourseSectionInput,
   CourseSetupInput,
   CreateAccessRequestInput,
+  CreateQuestionFlagInput,
   DemoClass,
   Difficulty,
   EnrollFromClassInput,
@@ -41,6 +48,9 @@ import type {
   ManagedQuestion,
   MissingImportLessonError,
   Question,
+  QuestionFlagPageResponse,
+  QuestionFlagQueryParams,
+  QuestionFlagRecord,
   QuestionImportCommitInput,
   QuestionImportCommitResult,
   QuestionImportPreview,
@@ -48,12 +58,15 @@ import type {
   QuestionInput,
   QuestionStatus,
   QuizConfig,
+  ResolveQuestionFlagInput,
   RosterImportInitialStatus,
   SaveResponseInput,
   SaveResponseResult,
   SectionAnalyticsRow,
   SectionEnrollment,
   SectionTeacherAssignment,
+  SectionTeacherAssignmentInput,
+  SectionTeacherRole,
   StartAttemptInput,
   StartCourseExamInput,
   StudentAnalyticsRow,
@@ -145,6 +158,9 @@ export class MockDataService implements IDataService {
   private demoSections: CourseSection[] = [];
   private demoSectionEnrollments: SectionEnrollment[] = [];
   private demoSectionTeachers = new Map<string, SectionTeacherAssignment[]>();
+  private demoCourseBankPermissions = new Map<string, CourseBankPermissionAssignment[]>();
+  private demoQuestionFlags: QuestionFlagRecord[] = [];
+  private demoAuditLogs: AuditLogRecord[] = [];
   private demoCourseLockedTopicIds: Record<string, string[]> = {};
   private demoSyntheticExamTopics = new Map<string, TopicLookup>();
 
@@ -224,11 +240,12 @@ export class MockDataService implements IDataService {
     this.demoSections = [];
     this.demoSectionEnrollments = [];
     this.demoSectionTeachers.clear();
+    this.demoCourseBankPermissions.clear();
     const demoTeacherEntry = this.store
       .getAllowlist()
       .find((e) => e.role === 'teacher' && e.status === 'active');
 
-    for (const c of this.demoCourses) {
+    this.demoCourses.forEach((c, courseIdx) => {
       const secId = `sec-${c.id}`;
       const secCode = `LHP-${c.code}-01`;
       this.demoSections.push({
@@ -242,18 +259,37 @@ export class MockDataService implements IDataService {
         accountCount: 0,
         status: 'active',
         unlockedTopicIds: null,
-        createdBy: demoTeacherEntry?.id ?? 'al-teacher-01',
+        createdBy: 'al-owner-01',
         createdAt: nowIso,
         updatedAt: nowIso,
       });
 
-      if (demoTeacherEntry) {
+      // Assign Demo Teacher to the first 2 sections (leave 3rd unassigned if >= 3 courses so Owner sees unassigned KPI)
+      if (demoTeacherEntry && (this.demoCourses.length < 3 || courseIdx < 2)) {
         this.demoSectionTeachers.set(secId, [
           {
             teacherUserId: demoTeacherEntry.id,
             email: demoTeacherEntry.email,
             displayName: demoTeacherEntry.displayName,
+            sectionRole: courseIdx === 0 ? 'lead' : 'assistant',
+            expiresAt: null,
             assignedAt: nowIso,
+          },
+        ]);
+      }
+
+      // Grant Demo Teacher 'reviewer' bank permission on first course only (second course stays section-only read-only + flag)
+      if (demoTeacherEntry && courseIdx === 0) {
+        this.demoCourseBankPermissions.set(c.id, [
+          {
+            courseId: c.id,
+            teacherUserId: demoTeacherEntry.id,
+            email: demoTeacherEntry.email,
+            displayName: demoTeacherEntry.displayName,
+            permissionRole: 'reviewer',
+            expiresAt: null,
+            assignedAt: nowIso,
+            updatedAt: nowIso,
           },
         ]);
       }
@@ -277,7 +313,113 @@ export class MockDataService implements IDataService {
           });
         }
       }
+    });
+
+    const firstQ = this.demoQuestions[0];
+    const secondQ = this.demoQuestions[1];
+    this.demoQuestionFlags = [];
+    if (firstQ) {
+      const lookup = this.findTopicLookup(firstQ.topicId);
+      this.demoQuestionFlags.push({
+        id: 'qf-demo-01',
+        questionId: firstQ.id,
+        courseId: lookup?.course.id ?? this.demoCourses[0]?.id ?? 'course-research',
+        courseCode: lookup?.course.code ?? this.demoCourses[0]?.code ?? undefined,
+        sectionId: null,
+        reportedByUserId: 'al-sv-01',
+        reporterEmail: 'sv01@example.test',
+        reporterName: 'Nguyễn Thảo Linh',
+        reporterRole: 'student',
+        reasonCode: 'wrong_answer',
+        note: 'Nhờ giảng viên kiểm tra lại đáp án chuẩn theo giáo trình mới 2026.',
+        status: 'open',
+        resolvedByUserId: null,
+        resolvedByEmail: null,
+        resolutionNote: null,
+        createdAt: '2026-12-06T09:15:00.000Z',
+        resolvedAt: null,
+        questionStemPreview: firstQ.stem.slice(0, 180),
+        questionExternalCode: firstQ.externalCode ?? null,
+      });
     }
+    if (secondQ) {
+      const lookup = this.findTopicLookup(secondQ.topicId);
+      this.demoQuestionFlags.push({
+        id: 'qf-demo-02',
+        questionId: secondQ.id,
+        courseId: lookup?.course.id ?? this.demoCourses[0]?.id ?? 'course-research',
+        courseCode: lookup?.course.code ?? this.demoCourses[0]?.code ?? undefined,
+        sectionId: null,
+        reportedByUserId: 'al-teacher-01',
+        reporterEmail: 'teacher@example.test',
+        reporterName: 'TS. Trần Minh Quân',
+        reporterRole: 'teacher',
+        reasonCode: 'typo_formatting',
+        note: 'Thiếu dấu phẩy ở phương án C trong phần diễn giải.',
+        status: 'open',
+        resolvedByUserId: null,
+        resolvedByEmail: null,
+        resolutionNote: null,
+        createdAt: '2026-12-07T14:20:00.000Z',
+        resolvedAt: null,
+        questionStemPreview: secondQ.stem.slice(0, 180),
+        questionExternalCode: secondQ.externalCode ?? null,
+      });
+    }
+
+    this.demoAuditLogs = [
+      {
+        id: 'audit-demo-05',
+        actorUserId: 'al-teacher-01',
+        actorEmail: 'teacher@example.test',
+        action: 'question.flag.created',
+        targetType: 'question',
+        targetId: secondQ?.id ?? 'q-demo',
+        metadata: { flagId: 'qf-demo-02', reasonCode: 'typo_formatting', reporterRole: 'teacher' },
+        createdAt: '2026-12-07T14:20:00.000Z',
+      },
+      {
+        id: 'audit-demo-04',
+        actorUserId: 'al-owner-01',
+        actorEmail: 'owner@example.test',
+        action: 'course.bank_permissions.updated',
+        targetType: 'class',
+        targetId: this.demoCourses[0]?.id ?? 'course-01',
+        metadata: { entityType: 'course_bank_permissions', count: 1 },
+        createdAt: '2026-12-05T10:30:00.000Z',
+      },
+      {
+        id: 'audit-demo-03',
+        actorUserId: 'al-owner-01',
+        actorEmail: 'owner@example.test',
+        action: 'section.teachers.updated',
+        targetType: 'class',
+        targetId: this.demoSections[0]?.id ?? 'sec-01',
+        metadata: { entityType: 'course_section', teacherCount: 1 },
+        createdAt: '2026-12-04T08:45:00.000Z',
+      },
+      {
+        id: 'audit-demo-02',
+        actorUserId: 'al-owner-01',
+        actorEmail: 'owner@example.test',
+        action: 'allowlist.approved',
+        targetType: 'access_request',
+        targetId: 'req-seed-01',
+        metadata: { email: 'sv01@example.test', classId: 'cls-yk24a' },
+        createdAt: '2026-12-02T11:10:00.000Z',
+      },
+      {
+        id: 'audit-demo-01',
+        actorUserId: 'al-owner-01',
+        actorEmail: 'owner@example.test',
+        action: 'system.owner_bootstrapped',
+        targetType: 'system',
+        targetId: 'al-owner-01',
+        metadata: { mode: 'demo' },
+        createdAt: '2026-09-01T07:30:00.000Z',
+      },
+    ];
+
     this.demoCourseLockedTopicIds = {};
     this.demoSyntheticExamTopics.clear();
   }
@@ -1278,6 +1420,14 @@ export class MockDataService implements IDataService {
     const topics = this.getAllTopicLookups();
 
     const students = allowlist.filter((e) => e.role === 'student');
+    const nowIso = new Date().toISOString();
+    const activeSections = this.demoSections.filter((s) => s.status === 'active');
+    const unassignedSectionsCount = activeSections.filter((s) => {
+      const assigned = (this.demoSectionTeachers.get(s.id) ?? []).filter(
+        (t) => !t.expiresAt || t.expiresAt > nowIso,
+      );
+      return assigned.length === 0;
+    }).length;
 
     return {
       classesCount: this.demoClasses.filter((c) => !c.isArchived).length,
@@ -1292,6 +1442,10 @@ export class MockDataService implements IDataService {
       submittedDemoAttemptsCount: attempts.filter(
         (a) => a.status === 'submitted'
       ).length,
+      publishedQuestionsCount: this.demoQuestions.filter((q) => q.status === 'published').length,
+      activeSectionsCount: activeSections.length,
+      unassignedSectionsCount,
+      openFlagsCount: this.demoQuestionFlags.filter((f) => f.status === 'open').length,
     };
   }
 
@@ -1772,11 +1926,24 @@ export class MockDataService implements IDataService {
   public async listTeacherQuestions(
     filters?: QuestionListFilter
   ): Promise<ManagedQuestion[]> {
-    await this.requireTeacher();
+    const actor = await this.requireTeacher();
     const searchLower = filters?.search?.trim().toLowerCase() ?? '';
     const tagLower = filters?.tag?.trim().toLowerCase() ?? '';
     const lessonByTopic = new Map(this.demoCourseLessons.map((l) => [l.backingTopicId, l]));
     const courseByTopic = new Map(this.getAllTopicLookups().map((t) => [t.topic.id, t.course.id]));
+    const openFlagCountByQuestion = new Map<string, number>();
+    for (const f of this.demoQuestionFlags) {
+      if (f.status === 'open') {
+        openFlagCountByQuestion.set(
+          f.questionId,
+          (openFlagCountByQuestion.get(f.questionId) ?? 0) + 1,
+        );
+      }
+    }
+
+    const bankPermMap = this.getDemoCourseBankRoleMap(actor);
+    const sectionCourseIds = this.getDemoSectionCourseIds(actor);
+
     return this.demoQuestions
       .map((q) => {
         const lesson = lessonByTopic.get(q.topicId);
@@ -1785,9 +1952,17 @@ export class MockDataService implements IDataService {
           ...q,
           ...(courseId ? { courseId } : {}),
           ...(lesson ? { lessonId: lesson.id, lessonCode: lesson.lessonCode } : {}),
+          openFlagsCount: openFlagCountByQuestion.get(q.id) ?? 0,
         };
       })
       .filter((q) => {
+        if (actor.role !== 'owner') {
+          const cid = q.courseId ?? '';
+          const bankRole = bankPermMap.get(cid);
+          const hasSection = sectionCourseIds.has(cid);
+          if (!bankRole && !hasSection) return false;
+          if (!bankRole && q.status !== 'published') return false;
+        }
         if (filters?.courseId && q.courseId !== filters.courseId) return false;
         if (filters?.lessonId && q.lessonId !== filters.lessonId) return false;
         if (filters?.topicId && q.topicId !== filters.topicId) return false;
@@ -1795,6 +1970,7 @@ export class MockDataService implements IDataService {
           return false;
         }
         if (filters?.status && q.status !== filters.status) return false;
+        if (filters?.flagStatus === 'open' && (q.openFlagsCount ?? 0) === 0) return false;
         if (tagLower && !(q.tags ?? []).some((tg) => tg.toLowerCase() === tagLower)) {
           return false;
         }
@@ -3051,26 +3227,37 @@ export class MockDataService implements IDataService {
   }
 
   public async listTeacherCourses(): Promise<Course[]> {
-    await this.requireTeacher();
-    return this.demoCourses.map((c) => {
-      const lockedSet = new Set(this.demoCourseLockedTopicIds[c.id] ?? []);
-      const courseLessons = this.demoCourseLessons
-        .filter((l) => l.courseId === c.id)
-        .map((l) => ({
-          ...l,
-          isLocked: lockedSet.has(l.backingTopicId) || Boolean(l.isLocked),
-          questionCount: this.demoQuestions.filter((q) => q.topicId === l.backingTopicId).length,
-        }));
-      const topicIds = new Set(
-        c.chapters.flatMap((ch) => ch.lessons.flatMap((les) => les.topics.map((t) => t.id))),
-      );
-      return {
-        ...c,
-        lockedTopicIds: Array.from(lockedSet),
-        courseLessons,
-        questionCount: this.demoQuestions.filter((q) => topicIds.has(q.topicId)).length,
-      };
-    });
+    const actor = await this.requireTeacher();
+    const bankRoleMap = this.getDemoCourseBankRoleMap(actor);
+    const sectionCourseIds = this.getDemoSectionCourseIds(actor);
+    return this.demoCourses
+      .filter(
+        (c) =>
+          actor.role === 'owner' ||
+          bankRoleMap.has(c.id) ||
+          sectionCourseIds.has(c.id),
+      )
+      .map((c) => {
+        const lockedSet = new Set(this.demoCourseLockedTopicIds[c.id] ?? []);
+        const courseLessons = this.demoCourseLessons
+          .filter((l) => l.courseId === c.id)
+          .map((l) => ({
+            ...l,
+            isLocked: lockedSet.has(l.backingTopicId) || Boolean(l.isLocked),
+            questionCount: this.demoQuestions.filter((q) => q.topicId === l.backingTopicId).length,
+          }));
+        const topicIds = new Set(
+          c.chapters.flatMap((ch) => ch.lessons.flatMap((les) => les.topics.map((t) => t.id))),
+        );
+        return {
+          ...c,
+          lockedTopicIds: Array.from(lockedSet),
+          courseLessons,
+          questionCount: this.demoQuestions.filter((q) => topicIds.has(q.topicId)).length,
+          bankPermissionRole:
+            actor.role === 'owner' ? 'reviewer' : (bankRoleMap.get(c.id) ?? null),
+        };
+      });
   }
 
   public async updateCourse(id: string, input: Partial<CourseSetupInput>): Promise<Course> {
@@ -3207,31 +3394,92 @@ export class MockDataService implements IDataService {
     };
   }
 
-  private getDemoAuthorizedSectionIds(actor: AppUser): Set<string> | null {
-    if (actor.role === 'owner') {
-      return null;
-    }
-    const set = new Set<string>();
+  private getDemoSectionRoleMap(actor: AppUser): Map<string, SectionTeacherRole> {
+    const nowIso = new Date().toISOString();
+    const map = new Map<string, SectionTeacherRole>();
     for (const sec of this.demoSections) {
       const assigned = this.demoSectionTeachers.get(sec.id) ?? [];
-      if (
-        assigned.some(
-          (t) => t.teacherUserId === actor.id || t.email === actor.email.toLowerCase(),
-        ) ||
-        sec.createdBy === actor.id ||
-        assigned.length === 0
-      ) {
-        set.add(sec.id);
+      const match = assigned.find(
+        (t) =>
+          (t.teacherUserId === actor.id || t.email.toLowerCase() === actor.email.toLowerCase()) &&
+          (!t.expiresAt || t.expiresAt > nowIso),
+      );
+      if (match) {
+        map.set(sec.id, match.sectionRole ?? 'lead');
+      }
+    }
+    return map;
+  }
+
+  private getDemoCourseBankRoleMap(actor: AppUser): Map<string, CourseBankPermissionRole> {
+    const nowIso = new Date().toISOString();
+    const map = new Map<string, CourseBankPermissionRole>();
+    for (const [courseId, perms] of this.demoCourseBankPermissions.entries()) {
+      const match = perms.find(
+        (p) =>
+          (p.teacherUserId === actor.id || p.email.toLowerCase() === actor.email.toLowerCase()) &&
+          (!p.expiresAt || p.expiresAt > nowIso),
+      );
+      if (match) {
+        map.set(courseId, match.permissionRole);
+      }
+    }
+    return map;
+  }
+
+  private getDemoSectionCourseIds(actor: AppUser): Set<string> {
+    const roleMap = this.getDemoSectionRoleMap(actor);
+    const set = new Set<string>();
+    for (const sec of this.demoSections) {
+      if (roleMap.has(sec.id)) {
+        set.add(sec.courseId);
       }
     }
     return set;
   }
 
+  private getDemoAuthorizedSectionIds(actor: AppUser): Set<string> | null {
+    if (actor.role === 'owner') {
+      return null;
+    }
+    return new Set(this.getDemoSectionRoleMap(actor).keys());
+  }
+
+  private assertDemoSectionManage(actor: AppUser, sectionId: string): void {
+    if (actor.role === 'owner') return;
+    const role = this.getDemoSectionRoleMap(actor).get(sectionId);
+    if (!role) {
+      throw new Error('Bạn chỉ có quyền thao tác với Lớp học phần được phân công.');
+    }
+    if (role === 'viewer') {
+      throw new Error('Tài khoản của bạn chỉ có quyền xem (Viewer) tại Lớp học phần này.');
+    }
+  }
+
+  private recordDemoAudit(
+    actor: AppUser,
+    action: string,
+    targetType: AuditLogRecord['targetType'],
+    targetId: string,
+    metadata?: Record<string, unknown>,
+  ): void {
+    this.demoAuditLogs.unshift({
+      id: createId('audit'),
+      actorUserId: actor.id,
+      actorEmail: actor.email,
+      action,
+      targetType,
+      targetId,
+      metadata: metadata ?? null,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
   public async listCourseSections(): Promise<CourseSection[]> {
     const actor = await this.requireTeacher();
-    const authorized = this.getDemoAuthorizedSectionIds(actor);
+    const roleMap = actor.role === 'owner' ? null : this.getDemoSectionRoleMap(actor);
     return this.demoSections
-      .filter((sec) => authorized === null || authorized.has(sec.id))
+      .filter((sec) => roleMap === null || roleMap.has(sec.id))
       .map((sec) => {
         const course = this.demoCourses.find((c) => c.id === sec.courseId);
         return {
@@ -3239,6 +3487,8 @@ export class MockDataService implements IDataService {
           courseCode: course?.code,
           courseTitle: course?.title,
           assignedTeachers: [...(this.demoSectionTeachers.get(sec.id) ?? [])],
+          currentUserSectionRole:
+            actor.role === 'owner' ? 'owner' : (roleMap?.get(sec.id) ?? null),
           accountCount: this.demoSectionEnrollments.filter(
             (e) => e.sectionId === sec.id && e.status === 'active',
           ).length,
@@ -3275,7 +3525,8 @@ export class MockDataService implements IDataService {
     id: string,
     input: Partial<CourseSectionInput>,
   ): Promise<CourseSection> {
-    await this.requireTeacher();
+    const actor = await this.requireTeacher();
+    this.assertDemoSectionManage(actor, id);
     const idx = this.demoSections.findIndex((s) => s.id === id);
     if (idx < 0) throw new Error('Không tìm thấy Lớp học phần.');
     const cur = this.demoSections[idx];
@@ -3297,14 +3548,19 @@ export class MockDataService implements IDataService {
   }
 
   public async deleteCourseSection(id: string): Promise<void> {
-    await this.requireTeacher();
+    const actor = await this.requireTeacher();
+    this.assertDemoSectionManage(actor, id);
     this.demoSections = this.demoSections.filter((s) => s.id !== id);
     this.demoSectionEnrollments = this.demoSectionEnrollments.filter((e) => e.sectionId !== id);
     this.demoSectionTeachers.delete(id);
   }
 
   public async listSectionEnrollments(sectionId: string): Promise<SectionEnrollment[]> {
-    await this.requireTeacher();
+    const actor = await this.requireTeacher();
+    const authorized = this.getDemoAuthorizedSectionIds(actor);
+    if (authorized !== null && !authorized.has(sectionId)) {
+      throw new Error('Bạn chỉ có quyền xem Lớp học phần được phân công.');
+    }
     return this.demoSectionEnrollments.filter((e) => e.sectionId === sectionId);
   }
 
@@ -3312,7 +3568,8 @@ export class MockDataService implements IDataService {
     sectionId: string,
     input: EnrollFromClassInput,
   ): Promise<EnrollFromClassResult> {
-    await this.requireTeacher();
+    const actor = await this.requireTeacher();
+    this.assertDemoSectionManage(actor, sectionId);
     const candidates = this.demoStudentMembers.filter((m) => {
       if (m.studentClassId !== input.studentClassId) return false;
       if (input.mode === 'selected') {
@@ -3361,7 +3618,8 @@ export class MockDataService implements IDataService {
       unlockedTopicIds?: string[] | null;
     },
   ): Promise<SectionEnrollment> {
-    await this.requireTeacher();
+    const actor = await this.requireTeacher();
+    this.assertDemoSectionManage(actor, sectionId);
     const idx = this.demoSectionEnrollments.findIndex(
       (e) => e.id === enrollmentId && e.sectionId === sectionId,
     );
@@ -3381,7 +3639,8 @@ export class MockDataService implements IDataService {
   }
 
   public async deleteSectionEnrollment(sectionId: string, enrollmentId: string): Promise<void> {
-    await this.requireTeacher();
+    const actor = await this.requireTeacher();
+    this.assertDemoSectionManage(actor, sectionId);
     this.demoSectionEnrollments = this.demoSectionEnrollments.filter(
       (e) => !(e.id === enrollmentId && e.sectionId === sectionId),
     );
@@ -3398,7 +3657,7 @@ export class MockDataService implements IDataService {
 
   public async setSectionTeachers(
     sectionId: string,
-    teacherUserIds: string[],
+    assignments: Array<string | SectionTeacherAssignmentInput>,
   ): Promise<SectionTeacherAssignment[]> {
     const actor = await this.requireTeacher();
     if (actor.role !== 'owner') {
@@ -3408,11 +3667,18 @@ export class MockDataService implements IDataService {
     if (!sec) throw new Error('Không tìm thấy Lớp học phần.');
     const allowlist = this.store.getAllowlist();
     const nowIso = new Date().toISOString();
+    const seen = new Set<string>();
     const next: SectionTeacherAssignment[] = [];
-    for (const id of Array.from(new Set(teacherUserIds))) {
+    for (const raw of assignments) {
+      const normalized: SectionTeacherAssignmentInput =
+        typeof raw === 'string'
+          ? { teacherUserId: raw, sectionRole: 'lead', expiresAt: null }
+          : raw;
+      if (seen.has(normalized.teacherUserId)) continue;
+      seen.add(normalized.teacherUserId);
       const found = allowlist.find(
         (a) =>
-          a.id === id &&
+          a.id === normalized.teacherUserId &&
           (a.role === 'teacher' || a.role === 'owner') &&
           a.status === 'active',
       );
@@ -3421,12 +3687,211 @@ export class MockDataService implements IDataService {
           teacherUserId: found.id,
           email: found.email,
           displayName: found.displayName,
+          sectionRole: normalized.sectionRole ?? 'lead',
+          expiresAt: normalized.expiresAt ?? null,
           assignedAt: nowIso,
         });
       }
     }
     this.demoSectionTeachers.set(sectionId, next);
+    this.recordDemoAudit(actor, 'section.teachers.updated', 'class', sectionId, {
+      entityType: 'course_section',
+      teacherCount: next.length,
+    });
     return next;
+  }
+
+  public async listCourseBankPermissions(
+    courseId: string,
+  ): Promise<CourseBankPermissionAssignment[]> {
+    const actor = await this.requireTeacher();
+    if (actor.role !== 'owner') {
+      throw new Error('Chỉ Owner mới có quyền xem phân quyền Ngân hàng câu hỏi.');
+    }
+    return [...(this.demoCourseBankPermissions.get(courseId) ?? [])];
+  }
+
+  public async setCourseBankPermissions(
+    courseId: string,
+    assignments: CourseBankPermissionInput[],
+  ): Promise<CourseBankPermissionAssignment[]> {
+    const actor = await this.requireTeacher();
+    if (actor.role !== 'owner') {
+      throw new Error('Chỉ Owner mới có quyền cập nhật phân quyền Ngân hàng câu hỏi.');
+    }
+    const course = this.demoCourses.find((c) => c.id === courseId);
+    if (!course) throw new Error('Không tìm thấy Học phần.');
+    const allowlist = this.store.getAllowlist();
+    const nowIso = new Date().toISOString();
+    const seen = new Set<string>();
+    const next: CourseBankPermissionAssignment[] = [];
+    for (const item of assignments) {
+      if (seen.has(item.teacherUserId)) continue;
+      seen.add(item.teacherUserId);
+      const found = allowlist.find(
+        (a) =>
+          a.id === item.teacherUserId &&
+          (a.role === 'teacher' || a.role === 'owner') &&
+          a.status === 'active',
+      );
+      if (found) {
+        next.push({
+          courseId,
+          teacherUserId: found.id,
+          email: found.email,
+          displayName: found.displayName,
+          permissionRole: item.permissionRole === 'reviewer' ? 'reviewer' : 'contributor',
+          expiresAt: item.expiresAt ?? null,
+          assignedAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+    }
+    this.demoCourseBankPermissions.set(courseId, next);
+    this.recordDemoAudit(actor, 'course.bank_permissions.updated', 'class', courseId, {
+      entityType: 'course_bank_permissions',
+      count: next.length,
+    });
+    return next;
+  }
+
+  public async createQuestionFlag(
+    questionId: string,
+    input: CreateQuestionFlagInput,
+  ): Promise<QuestionFlagRecord> {
+    const actor = await this.requireActiveUser();
+    const q = this.demoQuestions.find((item) => item.id === questionId);
+    if (!q) {
+      throw new Error('Không tìm thấy câu hỏi cần báo lỗi.');
+    }
+    const lookup = this.findTopicLookup(q.topicId);
+    const created: QuestionFlagRecord = {
+      id: createId('qf'),
+      questionId: q.id,
+      courseId: lookup?.course.id ?? q.courseId ?? this.demoCourses[0]?.id ?? 'course-research',
+      courseCode: lookup?.course.code ?? undefined,
+      sectionId: input.sectionId ?? null,
+      reportedByUserId: actor.id,
+      reporterEmail: actor.email,
+      reporterName: actor.displayName,
+      reporterRole: actor.role,
+      reasonCode: input.reasonCode,
+      note: input.note?.trim() ?? '',
+      status: 'open',
+      resolvedByUserId: null,
+      resolvedByEmail: null,
+      resolutionNote: null,
+      createdAt: new Date().toISOString(),
+      resolvedAt: null,
+      questionStemPreview: q.stem.slice(0, 180),
+      questionExternalCode: q.externalCode ?? null,
+    };
+    this.demoQuestionFlags = [created, ...this.demoQuestionFlags];
+    this.recordDemoAudit(actor, 'question.flag.created', 'question', q.id, {
+      flagId: created.id,
+      reasonCode: created.reasonCode,
+      reporterRole: actor.role,
+    });
+    return created;
+  }
+
+  public async listQuestionFlags(
+    params?: QuestionFlagQueryParams,
+  ): Promise<QuestionFlagPageResponse> {
+    const actor = await this.requireTeacher();
+    const bankRoleMap = this.getDemoCourseBankRoleMap(actor);
+    const sectionCourseIds = this.getDemoSectionCourseIds(actor);
+
+    const visibleFlags = this.demoQuestionFlags.filter((f) => {
+      if (actor.role !== 'owner') {
+        const cid = f.courseId ?? '';
+        if (!bankRoleMap.has(cid) && !sectionCourseIds.has(cid)) return false;
+      }
+      if (params?.courseId && f.courseId !== params.courseId) return false;
+      if (params?.questionId && f.questionId !== params.questionId) return false;
+      return true;
+    });
+
+    const openCount = visibleFlags.filter((f) => f.status === 'open').length;
+
+    let rows = visibleFlags.filter((f) => {
+      if (params?.status && params.status !== 'all' && f.status !== params.status) return false;
+      return true;
+    });
+    rows = [...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params?.pageSize) || 20)));
+    const total = rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(totalPages, Math.max(1, Math.floor(Number(params?.page) || 1)));
+    return {
+      items: rows.slice((page - 1) * pageSize, page * pageSize),
+      total,
+      page,
+      pageSize,
+      openCount,
+    };
+  }
+
+  public async resolveQuestionFlag(
+    flagId: string,
+    input: ResolveQuestionFlagInput,
+  ): Promise<QuestionFlagRecord> {
+    const actor = await this.requireTeacher();
+    const idx = this.demoQuestionFlags.findIndex((f) => f.id === flagId);
+    if (idx < 0) throw new Error('Không tìm thấy báo lỗi câu hỏi.');
+    const cur = this.demoQuestionFlags[idx];
+    if (actor.role !== 'owner') {
+      const bankRole = cur.courseId ? this.getDemoCourseBankRoleMap(actor).get(cur.courseId) : null;
+      if (bankRole !== 'reviewer') {
+        throw new Error('Chỉ Owner hoặc Reviewer của học phần mới có quyền xử lý báo lỗi.');
+      }
+    }
+    const nowIso = new Date().toISOString();
+    const updated: QuestionFlagRecord = {
+      ...cur,
+      status: input.status,
+      resolvedByUserId: actor.id,
+      resolvedByEmail: actor.email,
+      resolutionNote: input.resolutionNote?.trim() || null,
+      resolvedAt: nowIso,
+    };
+    this.demoQuestionFlags[idx] = updated;
+    this.recordDemoAudit(actor, 'question.flag.resolved', 'question', cur.questionId, {
+      flagId,
+      status: input.status,
+    });
+    return updated;
+  }
+
+  public async listAuditLogs(
+    params?: AuditLogQueryParams,
+  ): Promise<AuditLogPageResponse> {
+    const actor = await this.requireTeacher();
+    if (actor.role !== 'owner') {
+      throw new Error('Chỉ Owner mới có quyền xem Nhật ký quản trị.');
+    }
+    const actionFilter = params?.action?.trim().toLowerCase() ?? '';
+    const emailFilter = params?.actorEmail?.trim().toLowerCase() ?? '';
+    let rows = this.demoAuditLogs.filter((log) => {
+      if (params?.targetType && log.targetType !== params.targetType) return false;
+      if (actionFilter && !log.action.toLowerCase().includes(actionFilter)) return false;
+      if (emailFilter && !(log.actorEmail ?? '').toLowerCase().includes(emailFilter)) return false;
+      if (params?.from && log.createdAt < params.from) return false;
+      if (params?.to && log.createdAt > `${params.to}T23:59:59.999Z`) return false;
+      return true;
+    });
+    rows = [...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params?.pageSize) || 20)));
+    const total = rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(totalPages, Math.max(1, Math.floor(Number(params?.page) || 1)));
+    return {
+      items: rows.slice((page - 1) * pageSize, page * pageSize),
+      total,
+      page,
+      pageSize,
+    };
   }
 
   private buildDemoAnalyticsContext(actor: AppUser, params: AnalyticsFilterParams = {}) {

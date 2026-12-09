@@ -35,11 +35,19 @@ export interface DemoQuickAccount {
 
 export const DEMO_QUICK_ACCOUNTS: DemoQuickAccount[] = [
   {
+    email: 'owner@example.test',
+    label: 'Chủ hệ thống (Owner Demo)',
+    roleLabel: 'Owner',
+    statusLabel: 'Toàn quyền hệ thống',
+    description: 'Trung tâm vận hành hệ thống, phân quyền LHP & Ngân hàng câu hỏi, Nhật ký quản trị.',
+    statusType: 'teacher',
+  },
+  {
     email: 'teacher@example.test',
     label: 'Giảng viên Demo',
     roleLabel: 'Giảng viên',
     statusLabel: 'Đang hoạt động',
-    description: 'Quản lý Accept List, duyệt yêu cầu truy cập và theo dõi lớp.',
+    description: 'Trung tâm Lớp học phần (Section Hub), theo dõi tiến độ ôn tập và báo lỗi câu hỏi.',
     statusType: 'teacher',
   },
   {

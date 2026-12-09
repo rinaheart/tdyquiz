@@ -5,6 +5,10 @@ import type {
   AllowlistInput,
   AppUser,
   AssignTeacherInput,
+  AuditLogPageResponse,
+  AuditLogQueryParams,
+  AuditLogRecord,
+  AuditLogTargetType,
   BulkAddAllowlistResult,
   ClassInput,
   CreateAccessRequestInput,
@@ -23,6 +27,7 @@ import {
   assertOwnerOnly,
   assertTeacherOrOwner,
   buildAuditLogStatement,
+  resolveTeacherAuthorizedClassIdsForRequests,
 } from './businessRepositoryShared';
 
 // ============================================================================
@@ -1939,11 +1944,22 @@ export async function listTeacherAccessRequestRecords(
 ): Promise<AccessRequest[]> {
   assertTeacherOrOwner(principal);
 
+  const allowedClassIds = await resolveTeacherAuthorizedClassIdsForRequests(
+    db,
+    principal,
+    'read',
+  );
+  if (allowedClassIds && allowedClassIds.size === 0) {
+    return [];
+  }
+
   const conditions: string[] = [];
   const binds: unknown[] = [];
-  if (principal.role !== 'owner') {
-    binds.push(principal.userId);
-    conditions.push(`c.owner_teacher_id = ?${binds.length}`);
+  if (allowedClassIds) {
+    const classList = Array.from(allowedClassIds);
+    const placeholders = classList.map((_, idx) => `?${binds.length + idx + 1}`).join(', ');
+    binds.push(...classList);
+    conditions.push(`ar.requested_class_id IN (${placeholders})`);
   }
   if (statusFilter) {
     binds.push(statusFilter);
@@ -1993,7 +2009,7 @@ export async function listTeacherAccessRequestRecords(
     }>();
 
   return (res.results ?? [])
-    .filter((row) => principal.role === 'owner' || row.owner_teacher_id === principal.userId)
+    .filter((row) => allowedClassIds === null || allowedClassIds.has(row.requested_class_id))
     .map((row) => {
       const parts = resolveVietnameseNameParts({
         lastName: row.last_name,
@@ -2461,3 +2477,134 @@ export async function rejectAccessRequestRecord(
     ...(reqRow.student_note ? { note: reqRow.student_note } : {}),
   };
 }
+
+// ============================================================================
+// Owner Audit Log Viewer (ADR-002 AD-5)
+// ============================================================================
+
+const VALID_AUDIT_TARGET_TYPES = new Set<AuditLogTargetType>([
+  'system',
+  'user',
+  'allowlist',
+  'access_request',
+  'class',
+  'question',
+]);
+
+export async function listAuditLogRecords(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  params?: AuditLogQueryParams,
+): Promise<AuditLogPageResponse> {
+  assertOwnerOnly(principal);
+
+  const page = Math.max(1, Math.floor(Number(params?.page ?? 1) || 1));
+  const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params?.pageSize ?? 20) || 20)));
+  const offset = (page - 1) * pageSize;
+
+  const conditions: string[] = [];
+  const binds: unknown[] = [];
+
+  const actionFilter = params?.action?.trim();
+  if (actionFilter) {
+    binds.push(`%${actionFilter.toLowerCase()}%`);
+    conditions.push(`lower(action) LIKE ?${binds.length}`);
+  }
+
+  const actorEmailFilter = params?.actorEmail?.trim();
+  if (actorEmailFilter) {
+    binds.push(`%${actorEmailFilter.toLowerCase()}%`);
+    conditions.push(`lower(actor_email) LIKE ?${binds.length}`);
+  }
+
+  if (params?.targetType && params.targetType !== 'all') {
+    if (!VALID_AUDIT_TARGET_TYPES.has(params.targetType)) {
+      throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Loại đối tượng nhật ký không hợp lệ.');
+    }
+    binds.push(params.targetType);
+    conditions.push(`target_type = ?${binds.length}`);
+  }
+
+  const fromFilter = params?.from?.trim();
+  if (fromFilter) {
+    const parsedFrom = Date.parse(fromFilter);
+    if (Number.isNaN(parsedFrom)) {
+      throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Tham số thời gian "from" không hợp lệ.');
+    }
+    binds.push(new Date(parsedFrom).toISOString());
+    conditions.push(`created_at >= ?${binds.length}`);
+  }
+
+  const toFilter = params?.to?.trim();
+  if (toFilter) {
+    const parsedTo = Date.parse(toFilter);
+    if (Number.isNaN(parsedTo)) {
+      throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Tham số thời gian "to" không hợp lệ.');
+    }
+    binds.push(new Date(parsedTo).toISOString());
+    conditions.push(`created_at <= ?${binds.length}`);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const limitParam = `?${binds.length + 1}`;
+  const offsetParam = `?${binds.length + 2}`;
+
+  const [countRow, rowsRes] = await Promise.all([
+    db
+      .prepare(`SELECT COUNT(*) AS cnt FROM audit_logs ${whereClause}`)
+      .bind(...binds)
+      .first<{ cnt: number }>(),
+    db
+      .prepare(
+        `SELECT
+           id, actor_user_id, actor_email, action, target_type, target_id, metadata_json, created_at
+         FROM audit_logs
+         ${whereClause}
+         ORDER BY created_at DESC, id DESC
+         LIMIT ${limitParam} OFFSET ${offsetParam}`,
+      )
+      .bind(...binds, pageSize, offset)
+      .all<{
+        id: string;
+        actor_user_id: string | null;
+        actor_email: string;
+        action: string;
+        target_type: AuditLogTargetType;
+        target_id: string;
+        metadata_json: string | null;
+        created_at: string;
+      }>(),
+  ]);
+
+  const items: AuditLogRecord[] = (rowsRes.results ?? []).map((row) => {
+    let metadata: Record<string, unknown> | null = null;
+    if (row.metadata_json) {
+      try {
+        const parsed = JSON.parse(row.metadata_json);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          metadata = parsed as Record<string, unknown>;
+        }
+      } catch {
+        metadata = null;
+      }
+    }
+    return {
+      id: row.id,
+      actorUserId: row.actor_user_id,
+      actorEmail: row.actor_email,
+      action: row.action,
+      targetType: row.target_type,
+      targetId: row.target_id,
+      metadata,
+      createdAt: row.created_at,
+    };
+  });
+
+  return {
+    items,
+    total: Number(countRow?.cnt ?? 0),
+    page,
+    pageSize,
+  };
+}
+

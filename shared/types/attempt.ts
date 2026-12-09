@@ -160,4 +160,8 @@ export interface TeacherDashboardSummary {
   topicsCount: number;
   totalDemoAttemptsCount: number;
   submittedDemoAttemptsCount: number;
+  publishedQuestionsCount?: number;
+  activeSectionsCount?: number;
+  unassignedSectionsCount?: number;
+  openFlagsCount?: number;
 }

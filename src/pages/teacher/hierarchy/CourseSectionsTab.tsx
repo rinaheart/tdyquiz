@@ -23,14 +23,30 @@ import type {
   Course,
   CourseSection,
   SectionEnrollment,
+  SectionTeacherAssignmentInput,
+  SectionTeacherRole,
   StudentClass,
   StudentClassMember,
   TeacherAccountSummary,
 } from '../../../types/domain';
 
-export function CourseSectionsTab() {
+interface TeacherRoleDraft {
+  assigned: boolean;
+  sectionRole: SectionTeacherRole;
+  expiresDate: string;
+}
+
+export function CourseSectionsTab({
+  initialUnassignedOnly = false,
+}: {
+  initialUnassignedOnly?: boolean;
+} = {}) {
   const { user, dataService } = useAppServices();
   const isOwner = user?.role === 'owner';
+  const [unassignedOnly, setUnassignedOnly] = useState(initialUnassignedOnly);
+  useEffect(() => {
+    setUnassignedOnly(initialUnassignedOnly);
+  }, [initialUnassignedOnly]);
 
   const [sections, setSections] = useState<CourseSection[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -63,9 +79,9 @@ export function CourseSectionsTab() {
   const [enrollPage, setEnrollPage] = useState(1);
   const enrollPageSize = 20;
 
-  // Section-level Teacher RBAC assignment (Owner only)
+  // Section-level Teacher RBAC v2 assignment (Owner only)
   const [teachers, setTeachers] = useState<TeacherAccountSummary[]>([]);
-  const [selectedTeacherIds, setSelectedTeacherIds] = useState<string[]>([]);
+  const [teacherDrafts, setTeacherDrafts] = useState<Record<string, TeacherRoleDraft>>({});
   const [savingTeachers, setSavingTeachers] = useState(false);
 
   const loadOverview = useCallback(async () => {
@@ -270,12 +286,43 @@ export function CourseSectionsTab() {
     setEnrollPage(1);
   }, [selectedSectionId]);
 
+  const unassignedSectionsCount = useMemo(() => {
+    const nowIso = new Date().toISOString();
+    return sections.filter((sec) => {
+      const activeAssigned = (sec.assignedTeachers ?? []).filter(
+        (t) => !t.expiresAt || t.expiresAt > nowIso,
+      );
+      return activeAssigned.length === 0;
+    }).length;
+  }, [sections]);
+
+  const visibleSections = useMemo(() => {
+    if (!unassignedOnly) return sections;
+    const nowIso = new Date().toISOString();
+    return sections.filter((sec) => {
+      const activeAssigned = (sec.assignedTeachers ?? []).filter(
+        (t) => !t.expiresAt || t.expiresAt > nowIso,
+      );
+      return activeAssigned.length === 0;
+    });
+  }, [sections, unassignedOnly]);
+
   const selectedSection = sections.find((s) => s.id === selectedSectionId) ?? null;
   useEffect(() => {
-    setSelectedTeacherIds(
-      (selectedSection?.assignedTeachers ?? []).map((t) => t.teacherUserId),
+    const next: Record<string, TeacherRoleDraft> = {};
+    const assignedMap = new Map(
+      (selectedSection?.assignedTeachers ?? []).map((t) => [t.teacherUserId, t]),
     );
-  }, [selectedSection?.id, selectedSection?.assignedTeachers]);
+    for (const t of teachers) {
+      const existing = assignedMap.get(t.id);
+      next[t.id] = {
+        assigned: Boolean(existing),
+        sectionRole: existing?.sectionRole ?? 'lead',
+        expiresDate: existing?.expiresAt ? existing.expiresAt.slice(0, 10) : '',
+      };
+    }
+    setTeacherDrafts(next);
+  }, [selectedSection?.id, selectedSection?.assignedTeachers, teachers]);
   const selectedCourse = selectedSection
     ? courses.find((c) => c.id === selectedSection.courseId) ?? null
     : null;
@@ -527,17 +574,37 @@ export function CourseSectionsTab() {
           )}
 
           <div className="rounded-xl border border-[#BEC9C6]/70 bg-white p-5">
-            <h2 className="text-sm font-semibold text-[#191C1C] tabular-nums">
-              Danh sách Lớp học phần ({sections.length})
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[#191C1C] tabular-nums">
+                Danh sách Lớp học phần ({visibleSections.length}/{sections.length})
+              </h2>
+              {isOwner ? (
+                <button
+                  type="button"
+                  onClick={() => setUnassignedOnly((prev) => !prev)}
+                  className={`inline-flex min-h-[32px] items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                    unassignedOnly
+                      ? 'border-[#602E19] bg-[#FFF3EE] text-[#602E19]'
+                      : 'border-[#BEC9C6] bg-[#F8FAF8] text-[#3F4947] hover:bg-[#F2F4F2]'
+                  }`}
+                >
+                  Chưa gán GV ({unassignedSectionsCount})
+                </button>
+              ) : null}
+            </div>
             {loading ? (
               <p className="mt-3 text-xs text-[#3F4947]">Đang tải…</p>
-            ) : sections.length === 0 ? (
-              <p className="mt-3 text-xs text-[#3F4947]">Chưa có Lớp học phần nào.</p>
+            ) : visibleSections.length === 0 ? (
+              <p className="mt-3 text-xs text-[#3F4947]">
+                {unassignedOnly
+                  ? 'Tất cả Lớp học phần hiện đã được phân công giảng viên.'
+                  : 'Chưa có Lớp học phần nào.'}
+              </p>
             ) : (
               <div className="mt-3 space-y-2">
-                {sections.map((sec) => {
+                {visibleSections.map((sec) => {
                   const selected = sec.id === selectedSectionId;
+                  const teacherCount = (sec.assignedTeachers ?? []).length;
                   return (
                     <div
                       key={sec.id}
@@ -558,11 +625,17 @@ export function CourseSectionsTab() {
                           <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-[#3F4947]">
                             {sec.courseCode}
                           </span>
+                          {teacherCount === 0 ? (
+                            <span className="rounded-full bg-[#FFF3EE] px-2 py-0.5 text-[10px] font-semibold text-[#602E19]">
+                              Chưa gán GV
+                            </span>
+                          ) : null}
                         </div>
                         <p className="mt-0.5 break-words text-sm font-medium text-[#191C1C]">{sec.name}</p>
                         <p className="mt-1 text-xs text-[#3F4947] tabular-nums">
                           Sĩ số: <strong>{sec.declaredSize}</strong> · Số tài khoản:{' '}
-                          <strong className="text-[#00443E]">{sec.accountCount}</strong>
+                          <strong className="text-[#00443E]">{sec.accountCount}</strong> · GV:{' '}
+                          <strong>{teacherCount}</strong>
                         </p>
                       </button>
                       {isOwner ? (
@@ -602,6 +675,12 @@ export function CourseSectionsTab() {
                     {selectedSection.accountCount}/{selectedSection.declaredSize} SV
                   </span>
                   <Link
+                    to={`/teacher/sections/${encodeURIComponent(selectedSection.id)}`}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-1.5 text-xs font-semibold text-[#191C1C] hover:bg-[#F2F4F2] whitespace-nowrap"
+                  >
+                    Mở Section Hub
+                  </Link>
+                  <Link
                     to={`/teacher/analytics?sectionId=${encodeURIComponent(selectedSection.id)}`}
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#00443E]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#00443E] hover:bg-[#CAE5E0]/50 whitespace-nowrap"
                   >
@@ -621,16 +700,16 @@ export function CourseSectionsTab() {
                 </div>
               </div>
 
-              {/* Giảng viên phụ trách LHP */}
+              {/* Giảng viên phụ trách LHP (RBAC v2: sectionRole + expiresAt) */}
               <div className="rounded-lg border border-[#BEC9C6]/80 bg-[#F8FAF8] p-3 space-y-2.5 sm:p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-bold text-[#00443E]">
-                      Giảng viên phụ trách LHP
+                      Phân quyền Giảng viên theo LHP (Vai trò &amp; Thời hạn)
                     </p>
                     <p className="text-[11px] text-[#3F4947]">
                       {isOwner
-                        ? 'Chọn các giảng viên được phép quản lý và xem thống kê của LHP này.'
+                        ? 'Chọn giảng viên, vai trò (Phụ trách chính / Trợ giảng / Chỉ xem) và ngày hết hạn hiệu lực nếu có.'
                         : 'Danh sách giảng viên được phân công phụ trách LHP.'}
                     </p>
                   </div>
@@ -642,8 +721,19 @@ export function CourseSectionsTab() {
                         setError(null);
                         setNotice(null);
                         setSavingTeachers(true);
+                        const payload: SectionTeacherAssignmentInput[] = Object.entries(
+                          teacherDrafts,
+                        )
+                          .filter(([, draft]) => draft.assigned)
+                          .map(([teacherUserId, draft]) => ({
+                            teacherUserId,
+                            sectionRole: draft.sectionRole,
+                            expiresAt: draft.expiresDate
+                              ? `${draft.expiresDate}T23:59:59.999Z`
+                              : null,
+                          }));
                         void dataService
-                          .setSectionTeachers(selectedSection.id, selectedTeacherIds)
+                          .setSectionTeachers(selectedSection.id, payload)
                           .then((updatedTeachers) => {
                             setSections((prev) =>
                               prev.map((s) =>
@@ -665,7 +755,7 @@ export function CourseSectionsTab() {
                           })
                           .finally(() => setSavingTeachers(false));
                       }}
-                      className="inline-flex min-h-[34px] items-center rounded-lg bg-[#00443E] px-3 py-1 text-xs font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
+                      className="inline-flex min-h-[36px] items-center rounded-lg bg-[#00443E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
                     >
                       {savingTeachers ? 'Đang lưu…' : 'Lưu phân quyền GV'}
                     </button>
@@ -678,46 +768,107 @@ export function CourseSectionsTab() {
                       Chưa có tài khoản Giảng viên hoạt động nào trong hệ thống.
                     </p>
                   ) : (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="space-y-2">
                       {teachers.map((t) => {
-                        const checked = selectedTeacherIds.includes(t.id);
+                        const draft = teacherDrafts[t.id] ?? {
+                          assigned: false,
+                          sectionRole: 'lead' as const,
+                          expiresDate: '',
+                        };
                         return (
-                          <button
+                          <div
                             key={t.id}
-                            type="button"
-                            onClick={() =>
-                              setSelectedTeacherIds((prev) =>
-                                prev.includes(t.id)
-                                  ? prev.filter((id) => id !== t.id)
-                                  : [...prev, t.id],
-                              )
-                            }
-                            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                              checked
-                                ? 'border-[#00443E] bg-[#00443E] text-white'
-                                : 'border-[#BEC9C6] bg-white text-[#191C1C] hover:border-[#00443E]/60'
+                            className={`flex flex-col gap-2 rounded-lg border p-2.5 sm:flex-row sm:items-center sm:justify-between ${
+                              draft.assigned
+                                ? 'border-[#00443E]/40 bg-white'
+                                : 'border-[#ECEEED] bg-white/70'
                             }`}
                           >
-                            {checked ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
-                            <span>{t.displayName}</span>
-                            <span className={`font-mono text-[10px] ${checked ? 'text-[#CAE5E0]' : 'text-[#3F4947]'}`}>
-                              ({t.email})
-                            </span>
-                          </button>
+                            <label className="flex min-h-[36px] min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                              <input
+                                type="checkbox"
+                                checked={draft.assigned}
+                                onChange={(e) =>
+                                  setTeacherDrafts((prev) => ({
+                                    ...prev,
+                                    [t.id]: {
+                                      ...draft,
+                                      assigned: e.target.checked,
+                                    },
+                                  }))
+                                }
+                                className="h-4 w-4 shrink-0 rounded border-[#BEC9C6] text-[#00443E]"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-semibold text-[#191C1C]">
+                                  {t.displayName}
+                                </p>
+                                <p className="truncate font-mono text-[11px] text-[#3F4947]">
+                                  {t.email}
+                                </p>
+                              </div>
+                            </label>
+
+                            {draft.assigned ? (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                  aria-label={`Vai trò LHP cho ${t.displayName}`}
+                                  value={draft.sectionRole}
+                                  onChange={(e) =>
+                                    setTeacherDrafts((prev) => ({
+                                      ...prev,
+                                      [t.id]: {
+                                        ...draft,
+                                        sectionRole: e.target.value as SectionTeacherRole,
+                                      },
+                                    }))
+                                  }
+                                  className="min-h-[36px] rounded-md border border-[#BEC9C6] bg-[#F8FAF8] px-2.5 py-1 text-xs font-medium text-[#191C1C]"
+                                >
+                                  <option value="lead">Phụ trách chính (Lead)</option>
+                                  <option value="assistant">Trợ giảng (Assistant)</option>
+                                  <option value="viewer">Chỉ xem (Viewer)</option>
+                                </select>
+                                <input
+                                  type="date"
+                                  aria-label={`Ngày hết hạn cho ${t.displayName}`}
+                                  value={draft.expiresDate}
+                                  onChange={(e) =>
+                                    setTeacherDrafts((prev) => ({
+                                      ...prev,
+                                      [t.id]: {
+                                        ...draft,
+                                        expiresDate: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  title="Để trống nếu không giới hạn thời hạn"
+                                  className="min-h-[36px] rounded-md border border-[#BEC9C6] bg-[#F8FAF8] px-2 py-1 text-xs text-[#191C1C]"
+                                />
+                              </div>
+                            ) : null}
+                          </div>
                         );
                       })}
                     </div>
                   )
                 ) : (selectedSection.assignedTeachers ?? []).length === 0 ? (
-                  <p className="text-xs text-[#3F4947]">Chưa gán giảng viên riêng (theo quyền học phần).</p>
+                  <p className="text-xs text-[#3F4947]">Chưa gán giảng viên nào cho LHP này.</p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {(selectedSection.assignedTeachers ?? []).map((t) => (
                       <span
                         key={t.teacherUserId}
-                        className="inline-flex items-center rounded-full border border-[#BEC9C6]/80 bg-white px-2.5 py-0.5 text-xs font-medium text-[#191C1C]"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#BEC9C6]/80 bg-white px-2.5 py-0.5 text-xs font-medium text-[#191C1C]"
                       >
-                        {t.displayName} ({t.email})
+                        <span>{t.displayName}</span>
+                        <span className="rounded bg-[#CAE5E0] px-1.5 py-0.2 text-[10px] font-semibold text-[#223C39]">
+                          {t.sectionRole === 'viewer'
+                            ? 'Chỉ xem'
+                            : t.sectionRole === 'assistant'
+                              ? 'Trợ giảng'
+                              : 'Phụ trách chính'}
+                        </span>
                       </span>
                     ))}
                   </div>

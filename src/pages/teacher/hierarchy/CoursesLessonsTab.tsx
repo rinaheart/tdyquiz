@@ -9,10 +9,23 @@ import {
   LockOpen,
   Plus,
   Save,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAppServices } from '../../../app/providers';
-import type { Course, CourseLesson } from '../../../types/domain';
+import type {
+  Course,
+  CourseBankPermissionInput,
+  CourseBankPermissionRole,
+  CourseLesson,
+  TeacherAccountSummary,
+} from '../../../types/domain';
 import { validateAndParseLessonLines } from '../../../utils/lessonParser';
+
+interface BankPermDraft {
+  assigned: boolean;
+  permissionRole: CourseBankPermissionRole;
+  expiresDate: string;
+}
 
 export function CoursesLessonsTab() {
   const { user, dataService } = useAppServices();
@@ -35,12 +48,25 @@ export function CoursesLessonsTab() {
   const [cInstructor, setCInstructor] = useState('');
   const [creatingCourse, setCreatingCourse] = useState(false);
 
+  // Course Question Bank Permissions (Owner only, AD-3)
+  const [teachers, setTeachers] = useState<TeacherAccountSummary[]>([]);
+  const [bankDrafts, setBankDrafts] = useState<Record<string, BankPermDraft>>({});
+  const [savingBankPerms, setSavingBankPerms] = useState(false);
+
   const loadCourses = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const list = await dataService.listTeacherCourses();
+      const [list, teacherList] = await Promise.all([
+        dataService.listTeacherCourses(),
+        isOwner
+          ? dataService.listTeachers().catch(() => [])
+          : Promise.resolve<TeacherAccountSummary[]>([]),
+      ]);
       setCourses(list);
+      if (isOwner) {
+        setTeachers(teacherList.filter((t) => t.accessStatus === 'active' && t.role === 'teacher'));
+      }
       setSelectedCourseId((prev) =>
         prev && list.some((c) => c.id === prev) ? prev : (list[0]?.id ?? ''),
       );
@@ -49,7 +75,7 @@ export function CoursesLessonsTab() {
     } finally {
       setLoading(false);
     }
-  }, [dataService]);
+  }, [dataService, isOwner]);
 
   const loadLessons = useCallback(
     async (courseId: string) => {
@@ -81,6 +107,65 @@ export function CoursesLessonsTab() {
       setLessonText('');
     }
   }, [selectedCourseId, loadLessons]);
+
+  useEffect(() => {
+    if (!isOwner || !selectedCourseId) {
+      setBankDrafts({});
+      return;
+    }
+    let active = true;
+    void dataService
+      .listCourseBankPermissions(selectedCourseId)
+      .then((perms) => {
+        if (!active) return;
+        const map = new Map(perms.map((p) => [p.teacherUserId, p]));
+        const next: Record<string, BankPermDraft> = {};
+        for (const t of teachers) {
+          const existing = map.get(t.id);
+          next[t.id] = {
+            assigned: Boolean(existing),
+            permissionRole: existing?.permissionRole ?? 'contributor',
+            expiresDate: existing?.expiresAt ? existing.expiresAt.slice(0, 10) : '',
+          };
+        }
+        setBankDrafts(next);
+      })
+      .catch(() => {
+        if (!active) return;
+        setBankDrafts({});
+      });
+    return () => {
+      active = false;
+    };
+  }, [dataService, isOwner, selectedCourseId, teachers]);
+
+  const handleSaveBankPermissions = async () => {
+    if (!isOwner || !selectedCourseId) return;
+    setError(null);
+    setNotice(null);
+    setSavingBankPerms(true);
+    try {
+      const payload: CourseBankPermissionInput[] = Object.entries(bankDrafts)
+        .filter(([, draft]) => draft.assigned)
+        .map(([teacherUserId, draft]) => ({
+          teacherUserId,
+          permissionRole: draft.permissionRole,
+          expiresAt: draft.expiresDate ? `${draft.expiresDate}T23:59:59.999Z` : null,
+        }));
+      const saved = await dataService.setCourseBankPermissions(selectedCourseId, payload);
+      setNotice(
+        `Đã lưu ${saved.length} phân quyền Ngân hàng câu hỏi cho học phần.`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể lưu phân quyền Ngân hàng câu hỏi.',
+      );
+    } finally {
+      setSavingBankPerms(false);
+    }
+  };
 
   const parsedPreview = lessonText.trim()
     ? validateAndParseLessonLines(lessonText)
@@ -475,6 +560,118 @@ export function CoursesLessonsTab() {
                   </div>
                 )}
               </div>
+
+              {/* Owner-only Course Question Bank Permissions (AD-3) */}
+              {isOwner ? (
+                <div className="border-t border-[#ECEEED] pt-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="flex items-center gap-1.5 text-xs font-bold text-[#00443E]">
+                        <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        Phân quyền Ngân hàng câu hỏi ({selectedCourse.code})
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-[#3F4947]">
+                        Tách biệt với quyền giảng dạy LHP: <strong>Contributor</strong> tạo/sửa nháp, <strong>Reviewer</strong> duyệt xuất bản &amp; xử lý báo lỗi.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingBankPerms}
+                      onClick={() => void handleSaveBankPermissions()}
+                      className="inline-flex min-h-[36px] items-center rounded-lg bg-[#00443E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-50"
+                    >
+                      {savingBankPerms ? 'Đang lưu…' : 'Lưu quyền Ngân hàng'}
+                    </button>
+                  </div>
+
+                  {teachers.length === 0 ? (
+                    <p className="text-xs text-[#3F4947]">
+                      Chưa có tài khoản Giảng viên nào để cấp quyền biên soạn.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {teachers.map((t) => {
+                        const draft = bankDrafts[t.id] ?? {
+                          assigned: false,
+                          permissionRole: 'contributor' as const,
+                          expiresDate: '',
+                        };
+                        return (
+                          <div
+                            key={t.id}
+                            className={`flex flex-col gap-2 rounded-lg border p-2.5 sm:flex-row sm:items-center sm:justify-between ${
+                              draft.assigned
+                                ? 'border-[#00443E]/40 bg-[#F8FAF8]'
+                                : 'border-[#ECEEED] bg-white'
+                            }`}
+                          >
+                            <label className="flex min-h-[36px] min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                              <input
+                                type="checkbox"
+                                checked={draft.assigned}
+                                onChange={(e) =>
+                                  setBankDrafts((prev) => ({
+                                    ...prev,
+                                    [t.id]: {
+                                      ...draft,
+                                      assigned: e.target.checked,
+                                    },
+                                  }))
+                                }
+                                className="h-4 w-4 shrink-0 rounded border-[#BEC9C6] text-[#00443E]"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-semibold text-[#191C1C]">
+                                  {t.displayName}
+                                </p>
+                                <p className="truncate font-mono text-[11px] text-[#3F4947]">
+                                  {t.email}
+                                </p>
+                              </div>
+                            </label>
+                            {draft.assigned ? (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                  aria-label={`Quyền ngân hàng cho ${t.displayName}`}
+                                  value={draft.permissionRole}
+                                  onChange={(e) =>
+                                    setBankDrafts((prev) => ({
+                                      ...prev,
+                                      [t.id]: {
+                                        ...draft,
+                                        permissionRole: e.target.value as CourseBankPermissionRole,
+                                      },
+                                    }))
+                                  }
+                                  className="min-h-[36px] rounded-md border border-[#BEC9C6] bg-white px-2.5 py-1 text-xs font-medium text-[#191C1C]"
+                                >
+                                  <option value="contributor">Contributor (Biên soạn nháp)</option>
+                                  <option value="reviewer">Reviewer (Duyệt &amp; Báo lỗi)</option>
+                                </select>
+                                <input
+                                  type="date"
+                                  aria-label={`Hạn quyền ngân hàng cho ${t.displayName}`}
+                                  value={draft.expiresDate}
+                                  onChange={(e) =>
+                                    setBankDrafts((prev) => ({
+                                      ...prev,
+                                      [t.id]: {
+                                        ...draft,
+                                        expiresDate: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  className="min-h-[36px] rounded-md border border-[#BEC9C6] bg-white px-2 py-1 text-xs text-[#191C1C]"
+                                />
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </div>
           ) : (
             <div className="rounded-lg border border-[#BEC9C6] bg-white p-6 text-sm text-[#3F4947]">

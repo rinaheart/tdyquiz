@@ -60,6 +60,7 @@ export interface ManagedQuestion extends Question {
   lessonCode?: string;
   createdByUserId?: string;
   createdByRole?: UserRole;
+  openFlagsCount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -70,8 +71,67 @@ export interface QuestionListFilter {
   topicId?: string;
   difficulty?: Difficulty;
   status?: QuestionStatus;
+  flagStatus?: 'open' | 'all';
   tag?: string;
   search?: string;
+}
+
+export type QuestionFlagReasonCode =
+  | 'wrong_answer'
+  | 'ambiguous_stem'
+  | 'typo_formatting'
+  | 'outdated_content'
+  | 'other';
+
+export type QuestionFlagStatus = 'open' | 'resolved' | 'dismissed';
+
+export interface QuestionFlagRecord {
+  id: string;
+  questionId: string;
+  courseId: string;
+  courseCode?: string;
+  sectionId: string | null;
+  reportedByUserId: string;
+  reporterEmail?: string;
+  reporterName?: string;
+  reporterRole: UserRole;
+  reasonCode: QuestionFlagReasonCode;
+  note: string;
+  status: QuestionFlagStatus;
+  resolvedByUserId: string | null;
+  resolvedByEmail?: string | null;
+  resolutionNote: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  questionStemPreview?: string;
+  questionExternalCode?: string | null;
+}
+
+export interface CreateQuestionFlagInput {
+  reasonCode: QuestionFlagReasonCode;
+  note?: string;
+  sectionId?: string | null;
+}
+
+export interface ResolveQuestionFlagInput {
+  status: 'resolved' | 'dismissed';
+  resolutionNote?: string;
+}
+
+export interface QuestionFlagQueryParams {
+  status?: QuestionFlagStatus | 'all';
+  courseId?: string;
+  questionId?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface QuestionFlagPageResponse {
+  items: QuestionFlagRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+  openCount: number;
 }
 
 export interface QuestionImportPreviewRow {

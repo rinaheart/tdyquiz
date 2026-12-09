@@ -10,6 +10,7 @@ import {
   Plus,
   Users,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { ModalDialog } from '../../components/common/ModalDialog';
@@ -39,10 +40,32 @@ type SetupTab =
 
 export function OwnerSetupPage() {
   const { user, isDemoMode, dataService } = useAppServices();
+  const [searchParams] = useSearchParams();
   const isOwner = user?.role === 'owner';
   const canRevealLegacy = isOwner || isDemoMode;
 
-  const [activeTab, setActiveTab] = useState<SetupTab>('student-classes');
+  const requestedTab = searchParams.get('tab');
+  const initialUnassignedOnly = searchParams.get('filter') === 'unassigned';
+  const resolveValidTab = (raw: string | null): SetupTab => {
+    if (
+      raw === 'student-classes' ||
+      raw === 'courses-lessons' ||
+      raw === 'sections' ||
+      raw === 'teachers'
+    ) {
+      return raw;
+    }
+    return 'student-classes';
+  };
+
+  const [activeTab, setActiveTab] = useState<SetupTab>(() =>
+    resolveValidTab(requestedTab),
+  );
+  useEffect(() => {
+    if (requestedTab) {
+      setActiveTab(resolveValidTab(requestedTab));
+    }
+  }, [requestedTab]);
   const [showLegacyTabs, setShowLegacyTabs] = useState(false);
   const [classes, setClasses] = useState<DemoClass[]>([]);
   const [teachers, setTeachers] = useState<TeacherAccountSummary[]>([]);
@@ -610,7 +633,7 @@ export function OwnerSetupPage() {
         ) : activeTab === 'courses-lessons' ? (
           <CoursesLessonsTab />
         ) : activeTab === 'sections' ? (
-          <CourseSectionsTab />
+          <CourseSectionsTab initialUnassignedOnly={initialUnassignedOnly} />
         ) : null}
 
         {notice ? (

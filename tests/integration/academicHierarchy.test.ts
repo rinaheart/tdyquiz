@@ -29,6 +29,7 @@ const MIGRATION_PATHS = [
   '0006_academic_hierarchy_v2.sql',
   '0007_student_roster_import_sync.sql',
   '0008_section_teachers_and_analytics_indexes.sql',
+  '0009_section_rbac_v2_and_question_flags.sql',
 ].map((name) => path.resolve(process.cwd(), 'migrations', name));
 
 async function applyMigrations(db: D1DatabaseLike): Promise<void> {
@@ -239,20 +240,17 @@ test('2-4. D1 4-Tier Academic Hierarchy: 32 SV -> 2 LHP (16/nhóm), 100-question
     });
     assert.equal(gvClassRes.status, 201);
     const gvClassId = (gvClassRes.json.class as { id: string }).id;
-    assert.equal(
-      (
-        await callApi('/api/owner/teachers', {
-          method: 'POST',
-          token: 'tok-owner',
-          body: {
-            email: 'gv@tdy.local',
-            displayName: 'Giảng viên A',
-            assignClassIds: [gvClassId],
-          },
-        })
-      ).status,
-      200,
-    );
+    const teacherAssignRes = await callApi('/api/owner/teachers', {
+      method: 'POST',
+      token: 'tok-owner',
+      body: {
+        email: 'gv@tdy.local',
+        displayName: 'Giảng viên A',
+        assignClassIds: [gvClassId],
+      },
+    });
+    assert.equal(teacherAssignRes.status, 200);
+    const teacherUserId = (teacherAssignRes.json.teacher as { id: string }).id;
 
     const cMainRes = await callApi('/api/teacher/courses', {
       method: 'POST',
@@ -355,6 +353,28 @@ test('2-4. D1 4-Tier Academic Hierarchy: 32 SV -> 2 LHP (16/nhóm), 100-question
     });
     assert.equal(enroll2Res.status, 200);
     assert.equal((enroll2Res.json.enrolled as unknown[]).length, 16);
+
+    // ADR-002 (AD-3/AD-4): Explicitly assign Teacher A to sec1/sec2 (lead) & courseMain/courseOther (reviewer)
+    await callApi(`/api/owner/sections/${sec1Id}/teachers`, {
+      method: 'PUT',
+      token: 'tok-owner',
+      body: { assignments: [{ teacherUserId, sectionRole: 'lead' }] },
+    });
+    await callApi(`/api/owner/sections/${sec2Id}/teachers`, {
+      method: 'PUT',
+      token: 'tok-owner',
+      body: { assignments: [{ teacherUserId, sectionRole: 'lead' }] },
+    });
+    await callApi(`/api/owner/courses/${courseMainId}/bank-permissions`, {
+      method: 'PUT',
+      token: 'tok-owner',
+      body: { assignments: [{ teacherUserId, permissionRole: 'reviewer' }] },
+    });
+    await callApi(`/api/owner/courses/${courseOtherId}/bank-permissions`, {
+      method: 'PUT',
+      token: 'tok-owner',
+      body: { assignments: [{ teacherUserId, permissionRole: 'reviewer' }] },
+    });
 
     const secListRes = await callApi('/api/teacher/sections', { token: 'tok-teacher' });
     const secList = secListRes.json.sections as Array<{ id: string; declaredSize: number; accountCount: number }>;

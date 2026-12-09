@@ -25,7 +25,10 @@ const babelParser = require('@babel/parser') as typeof import('@babel/parser');
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 const EXPECTED_LAZY_PAGES = [
+  'OwnerDashboardPage',
   'TeacherDashboardPage',
+  'SectionHubPage',
+  'AuditLogPage',
   'TeacherAnalyticsPage',
   'AllowlistPage',
   'AccessRequestsPage',
@@ -59,7 +62,10 @@ const EXPECTED_ROUTE_PATHS = [
   '/result/:attemptId',
   '/history',
   '/account',
+  '/owner',
+  '/owner/audit-logs',
   '/teacher',
+  '/teacher/sections/:sectionId',
   '/teacher/analytics',
   '/teacher/allowlist',
   '/teacher/requests',

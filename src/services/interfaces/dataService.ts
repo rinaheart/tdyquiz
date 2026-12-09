@@ -9,6 +9,8 @@ import type {
   AssignTeacherInput,
   AttemptHistoryRow,
   AttemptResultPayload,
+  AuditLogPageResponse,
+  AuditLogQueryParams,
   BulkAddAllowlistResult,
   BulkStudentClassMembersResult,
   BulkStudentRosterImportInput,
@@ -16,12 +18,15 @@ import type {
   ChapterSetupInput,
   ClassInput,
   Course,
+  CourseBankPermissionAssignment,
+  CourseBankPermissionInput,
   CourseLesson,
   CourseLessonsSyncResult,
   CourseSection,
   CourseSectionInput,
   CourseSetupInput,
   CreateAccessRequestInput,
+  CreateQuestionFlagInput,
   DemoClass,
   Difficulty,
   EnrollFromClassInput,
@@ -29,16 +34,21 @@ import type {
   LessonSetupInput,
   ManagedClass,
   ManagedQuestion,
+  QuestionFlagPageResponse,
+  QuestionFlagQueryParams,
+  QuestionFlagRecord,
   QuestionImportCommitInput,
   QuestionImportCommitResult,
   QuestionImportPreview,
   QuestionInput,
   QuestionListFilter,
   QuestionStatus,
+  ResolveQuestionFlagInput,
   SaveResponseInput,
   SaveResponseResult,
   SectionEnrollment,
   SectionTeacherAssignment,
+  SectionTeacherAssignmentInput,
   StartAttemptInput,
   StartCourseExamInput,
   StudentClass,
@@ -197,8 +207,31 @@ export interface IDataService {
   listSectionTeachers(sectionId: string): Promise<SectionTeacherAssignment[]>;
   setSectionTeachers(
     sectionId: string,
-    teacherUserIds: string[],
+    assignments: Array<string | SectionTeacherAssignmentInput>,
   ): Promise<SectionTeacherAssignment[]>;
+
+  // ADR-002: Course Bank Permissions, Question Flags & Owner Audit Logs
+  listCourseBankPermissions(
+    courseId: string,
+  ): Promise<CourseBankPermissionAssignment[]>;
+  setCourseBankPermissions(
+    courseId: string,
+    assignments: CourseBankPermissionInput[],
+  ): Promise<CourseBankPermissionAssignment[]>;
+
+  createQuestionFlag(
+    questionId: string,
+    input: CreateQuestionFlagInput,
+  ): Promise<QuestionFlagRecord>;
+  listQuestionFlags(
+    params?: QuestionFlagQueryParams,
+  ): Promise<QuestionFlagPageResponse>;
+  resolveQuestionFlag(
+    flagId: string,
+    input: ResolveQuestionFlagInput,
+  ): Promise<QuestionFlagRecord>;
+
+  listAuditLogs(params?: AuditLogQueryParams): Promise<AuditLogPageResponse>;
 
   getTeacherAnalyticsOverview(
     params?: AnalyticsFilterParams,

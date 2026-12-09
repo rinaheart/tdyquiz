@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  OWNER_NAV,
   STUDENT_NAV,
   TEACHER_NAV,
   isNavItemActive,
@@ -60,7 +61,24 @@ test('STUDENT_NAV separates Ôn tập and Kiểm tra as independent top-level it
   }
 });
 
-test('TEACHER_NAV keeps original items plus desktopOnly Tiến độ ôn tập item', () => {
+test('OWNER_NAV and TEACHER_NAV are strictly separated (AD-1) and Teacher keeps Tiến độ on mobile', () => {
+  assert.deepEqual(
+    OWNER_NAV.map((item) => ({
+      id: item.id,
+      to: item.to,
+      desktopOnly: Boolean(item.desktopOnly),
+    })),
+    [
+      { id: 'owner-dashboard', to: '/owner', desktopOnly: false },
+      { id: 'owner-setup', to: '/teacher/setup', desktopOnly: false },
+      { id: 'owner-questions', to: '/teacher/questions', desktopOnly: false },
+      { id: 'owner-analytics', to: '/teacher/analytics', desktopOnly: false },
+      { id: 'owner-requests', to: '/teacher/requests', desktopOnly: false },
+      { id: 'owner-allowlist', to: '/teacher/allowlist', desktopOnly: true },
+      { id: 'owner-audit-logs', to: '/owner/audit-logs', desktopOnly: true },
+    ],
+  );
+
   assert.deepEqual(
     TEACHER_NAV.map((item) => ({
       id: item.id,
@@ -72,19 +90,13 @@ test('TEACHER_NAV keeps original items plus desktopOnly Tiến độ ôn tập i
       {
         id: 'teacher-dashboard',
         to: '/teacher',
-        label: 'Tổng quan',
+        label: 'Lớp của tôi',
         desktopOnly: false,
       },
       {
         id: 'teacher-analytics',
         to: '/teacher/analytics',
         label: 'Tiến độ ôn tập',
-        desktopOnly: true,
-      },
-      {
-        id: 'teacher-allowlist',
-        to: '/teacher/allowlist',
-        label: 'Accept List',
         desktopOnly: false,
       },
       {
@@ -100,12 +112,6 @@ test('TEACHER_NAV keeps original items plus desktopOnly Tiến độ ôn tập i
         desktopOnly: false,
       },
       {
-        id: 'teacher-setup',
-        to: '/teacher/setup',
-        label: 'Thiết lập lớp & học phần',
-        desktopOnly: false,
-      },
-      {
         id: 'teacher-catalog',
         to: '/catalog?mode=practice',
         label: 'Xem khóa học',
@@ -113,6 +119,21 @@ test('TEACHER_NAV keeps original items plus desktopOnly Tiến độ ôn tập i
       },
     ],
   );
+
+  // Teacher mobile bottom nav has exactly 4 items and excludes Owner-only Setup/Allowlist/Audit
+  const teacherMobileItems = TEACHER_NAV.filter((item) => !item.desktopOnly);
+  assert.equal(teacherMobileItems.length, 4);
+  assert.equal(
+    TEACHER_NAV.some((item) => item.to === '/teacher/setup' || item.to === '/teacher/allowlist' || item.to === '/owner/audit-logs'),
+    false,
+  );
+
+  // Active state routing checks for Owner & Teacher routes
+  assert.equal(isNavItemActive('owner-dashboard', '/owner', ''), true);
+  assert.equal(isNavItemActive('owner-audit-logs', '/owner/audit-logs', ''), true);
+  assert.equal(isNavItemActive('teacher-dashboard', '/teacher', ''), true);
+  assert.equal(isNavItemActive('teacher-dashboard', '/teacher/sections/sec-1', ''), true);
+  assert.equal(isNavItemActive('teacher-analytics', '/teacher/analytics', ''), true);
 });
 
 test('isNavItemActive activates strictly one matching Student tab based on pathname and mode query', () => {

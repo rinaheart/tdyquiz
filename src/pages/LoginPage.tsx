@@ -22,9 +22,9 @@ function getLandingPath(session: AuthSession): string | null {
     return null;
   }
   if (session.status === 'active' && session.user) {
-    return session.user.role === 'teacher' || session.user.role === 'owner'
-      ? '/teacher'
-      : '/student';
+    if (session.user.role === 'owner') return '/owner';
+    if (session.user.role === 'teacher') return '/teacher';
+    return '/student';
   }
   return '/pending';
 }

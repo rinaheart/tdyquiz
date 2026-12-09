@@ -49,6 +49,18 @@ const AccountPage = lazyNamed(
   'AccountPage',
 );
 
+const OwnerDashboardPage = lazyNamed(
+  () => import('../pages/teacher/OwnerDashboardPage'),
+  'OwnerDashboardPage',
+);
+const SectionHubPage = lazyNamed(
+  () => import('../pages/teacher/SectionHubPage'),
+  'SectionHubPage',
+);
+const AuditLogPage = lazyNamed(
+  () => import('../pages/teacher/AuditLogPage'),
+  'AuditLogPage',
+);
 const TeacherDashboardPage = lazyNamed(
   () => import('../pages/teacher/TeacherDashboardPage'),
   'TeacherDashboardPage',
@@ -74,8 +86,10 @@ const OwnerSetupPage = lazyNamed(
   'OwnerSetupPage',
 );
 
-function isTeacherOrOwner(role: UserRole): boolean {
-  return role === 'teacher' || role === 'owner';
+function getDefaultHomePath(role: UserRole): string {
+  if (role === 'owner') return '/owner';
+  if (role === 'teacher') return '/teacher';
+  return '/student';
 }
 
 function UnauthorizedView({ role }: { role: UserRole }) {
@@ -99,7 +113,7 @@ function UnauthorizedView({ role }: { role: UserRole }) {
         </p>
         <div className="mt-6">
           <Link
-            to={isTeacherOrOwner(role) ? '/teacher' : '/student'}
+            to={getDefaultHomePath(role)}
             className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-6 py-2.5 text-[15px] font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56]"
           >
             <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -168,7 +182,7 @@ function RootRedirect() {
   }
   return (
     <Navigate
-      to={isTeacherOrOwner(session.user.role) ? '/teacher' : '/student'}
+      to={getDefaultHomePath(session.user.role)}
       replace
     />
   );
@@ -251,12 +265,38 @@ function AppRoutes() {
             }
           />
 
+          {/* Owner-only routes */}
+          <Route
+            path="/owner"
+            element={
+              <ProtectedRoute allowedRoles={['owner']}>
+                <OwnerDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/owner/audit-logs"
+            element={
+              <ProtectedRoute allowedRoles={['owner']}>
+                <AuditLogPage />
+              </ProtectedRoute>
+            }
+          />
+
           {/* Teacher & Owner routes */}
           <Route
             path="/teacher"
             element={
               <ProtectedRoute allowedRoles={['teacher', 'owner']}>
                 <TeacherDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/sections/:sectionId"
+            element={
+              <ProtectedRoute allowedRoles={['teacher', 'owner']}>
+                <SectionHubPage />
               </ProtectedRoute>
             }
           />

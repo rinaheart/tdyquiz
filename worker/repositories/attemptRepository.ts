@@ -1878,6 +1878,7 @@ export async function getTeacherDashboardForPrincipal(
 ): Promise<TeacherDashboardSummary> {
   assertTeacherOrOwner(principal);
 
+  const nowIso = new Date().toISOString();
   const [classes, allowlist, pendingReqs, managedCourseIds] = await Promise.all([
     listClassesForPrincipal(db, principal),
     listAllowlistEntries(db, principal),
@@ -1888,28 +1889,59 @@ export async function getTeacherDashboardForPrincipal(
   let topicsCount = 0;
   let totalAttemptsCount = 0;
   let submittedAttemptsCount = 0;
+  let publishedQuestionsCount = 0;
+  let activeSectionsCount = 0;
+  let unassignedSectionsCount = 0;
+  let openFlagsCount = 0;
 
   if (managedCourseIds === null) {
-    const [topicsRes, attemptsStats] = await Promise.all([
-      db
-        .prepare(`SELECT COUNT(*) AS cnt FROM topics WHERE is_archived = 0`)
-        .first<{ cnt: number }>(),
-      db
-        .prepare(
-          `SELECT
-             COUNT(*) AS total_cnt,
-             SUM(CASE WHEN status = 'submitted' THEN 1 ELSE 0 END) AS submitted_cnt
-           FROM attempts`,
-        )
-        .first<{ total_cnt: number; submitted_cnt: number | null }>(),
-    ]);
+    const [topicsRes, attemptsStats, publishedQRes, sectionStatsRes, openFlagsRes] =
+      await Promise.all([
+        db
+          .prepare(`SELECT COUNT(*) AS cnt FROM topics WHERE is_archived = 0`)
+          .first<{ cnt: number }>(),
+        db
+          .prepare(
+            `SELECT
+               COUNT(*) AS total_cnt,
+               SUM(CASE WHEN status = 'submitted' THEN 1 ELSE 0 END) AS submitted_cnt
+             FROM attempts`,
+          )
+          .first<{ total_cnt: number; submitted_cnt: number | null }>(),
+        db
+          .prepare(`SELECT COUNT(*) AS cnt FROM questions WHERE status = 'published'`)
+          .first<{ cnt: number }>(),
+        db
+          .prepare(
+            `SELECT
+               COUNT(*) AS active_cnt,
+               SUM(
+                 CASE WHEN NOT EXISTS (
+                   SELECT 1 FROM section_teachers st
+                   WHERE st.section_id = cs.id
+                     AND (st.expires_at IS NULL OR st.expires_at > ?1)
+                 ) THEN 1 ELSE 0 END
+               ) AS unassigned_cnt
+             FROM course_sections cs
+             WHERE cs.status = 'active'`,
+          )
+          .bind(nowIso)
+          .first<{ active_cnt: number; unassigned_cnt: number | null }>(),
+        db
+          .prepare(`SELECT COUNT(*) AS cnt FROM question_flags WHERE status = 'open'`)
+          .first<{ cnt: number }>(),
+      ]);
     topicsCount = Number(topicsRes?.cnt) || 0;
     totalAttemptsCount = Number(attemptsStats?.total_cnt) || 0;
     submittedAttemptsCount = Number(attemptsStats?.submitted_cnt) || 0;
+    publishedQuestionsCount = Number(publishedQRes?.cnt) || 0;
+    activeSectionsCount = Number(sectionStatsRes?.active_cnt) || 0;
+    unassignedSectionsCount = Number(sectionStatsRes?.unassigned_cnt) || 0;
+    openFlagsCount = Number(openFlagsRes?.cnt) || 0;
   } else if (managedCourseIds.size > 0) {
     const courseList = Array.from(managedCourseIds);
     const placeholders = courseList.map((_, idx) => `?${idx + 1}`).join(', ');
-    const [topicsRes, attemptsStats] = await Promise.all([
+    const [topicsRes, attemptsStats, publishedQRes, openFlagsRes] = await Promise.all([
       db
         .prepare(
           `SELECT COUNT(*) AS cnt
@@ -1929,10 +1961,31 @@ export async function getTeacherDashboardForPrincipal(
         )
         .bind(...courseList)
         .first<{ total_cnt: number; submitted_cnt: number | null }>(),
+      db
+        .prepare(
+          `SELECT COUNT(*) AS cnt
+           FROM questions q
+           INNER JOIN topics t ON t.id = q.topic_id
+           WHERE q.status = 'published' AND COALESCE(q.course_id, t.course_id) IN (${placeholders})`,
+        )
+        .bind(...courseList)
+        .first<{ cnt: number }>(),
+      db
+        .prepare(
+          `SELECT COUNT(*) AS cnt
+           FROM question_flags qf
+           INNER JOIN questions q ON q.id = qf.question_id
+           INNER JOIN topics t ON t.id = q.topic_id
+           WHERE qf.status = 'open' AND COALESCE(q.course_id, t.course_id) IN (${placeholders})`,
+        )
+        .bind(...courseList)
+        .first<{ cnt: number }>(),
     ]);
     topicsCount = Number(topicsRes?.cnt) || 0;
     totalAttemptsCount = Number(attemptsStats?.total_cnt) || 0;
     submittedAttemptsCount = Number(attemptsStats?.submitted_cnt) || 0;
+    publishedQuestionsCount = Number(publishedQRes?.cnt) || 0;
+    openFlagsCount = Number(openFlagsRes?.cnt) || 0;
   }
 
   const scopedClasses =
@@ -1951,6 +2004,10 @@ export async function getTeacherDashboardForPrincipal(
     topicsCount,
     totalDemoAttemptsCount: totalAttemptsCount,
     submittedDemoAttemptsCount: submittedAttemptsCount,
+    publishedQuestionsCount,
+    activeSectionsCount,
+    unassignedSectionsCount,
+    openFlagsCount,
   };
 }
 

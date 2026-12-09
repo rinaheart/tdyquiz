@@ -100,3 +100,39 @@ export interface BulkAddAllowlistResult {
   skippedDuplicates: string[];
   invalidEmails: string[];
 }
+
+export type AuditLogTargetType =
+  | 'system'
+  | 'user'
+  | 'allowlist'
+  | 'access_request'
+  | 'class'
+  | 'question';
+
+export interface AuditLogRecord {
+  id: string;
+  actorUserId: string | null;
+  actorEmail: string;
+  action: string;
+  targetType: AuditLogTargetType;
+  targetId: string;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface AuditLogQueryParams {
+  action?: string;
+  actorEmail?: string;
+  targetType?: AuditLogTargetType | 'all';
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AuditLogPageResponse {
+  items: AuditLogRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

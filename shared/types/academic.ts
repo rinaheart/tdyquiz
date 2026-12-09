@@ -84,6 +84,7 @@ export interface Course {
   chapters: Chapter[];
   courseLessons?: CourseLesson[];
   lockedTopicIds?: string[];
+  bankPermissionRole?: CourseBankPermissionRole | null;
 }
 
 export interface CourseSetupInput {
@@ -231,11 +232,40 @@ export interface CourseLessonsSyncResult {
 
 export type CourseSectionStatus = 'active' | 'archived';
 
+export type SectionTeacherRole = 'lead' | 'assistant' | 'viewer';
+
 export interface SectionTeacherAssignment {
   teacherUserId: string;
   email: string;
   displayName: string;
+  sectionRole: SectionTeacherRole;
+  expiresAt: string | null;
   assignedAt: string;
+}
+
+export interface SectionTeacherAssignmentInput {
+  teacherUserId: string;
+  sectionRole?: SectionTeacherRole;
+  expiresAt?: string | null;
+}
+
+export type CourseBankPermissionRole = 'contributor' | 'reviewer';
+
+export interface CourseBankPermissionAssignment {
+  courseId: string;
+  teacherUserId: string;
+  email: string;
+  displayName: string;
+  permissionRole: CourseBankPermissionRole;
+  expiresAt: string | null;
+  assignedAt: string;
+  updatedAt: string;
+}
+
+export interface CourseBankPermissionInput {
+  teacherUserId: string;
+  permissionRole: CourseBankPermissionRole;
+  expiresAt?: string | null;
 }
 
 export interface CourseSection {
@@ -249,6 +279,7 @@ export interface CourseSection {
   accountCount: number;
   unlockedTopicIds?: string[] | null;
   assignedTeachers?: SectionTeacherAssignment[];
+  currentUserSectionRole?: SectionTeacherRole | 'owner' | null;
   status: CourseSectionStatus;
   createdBy: string | null;
   createdAt: string;

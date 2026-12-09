@@ -30,6 +30,7 @@ const MIGRATION_0005_PATH = path.resolve(process.cwd(), 'migrations', '0005_scop
 const MIGRATION_0006_PATH = path.resolve(process.cwd(), 'migrations', '0006_academic_hierarchy_v2.sql');
 const MIGRATION_0007_PATH = path.resolve(process.cwd(), 'migrations', '0007_student_roster_import_sync.sql');
 const MIGRATION_0008_PATH = path.resolve(process.cwd(), 'migrations', '0008_section_teachers_and_analytics_indexes.sql');
+const MIGRATION_0009_PATH = path.resolve(process.cwd(), 'migrations', '0009_section_rbac_v2_and_question_flags.sql');
 
 async function applySqlFile(db: D1DatabaseLike, filePath: string): Promise<void> {
   const raw = fs.readFileSync(filePath, 'utf8');
@@ -72,6 +73,7 @@ async function createHardeningHarness(): Promise<TestHarness> {
     await applySqlFile(db, MIGRATION_0006_PATH);
     await applySqlFile(db, MIGRATION_0007_PATH);
     await applySqlFile(db, MIGRATION_0008_PATH);
+    await applySqlFile(db, MIGRATION_0009_PATH);
 
     const tokens = new Map<string, VerifiedTokenIdentity>();
     const verifier: TokenVerifier = {
@@ -273,6 +275,32 @@ async function seedOwnerAndClasses(harness: TestHarness): Promise<{
       defaultPassThresholdPercent: 60,
     },
   })).json.topic as { id: string }).id;
+
+  // ADR-002 (AD-3): Grant explicit course_bank_permissions (reviewer) for Teacher A -> Course A, Teacher B -> Course B
+  assert.equal(
+    (
+      await harness.callApi(`/api/owner/courses/${courseAId}/bank-permissions`, {
+        method: 'PUT',
+        token: 'tok-owner',
+        body: {
+          assignments: [{ teacherUserId: teacherAUserId, permissionRole: 'reviewer' }],
+        },
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await harness.callApi(`/api/owner/courses/${courseBId}/bank-permissions`, {
+        method: 'PUT',
+        token: 'tok-owner',
+        body: {
+          assignments: [{ teacherUserId: teacherBUserId, permissionRole: 'reviewer' }],
+        },
+      })
+    ).status,
+    200,
+  );
 
   return {
     classAId,

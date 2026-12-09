@@ -2,12 +2,19 @@ import type {
   Chapter,
   ChapterSetupInput,
   Course,
+  CourseBankPermissionRole,
   CourseSetupInput,
+  CreateQuestionFlagInput,
   Difficulty,
   Lesson,
   LessonSetupInput,
   ManagedQuestion,
   Question,
+  QuestionFlagPageResponse,
+  QuestionFlagQueryParams,
+  QuestionFlagReasonCode,
+  QuestionFlagRecord,
+  QuestionFlagStatus,
   QuestionImportCommitInput,
   QuestionImportCommitResult,
   QuestionImportPreview,
@@ -15,6 +22,7 @@ import type {
   QuestionListFilter,
   QuestionOption,
   QuestionStatus,
+  ResolveQuestionFlagInput,
   Topic,
   TopicSetupInput,
   TopicWithStats,
@@ -34,6 +42,7 @@ import {
   MAX_QUESTIONS_PER_COMMIT_REQUEST,
   assertClassManagePermission,
   assertOwnerOnly,
+  assertTeacherCourseBankPermission,
   assertTeacherCourseManagePermission,
   assertTeacherOrOwner,
   assertTeacherTopicManagePermission,
@@ -41,7 +50,9 @@ import {
   buildTopicAccessResolverForPrincipal,
   readCourseLockedTopicIdsMap,
   resolveAccessibleCourseIds,
-  resolveTeacherManagedCourseIds,
+  resolveTeacherCourseBankRoleMap,
+  resolveTeacherQuestionVisibleCourseIds,
+  resolveTeacherSectionCourseIds,
 } from './businessRepositoryShared';
 
 export async function getCatalogForPrincipal(
@@ -974,15 +985,29 @@ export async function listQuestionsForTeacher(
   filter?: QuestionListFilter,
 ): Promise<ManagedQuestion[]> {
   assertTeacherOrOwner(principal);
-  const managedCourseIds = await resolveTeacherManagedCourseIds(db, principal);
-  if (managedCourseIds && managedCourseIds.size === 0) {
-    return [];
+  const [bankRoleMap, sectionCourseIds] = await Promise.all([
+    resolveTeacherCourseBankRoleMap(db, principal),
+    resolveTeacherSectionCourseIds(db, principal),
+  ]);
+
+  let visibleCourseIds: Set<string> | null = null;
+  if (principal.role !== 'owner') {
+    visibleCourseIds = new Set<string>();
+    if (bankRoleMap) {
+      for (const cid of bankRoleMap.keys()) visibleCourseIds.add(cid);
+    }
+    if (sectionCourseIds) {
+      for (const cid of sectionCourseIds) visibleCourseIds.add(cid);
+    }
+    if (visibleCourseIds.size === 0) {
+      return [];
+    }
   }
 
   const conditions: string[] = [];
   const binds: unknown[] = [];
-  if (managedCourseIds) {
-    const courseList = Array.from(managedCourseIds);
+  if (visibleCourseIds) {
+    const courseList = Array.from(visibleCourseIds);
     const placeholders = courseList.map((_, idx) => `?${binds.length + idx + 1}`).join(', ');
     binds.push(...courseList);
     conditions.push(`t.course_id IN (${placeholders})`);
@@ -1009,7 +1034,7 @@ export async function listQuestionsForTeacher(
   }
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  const [questionsRes, optionsRes] = await Promise.all([
+  const [questionsRes, optionsRes, openFlagsRes] = await Promise.all([
     db
       .prepare(
         `SELECT
@@ -1068,6 +1093,14 @@ export async function listQuestionsForTeacher(
       )
       .bind(...binds)
       .all<{ question_id: string; option_id: string; option_text: string }>(),
+    db
+      .prepare(
+        `SELECT question_id, COUNT(*) AS cnt
+         FROM question_flags
+         WHERE status = 'open'
+         GROUP BY question_id`,
+      )
+      .all<{ question_id: string; cnt: number }>(),
   ]);
 
   const optionsByQuestion = new Map<string, QuestionOption[]>();
@@ -1077,17 +1110,28 @@ export async function listQuestionsForTeacher(
     optionsByQuestion.set(opt.question_id, arr);
   }
 
+  const openFlagsMap = new Map<string, number>();
+  for (const row of openFlagsRes.results ?? []) {
+    openFlagsMap.set(row.question_id, Number(row.cnt ?? 0));
+  }
+
   const searchLower = filter?.search?.trim().toLowerCase() ?? '';
   const tagLower = filter?.tag?.trim().toLowerCase() ?? '';
 
   return (questionsRes.results ?? [])
     .filter((q) => {
-      if (managedCourseIds && !managedCourseIds.has(q.course_id)) return false;
+      if (visibleCourseIds && !visibleCourseIds.has(q.course_id)) return false;
+      // ADR-002 (AD-3): Teachers without explicit course_bank_permissions on this course
+      // may only view `published` questions for courses they teach via active `section_teachers`.
+      if (principal.role === 'teacher' && (!bankRoleMap || !bankRoleMap.has(q.course_id))) {
+        if (q.status !== 'published') return false;
+      }
       if (filter?.courseId && q.course_id !== filter.courseId) return false;
       if (filter?.lessonId && q.lesson_id !== filter.lessonId) return false;
       if (filter?.topicId && q.topic_id !== filter.topicId) return false;
       if (filter?.difficulty && q.difficulty !== filter.difficulty) return false;
       if (filter?.status && q.status !== filter.status) return false;
+      if (filter?.flagStatus === 'open' && (openFlagsMap.get(q.id) ?? 0) === 0) return false;
       const parsedTags = parseSemicolonTags(q.tags ?? '');
       if (tagLower && !parsedTags.some((tg) => tg.toLowerCase() === tagLower)) return false;
       if (searchLower) {
@@ -1098,6 +1142,7 @@ export async function listQuestionsForTeacher(
     })
     .map((q) => {
       const parsedTags = parseSemicolonTags(q.tags ?? '');
+      const openFlagsCount = openFlagsMap.get(q.id) ?? 0;
       return {
         id: q.id,
         topicId: q.topic_id,
@@ -1115,6 +1160,7 @@ export async function listQuestionsForTeacher(
         ...(q.external_code ? { externalCode: q.external_code } : {}),
         ...(q.created_by_user_id ? { createdByUserId: q.created_by_user_id } : {}),
         ...(q.created_by_role ? { createdByRole: q.created_by_role } : {}),
+        openFlagsCount,
         createdAt: q.created_at,
         updatedAt: q.updated_at,
       };
@@ -1131,10 +1177,14 @@ export async function getQuestionForTeacher(
   const q = await db
     .prepare(
       `SELECT
-         q.id, q.topic_id, t.course_id, q.difficulty, q.stem, q.correct_option_id, q.explanation,
-         q.status, q.version, q.external_code, q.created_at, q.updated_at
+         q.id, q.topic_id, COALESCE(q.course_id, t.course_id) AS course_id,
+         q.lesson_id, cl.lesson_code, q.tags, q.difficulty, q.stem, q.correct_option_id, q.explanation,
+         q.status, q.version, q.external_code, q.created_by_user_id, au.system_role AS created_by_role,
+         q.created_at, q.updated_at
        FROM questions q
        INNER JOIN topics t ON t.id = q.topic_id
+       LEFT JOIN course_lessons cl ON cl.id = q.lesson_id
+       LEFT JOIN app_users au ON au.id = q.created_by_user_id
        WHERE q.id = ?1
        LIMIT 1`,
     )
@@ -1143,6 +1193,9 @@ export async function getQuestionForTeacher(
       id: string;
       topic_id: string;
       course_id: string;
+      lesson_id: string | null;
+      lesson_code: string | null;
+      tags: string | null;
       difficulty: Difficulty;
       stem: string;
       correct_option_id: string;
@@ -1150,6 +1203,8 @@ export async function getQuestionForTeacher(
       status: QuestionStatus;
       version: number;
       external_code: string | null;
+      created_by_user_id: string | null;
+      created_by_role: UserRole | null;
       created_at: string;
       updated_at: string;
     }>();
@@ -1159,29 +1214,52 @@ export async function getQuestionForTeacher(
   }
 
   if (principal.role === 'teacher') {
-    const managedCourseIds = await resolveTeacherManagedCourseIds(db, principal);
-    if (!managedCourseIds || !managedCourseIds.has(q.course_id)) {
+    const [bankRoleMap, sectionCourseIds] = await Promise.all([
+      resolveTeacherCourseBankRoleMap(db, principal),
+      resolveTeacherSectionCourseIds(db, principal),
+    ]);
+    const hasBankRole = Boolean(bankRoleMap && bankRoleMap.has(q.course_id));
+    const hasSectionView = Boolean(
+      sectionCourseIds && sectionCourseIds.has(q.course_id) && q.status === 'published',
+    );
+    if (!hasBankRole && !hasSectionView) {
       throw new ApiHttpError(
         403,
         'FORBIDDEN',
-        'Bạn không có quyền truy cập câu hỏi thuộc khóa học do giảng viên khác phụ trách.',
+        'Bạn không có quyền truy cập câu hỏi này.',
       );
     }
   }
 
-  const optsRes = await db
-    .prepare(
-      `SELECT option_id, option_text
-       FROM question_options
-       WHERE question_id = ?1
-       ORDER BY sort_order ASC`,
-    )
-    .bind(questionId)
-    .all<{ option_id: string; option_text: string }>();
+  const [optsRes, openFlagsRow] = await Promise.all([
+    db
+      .prepare(
+        `SELECT option_id, option_text
+         FROM question_options
+         WHERE question_id = ?1
+         ORDER BY sort_order ASC`,
+      )
+      .bind(questionId)
+      .all<{ option_id: string; option_text: string }>(),
+    db
+      .prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM question_flags
+         WHERE question_id = ?1 AND status = 'open'`,
+      )
+      .bind(questionId)
+      .first<{ cnt: number }>(),
+  ]);
+
+  const parsedTags = parseSemicolonTags(q.tags ?? '');
 
   return {
     id: q.id,
     topicId: q.topic_id,
+    courseId: q.course_id,
+    ...(q.lesson_id ? { lessonId: q.lesson_id } : {}),
+    ...(q.lesson_code ? { lessonCode: q.lesson_code } : {}),
+    ...(parsedTags.length > 0 ? { tags: parsedTags } : {}),
     difficulty: q.difficulty,
     stem: q.stem,
     options: (optsRes.results ?? []).map((o) => ({ id: o.option_id, text: o.option_text })),
@@ -1190,6 +1268,9 @@ export async function getQuestionForTeacher(
     status: q.status,
     version: q.version,
     ...(q.external_code ? { externalCode: q.external_code } : {}),
+    ...(q.created_by_user_id ? { createdByUserId: q.created_by_user_id } : {}),
+    ...(q.created_by_role ? { createdByRole: q.created_by_role } : {}),
+    openFlagsCount: Number(openFlagsRow?.cnt ?? 0),
     createdAt: q.created_at,
     updatedAt: q.updated_at,
   };
@@ -1202,7 +1283,20 @@ export async function createQuestionRecord(
 ): Promise<ManagedQuestion> {
   assertTeacherOrOwner(principal);
   validateQuestionPayloadForPublishOrSave(input);
-  await assertTeacherTopicManagePermission(db, principal, input.topicId.trim());
+  const { bankRole } = await assertTeacherTopicManagePermission(
+    db,
+    principal,
+    input.topicId.trim(),
+  );
+
+  // ADR-002 (AD-3): Contributors may only create `draft` questions.
+  if (bankRole === 'contributor' && input.status !== undefined && input.status !== 'draft') {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Quyền Biên soạn (Contributor) chỉ được tạo câu hỏi ở trạng thái Nháp (draft).',
+    );
+  }
 
   const externalCode = input.externalCode?.trim() || undefined;
   const trimmedTopicId = input.topicId.trim();
@@ -1232,7 +1326,11 @@ export async function createQuestionRecord(
     .first<{ course_id: string; lesson_id: string | null }>();
 
   const status: QuestionStatus =
-    input.status === 'draft' || input.status === 'archived' ? input.status : 'published';
+    bankRole === 'contributor'
+      ? 'draft'
+      : input.status === 'draft' || input.status === 'archived'
+        ? input.status
+        : 'published';
   const questionId = `q-${crypto.randomUUID()}`;
   const nowIso = new Date().toISOString();
   const normalizedOptions = input.options.map((o) => ({
@@ -1302,6 +1400,8 @@ export async function createQuestionRecord(
   return {
     id: questionId,
     topicId: input.topicId.trim(),
+    ...(topicMeta?.course_id ? { courseId: topicMeta.course_id } : {}),
+    ...(topicMeta?.lesson_id ? { lessonId: topicMeta.lesson_id } : {}),
     difficulty: input.difficulty,
     stem: input.stem.trim(),
     options: normalizedOptions,
@@ -1310,21 +1410,39 @@ export async function createQuestionRecord(
     status,
     version: 1,
     ...(externalCode ? { externalCode } : {}),
+    createdByUserId: principal.userId,
+    createdByRole: principal.role,
+    openFlagsCount: 0,
     createdAt: nowIso,
     updatedAt: nowIso,
   };
 }
 
-async function assertTeacherCanMutateQuestion(
+async function assertQuestionBankMutationAccess(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
   questionId: string,
+  requiredLevel: 'edit' | 'reviewer',
   actionVerb = 'chỉnh sửa hoặc thay đổi trạng thái',
-): Promise<{ external_code: string | null }> {
-  const authorRow = await db
+): Promise<{
+  courseId: string;
+  externalCode: string | null;
+  status: QuestionStatus;
+  createdByUserId: string | null;
+  authorRole: UserRole | null;
+  bankRole: CourseBankPermissionRole | 'owner';
+}> {
+  const row = await db
     .prepare(
-      `SELECT q.id, q.external_code, au.system_role AS author_role
+      `SELECT
+         q.id,
+         COALESCE(q.course_id, t.course_id) AS course_id,
+         q.external_code,
+         q.status,
+         q.created_by_user_id,
+         au.system_role AS author_role
        FROM questions q
+       INNER JOIN topics t ON t.id = q.topic_id
        LEFT JOIN app_users au ON au.id = q.created_by_user_id
        WHERE q.id = ?1
        LIMIT 1`,
@@ -1332,23 +1450,42 @@ async function assertTeacherCanMutateQuestion(
     .bind(questionId)
     .first<{
       id: string;
+      course_id: string;
       external_code: string | null;
+      status: QuestionStatus;
+      created_by_user_id: string | null;
       author_role: UserRole | null;
     }>();
 
-  if (!authorRow) {
+  if (!row) {
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy câu hỏi.');
   }
 
-  if (principal.role === 'teacher' && authorRow.author_role === 'owner') {
-    throw new ApiHttpError(
-      403,
-      'FORBIDDEN',
-      `Giảng viên không được phép ${actionVerb} câu hỏi do Owner đưa lên.`,
-    );
+  const bankRole = await assertTeacherCourseBankPermission(
+    db,
+    principal,
+    row.course_id,
+    requiredLevel === 'reviewer' ? 'reviewer' : 'any',
+  );
+
+  if (bankRole === 'contributor') {
+    if (row.status !== 'draft' || row.created_by_user_id !== principal.userId) {
+      throw new ApiHttpError(
+        403,
+        'FORBIDDEN',
+        `Quyền Biên soạn (Contributor) chỉ được phép ${actionVerb} câu hỏi nháp (draft) do chính mình tạo.`,
+      );
+    }
   }
 
-  return { external_code: authorRow.external_code };
+  return {
+    courseId: row.course_id,
+    externalCode: row.external_code,
+    status: row.status,
+    createdByUserId: row.created_by_user_id,
+    authorRole: row.author_role,
+    bankRole,
+  };
 }
 
 export async function updateQuestionRecord(
@@ -1358,7 +1495,7 @@ export async function updateQuestionRecord(
   input: Partial<QuestionInput>,
 ): Promise<ManagedQuestion> {
   const current = await getQuestionForTeacher(db, principal, questionId);
-  await assertTeacherCanMutateQuestion(db, principal, questionId);
+  const access = await assertQuestionBankMutationAccess(db, principal, questionId, 'edit');
 
   if (
     (input.topicId !== undefined && typeof input.topicId !== 'string') ||
@@ -1396,6 +1533,14 @@ export async function updateQuestionRecord(
       ? input.externalCode.trim() || undefined
       : current.externalCode;
 
+  if (access.bankRole === 'contributor' && nextStatus !== 'draft') {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Quyền Biên soạn (Contributor) không được phép xuất bản hoặc lưu trữ câu hỏi.',
+    );
+  }
+
   validateQuestionPayloadForPublishOrSave({
     topicId: nextTopicId,
     difficulty: nextDifficulty,
@@ -1407,7 +1552,14 @@ export async function updateQuestionRecord(
   });
 
   if (nextTopicId !== current.topicId) {
-    await assertTeacherTopicManagePermission(db, principal, nextTopicId);
+    const destAccess = await assertTeacherTopicManagePermission(db, principal, nextTopicId);
+    if (destAccess.bankRole === 'contributor' && nextStatus !== 'draft') {
+      throw new ApiHttpError(
+        403,
+        'FORBIDDEN',
+        'Quyền Biên soạn (Contributor) chỉ được giữ câu hỏi ở trạng thái Nháp (draft).',
+      );
+    }
   }
 
   if (nextExternalCode && (nextExternalCode !== current.externalCode || nextTopicId !== current.topicId)) {
@@ -1510,6 +1662,8 @@ export async function updateQuestionRecord(
   return {
     id: questionId,
     topicId: nextTopicId,
+    courseId: topicMeta?.course_id ?? current.courseId,
+    ...(topicMeta?.lesson_id ? { lessonId: topicMeta.lesson_id } : {}),
     difficulty: nextDifficulty,
     stem: nextStem,
     options: nextOptions,
@@ -1518,6 +1672,9 @@ export async function updateQuestionRecord(
     status: nextStatus,
     version: nextVersion,
     ...(nextExternalCode ? { externalCode: nextExternalCode } : {}),
+    ...(current.createdByUserId ? { createdByUserId: current.createdByUserId } : {}),
+    ...(current.createdByRole ? { createdByRole: current.createdByRole } : {}),
+    openFlagsCount: current.openFlagsCount ?? 0,
     createdAt: current.createdAt,
     updatedAt: nowIso,
   };
@@ -1529,7 +1686,7 @@ export async function publishQuestionRecord(
   questionId: string,
 ): Promise<ManagedQuestion> {
   const current = await getQuestionForTeacher(db, principal, questionId);
-  await assertTeacherCanMutateQuestion(db, principal, questionId);
+  await assertQuestionBankMutationAccess(db, principal, questionId, 'reviewer', 'xuất bản');
   validateQuestionPayloadForPublishOrSave(current);
 
   const nowIso = new Date().toISOString();
@@ -1561,7 +1718,7 @@ export async function archiveQuestionRecord(
   questionId: string,
 ): Promise<ManagedQuestion> {
   const current = await getQuestionForTeacher(db, principal, questionId);
-  await assertTeacherCanMutateQuestion(db, principal, questionId);
+  await assertQuestionBankMutationAccess(db, principal, questionId, 'reviewer', 'lưu trữ');
   const nowIso = new Date().toISOString();
 
   await db.batch([
@@ -1592,12 +1749,21 @@ export async function deleteQuestionRecord(
   questionId: string,
 ): Promise<void> {
   await getQuestionForTeacher(db, principal, questionId);
-  const authorRow = await assertTeacherCanMutateQuestion(
+  const access = await assertQuestionBankMutationAccess(
     db,
     principal,
     questionId,
+    'reviewer',
     'xóa',
   );
+
+  if (principal.role !== 'owner' && access.authorRole === 'owner') {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Giảng viên không được phép xóa câu hỏi do Owner tạo hoặc nhập lên.',
+    );
+  }
 
   const usedInAttempts = await db
     .prepare(`SELECT 1 FROM attempt_items WHERE question_id = ?1 LIMIT 1`)
@@ -1621,7 +1787,7 @@ export async function deleteQuestionRecord(
       action: 'QUESTION_DELETED',
       targetType: 'question',
       targetId: questionId,
-      metadata: { externalCode: authorRow.external_code },
+      metadata: { externalCode: access.externalCode },
       createdAt: nowIso,
     }),
   ]);
@@ -1632,20 +1798,24 @@ async function loadQuestionImportValidationContext(
   principal: VerifiedPrincipal,
 ): Promise<{
   topicsById: Map<string, TopicLookupInfo>;
+  topicCourseById: Map<string, string>;
+  bankRoleMap: Map<string, CourseBankPermissionRole> | null;
   unauthorizedTopicIds: Set<string>;
   existingExternalCodesByTopic: Map<string, Set<string>>;
 }> {
-  const managedCourseIds = await resolveTeacherManagedCourseIds(db, principal);
+  const bankRoleMap = await resolveTeacherCourseBankRoleMap(db, principal);
 
   const topicsRes = await db
     .prepare(`SELECT id, title, course_id FROM topics WHERE is_archived = 0`)
     .all<{ id: string; title: string; course_id: string }>();
 
   const topicsById = new Map<string, TopicLookupInfo>();
+  const topicCourseById = new Map<string, string>();
   const unauthorizedTopicIds = new Set<string>();
   const authorizedTopicIds: string[] = [];
   for (const t of topicsRes.results ?? []) {
-    if (managedCourseIds !== null && !managedCourseIds.has(t.course_id)) {
+    topicCourseById.set(t.id, t.course_id);
+    if (bankRoleMap !== null && !bankRoleMap.has(t.course_id)) {
       unauthorizedTopicIds.add(t.id);
     } else {
       topicsById.set(t.id, { id: t.id, title: t.title });
@@ -1654,7 +1824,7 @@ async function loadQuestionImportValidationContext(
   }
 
   const existingExternalCodesByTopic = new Map<string, Set<string>>();
-  if (managedCourseIds === null) {
+  if (bankRoleMap === null) {
     const codesRes = await db
       .prepare(`SELECT topic_id, external_code FROM questions WHERE external_code IS NOT NULL`)
       .all<{ topic_id: string; external_code: string }>();
@@ -1667,8 +1837,8 @@ async function loadQuestionImportValidationContext(
       }
       set.add(c.external_code);
     }
-  } else if (authorizedTopicIds.length > 0) {
-    const courseList = Array.from(managedCourseIds);
+  } else if (authorizedTopicIds.length > 0 && bankRoleMap.size > 0) {
+    const courseList = Array.from(bankRoleMap.keys());
     const placeholders = courseList.map((_, idx) => `?${idx + 1}`).join(', ');
     const codesRes = await db
       .prepare(
@@ -1691,7 +1861,13 @@ async function loadQuestionImportValidationContext(
     }
   }
 
-  return { topicsById, unauthorizedTopicIds, existingExternalCodesByTopic };
+  return {
+    topicsById,
+    topicCourseById,
+    bankRoleMap,
+    unauthorizedTopicIds,
+    existingExternalCodesByTopic,
+  };
 }
 
 async function loadCourseImportLessonContext(
@@ -1700,11 +1876,15 @@ async function loadCourseImportLessonContext(
   rawCourseId: string,
 ): Promise<{
   courseId: string;
+  bankRole: CourseBankPermissionRole | 'owner';
   courseLessonsByCode: Map<string, CourseLessonLookupInfo>;
-  existingByExternalCode: Map<string, { id: string; authorRole: UserRole | null }>;
+  existingByExternalCode: Map<
+    string,
+    { id: string; authorRole: UserRole | null; createdByUserId: string | null; status: QuestionStatus }
+  >;
 }> {
   const courseId = rawCourseId.trim();
-  await assertTeacherCourseManagePermission(db, principal, courseId);
+  const bankRole = await assertTeacherCourseBankPermission(db, principal, courseId, 'any');
 
   const [lessonsRes, existingRes] = await Promise.all([
     db
@@ -1724,7 +1904,7 @@ async function loadCourseImportLessonContext(
       }>(),
     db
       .prepare(
-        `SELECT q.id, q.external_code, au.system_role AS author_role
+        `SELECT q.id, q.external_code, q.status, q.created_by_user_id, au.system_role AS author_role
          FROM questions q
          INNER JOIN topics t ON t.id = q.topic_id
          LEFT JOIN app_users au ON au.id = q.created_by_user_id
@@ -1732,7 +1912,13 @@ async function loadCourseImportLessonContext(
            AND q.external_code IS NOT NULL`,
       )
       .bind(courseId)
-      .all<{ id: string; external_code: string; author_role: UserRole | null }>(),
+      .all<{
+        id: string;
+        external_code: string;
+        status: QuestionStatus;
+        created_by_user_id: string | null;
+        author_role: UserRole | null;
+      }>(),
   ]);
 
   const lessons = lessonsRes.results ?? [];
@@ -1756,17 +1942,22 @@ async function loadCourseImportLessonContext(
     });
   }
 
-  const existingByExternalCode = new Map<string, { id: string; authorRole: UserRole | null }>();
+  const existingByExternalCode = new Map<
+    string,
+    { id: string; authorRole: UserRole | null; createdByUserId: string | null; status: QuestionStatus }
+  >();
   for (const row of existingRes.results ?? []) {
     if (row.external_code) {
       existingByExternalCode.set(row.external_code, {
         id: row.id,
         authorRole: row.author_role,
+        createdByUserId: row.created_by_user_id,
+        status: row.status,
       });
     }
   }
 
-  return { courseId, courseLessonsByCode, existingByExternalCode };
+  return { courseId, bankRole, courseLessonsByCode, existingByExternalCode };
 }
 
 export async function previewQuestionsImport(
@@ -2625,13 +2816,29 @@ export async function commitQuestionsImport(
             ? courseCtx.existingByExternalCode.get(item.externalCode)
             : undefined;
 
+        const itemCourseId =
+          item.courseId ?? courseCtx?.courseId ?? ctx.topicCourseById.get(item.topicId) ?? null;
+        const effectiveBankRole: CourseBankPermissionRole | 'owner' =
+          principal.role === 'owner'
+            ? 'owner'
+            : (courseCtx?.bankRole ??
+              (itemCourseId ? ctx.bankRoleMap?.get(itemCourseId) : undefined) ??
+              'contributor');
+        const effectiveStatus: QuestionStatus =
+          effectiveBankRole === 'contributor' ? 'draft' : item.status;
+
         if (existingCourseMatch) {
-          if (principal.role === 'teacher' && existingCourseMatch.authorRole === 'owner') {
-            throw new ApiHttpError(
-              403,
-              'FORBIDDEN',
-              `Giảng viên không được phép ghi đè câu hỏi "${item.externalCode}" do Owner đưa lên.`,
-            );
+          if (effectiveBankRole === 'contributor') {
+            if (
+              existingCourseMatch.status !== 'draft' ||
+              existingCourseMatch.createdByUserId !== principal.userId
+            ) {
+              throw new ApiHttpError(
+                403,
+                'FORBIDDEN',
+                `Quyền Biên soạn (Contributor) không được phép ghi đè câu hỏi "${item.externalCode}" không phải bản nháp của mình.`,
+              );
+            }
           }
         }
 
@@ -2679,7 +2886,7 @@ export async function commitQuestionsImport(
                 item.stem,
                 item.correctOptionId,
                 item.explanation,
-                item.status,
+                effectiveStatus,
                 batchNowIso,
                 jobId,
                 chunkIndex,
@@ -2751,7 +2958,7 @@ export async function commitQuestionsImport(
                 item.stem,
                 item.correctOptionId,
                 item.explanation,
-                item.status,
+                effectiveStatus,
                 item.externalCode ?? null,
                 principal.userId,
                 batchNowIso,
@@ -3100,3 +3307,452 @@ export async function commitQuestionsImport(
       : {}),
   };
 }
+
+// ============================================================================
+// Question Flags (ADR-002 AD-5)
+// ============================================================================
+
+const VALID_QUESTION_FLAG_REASON_CODES = new Set<QuestionFlagReasonCode>([
+  'wrong_answer',
+  'typo_formatting',
+  'ambiguous_stem',
+  'outdated_content',
+  'other',
+]);
+
+export async function createQuestionFlagRecord(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  questionId: string,
+  input: CreateQuestionFlagInput,
+): Promise<QuestionFlagRecord> {
+  const q = await db
+    .prepare(
+      `SELECT
+         q.id,
+         COALESCE(q.course_id, t.course_id) AS course_id,
+         c.code AS course_code,
+         c.title AS course_title,
+         cl.lesson_code,
+         q.stem,
+         q.status
+       FROM questions q
+       INNER JOIN topics t ON t.id = q.topic_id
+       INNER JOIN courses c ON c.id = COALESCE(q.course_id, t.course_id)
+       LEFT JOIN course_lessons cl ON cl.id = q.lesson_id
+       WHERE q.id = ?1
+       LIMIT 1`,
+    )
+    .bind(questionId)
+    .first<{
+      id: string;
+      course_id: string;
+      course_code: string;
+      course_title: string;
+      lesson_code: string | null;
+      stem: string;
+      status: QuestionStatus;
+    }>();
+
+  if (!q) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy câu hỏi cần báo lỗi.');
+  }
+
+  if (principal.role === 'student') {
+    const accessible = await resolveAccessibleCourseIds(db, principal);
+    if (!accessible.has(q.course_id) || q.status !== 'published') {
+      throw new ApiHttpError(
+        403,
+        'FORBIDDEN',
+        'Bạn không có quyền báo lỗi cho câu hỏi ngoài phạm vi học phần của mình.',
+      );
+    }
+  } else if (principal.role === 'teacher') {
+    const visible = await resolveTeacherQuestionVisibleCourseIds(db, principal);
+    if (!visible || !visible.has(q.course_id)) {
+      throw new ApiHttpError(
+        403,
+        'FORBIDDEN',
+        'Bạn chỉ có thể báo lỗi cho câu hỏi thuộc học phần trong phạm vi phân công.',
+      );
+    }
+  }
+
+  if (!input || !VALID_QUESTION_FLAG_REASON_CODES.has(input.reasonCode)) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Lý do báo lỗi câu hỏi không hợp lệ.');
+  }
+
+  const note =
+    typeof input.note === 'string' ? input.note.trim().slice(0, 1000) : '';
+  const sectionId =
+    typeof input.sectionId === 'string' && input.sectionId.trim().length > 0
+      ? input.sectionId.trim()
+      : null;
+
+  if (sectionId) {
+    const sec = await db
+      .prepare(`SELECT id, course_id FROM course_sections WHERE id = ?1 LIMIT 1`)
+      .bind(sectionId)
+      .first<{ id: string; course_id: string }>();
+    if (!sec || sec.course_id !== q.course_id) {
+      throw new ApiHttpError(
+        400,
+        'VALIDATION_ERROR',
+        'Lớp học phần đính kèm báo lỗi không khớp với học phần của câu hỏi.',
+      );
+    }
+  }
+
+  const flagId = `qflg-${crypto.randomUUID()}`;
+  const nowIso = new Date().toISOString();
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO question_flags (
+           id, question_id, course_id, reported_by_user_id, reporter_role, section_id,
+           reason_code, note, status, created_at
+         )
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'open', ?9)`,
+      )
+      .bind(
+        flagId,
+        q.id,
+        q.course_id,
+        principal.userId,
+        principal.role,
+        sectionId,
+        input.reasonCode,
+        note,
+        nowIso,
+      ),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'question.flag.created',
+      targetType: 'question',
+      targetId: q.id,
+      metadata: {
+        flagId,
+        courseId: q.course_id,
+        reasonCode: input.reasonCode,
+        sectionId,
+      },
+      createdAt: nowIso,
+    }),
+  ]);
+
+  return {
+    id: flagId,
+    questionId: q.id,
+    courseId: q.course_id,
+    courseCode: q.course_code,
+    sectionId,
+    reportedByUserId: principal.userId,
+    reporterEmail: principal.email,
+    reporterName: principal.displayName,
+    reporterRole: principal.role,
+    reasonCode: input.reasonCode,
+    note,
+    status: 'open',
+    resolvedByUserId: null,
+    resolvedByEmail: null,
+    resolutionNote: null,
+    createdAt: nowIso,
+    resolvedAt: null,
+    questionStemPreview: q.stem.slice(0, 180),
+  };
+}
+
+export async function listQuestionFlagRecords(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  params?: QuestionFlagQueryParams,
+): Promise<QuestionFlagPageResponse> {
+  assertTeacherOrOwner(principal);
+  const page = Math.max(1, Math.floor(Number(params?.page ?? 1) || 1));
+  const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params?.pageSize ?? 20) || 20)));
+
+  const visibleCourseIds = await resolveTeacherQuestionVisibleCourseIds(db, principal);
+  if (visibleCourseIds && visibleCourseIds.size === 0) {
+    return { items: [], total: 0, openCount: 0, page, pageSize };
+  }
+
+  const baseConditions: string[] = [];
+  const baseBinds: unknown[] = [];
+
+  if (visibleCourseIds) {
+    const courseList = Array.from(visibleCourseIds);
+    const placeholders = courseList.map((_, idx) => `?${baseBinds.length + idx + 1}`).join(', ');
+    baseBinds.push(...courseList);
+    baseConditions.push(`COALESCE(q.course_id, t.course_id) IN (${placeholders})`);
+  }
+  if (params?.courseId?.trim()) {
+    baseBinds.push(params.courseId.trim());
+    baseConditions.push(`COALESCE(q.course_id, t.course_id) = ?${baseBinds.length}`);
+  }
+  if (params?.questionId?.trim()) {
+    baseBinds.push(params.questionId.trim());
+    baseConditions.push(`qf.question_id = ?${baseBinds.length}`);
+  }
+
+  const openWhere =
+    baseConditions.length > 0
+      ? `WHERE ${baseConditions.join(' AND ')} AND qf.status = 'open'`
+      : `WHERE qf.status = 'open'`;
+
+  const filterConditions = [...baseConditions];
+  const filterBinds = [...baseBinds];
+  if (
+    params?.status === 'open' ||
+    params?.status === 'resolved' ||
+    params?.status === 'dismissed'
+  ) {
+    filterBinds.push(params.status);
+    filterConditions.push(`qf.status = ?${filterBinds.length}`);
+  }
+  const filterWhere =
+    filterConditions.length > 0 ? `WHERE ${filterConditions.join(' AND ')}` : '';
+
+  const offset = (page - 1) * pageSize;
+  const pageBinds = [...filterBinds, pageSize, offset];
+  const limitParam = `?${filterBinds.length + 1}`;
+  const offsetParam = `?${filterBinds.length + 2}`;
+
+  const [countRow, openCountRow, itemsRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM question_flags qf
+         INNER JOIN questions q ON q.id = qf.question_id
+         INNER JOIN topics t ON t.id = q.topic_id
+         ${filterWhere}`,
+      )
+      .bind(...filterBinds)
+      .first<{ cnt: number }>(),
+    db
+      .prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM question_flags qf
+         INNER JOIN questions q ON q.id = qf.question_id
+         INNER JOIN topics t ON t.id = q.topic_id
+         ${openWhere}`,
+      )
+      .bind(...baseBinds)
+      .first<{ cnt: number }>(),
+    db
+      .prepare(
+        `SELECT
+           qf.id,
+           qf.question_id,
+           COALESCE(q.course_id, t.course_id) AS course_id,
+           c.code AS course_code,
+           c.title AS course_title,
+           cl.lesson_code,
+           q.stem,
+           qf.reported_by_user_id,
+           rep.email AS reporter_email,
+           rep.display_name AS reporter_name,
+           qf.reporter_role,
+           qf.section_id,
+           qf.reason_code,
+           qf.note,
+           qf.status,
+           qf.resolved_by_user_id,
+           resv.email AS resolver_email,
+           qf.resolution_note,
+           qf.created_at,
+           qf.resolved_at
+         FROM question_flags qf
+         INNER JOIN questions q ON q.id = qf.question_id
+         INNER JOIN topics t ON t.id = q.topic_id
+         INNER JOIN courses c ON c.id = COALESCE(q.course_id, t.course_id)
+         LEFT JOIN course_lessons cl ON cl.id = q.lesson_id
+         LEFT JOIN app_users rep ON rep.id = qf.reported_by_user_id
+         LEFT JOIN app_users resv ON resv.id = qf.resolved_by_user_id
+         ${filterWhere}
+         ORDER BY
+           CASE WHEN qf.status = 'open' THEN 0 ELSE 1 END ASC,
+           qf.created_at DESC
+         LIMIT ${limitParam} OFFSET ${offsetParam}`,
+      )
+      .bind(...pageBinds)
+      .all<{
+        id: string;
+        question_id: string;
+        course_id: string;
+        course_code: string;
+        course_title: string;
+        lesson_code: string | null;
+        stem: string;
+        reported_by_user_id: string;
+        reporter_email: string | null;
+        reporter_name: string | null;
+        reporter_role: UserRole;
+        section_id: string | null;
+        reason_code: QuestionFlagReasonCode;
+        note: string;
+        status: QuestionFlagStatus;
+        resolved_by_user_id: string | null;
+        resolver_email: string | null;
+        resolution_note: string;
+        created_at: string;
+        resolved_at: string | null;
+      }>(),
+  ]);
+
+  return {
+    items: (itemsRes.results ?? []).map((row) => ({
+      id: row.id,
+      questionId: row.question_id,
+      courseId: row.course_id,
+      courseCode: row.course_code,
+      courseTitle: row.course_title,
+      lessonCode: row.lesson_code,
+      questionStemPreview: row.stem.slice(0, 180),
+      reportedByUserId: row.reported_by_user_id,
+      reporterEmail: row.reporter_email ?? '',
+      reporterName: row.reporter_name ?? row.reporter_email ?? '',
+      reporterRole: row.reporter_role,
+      sectionId: row.section_id,
+      reasonCode: row.reason_code,
+      note: row.note,
+      status: row.status,
+      resolvedByUserId: row.resolved_by_user_id,
+      resolverEmail: row.resolver_email,
+      resolutionNote: row.resolution_note ?? '',
+      createdAt: row.created_at,
+      resolvedAt: row.resolved_at,
+    })),
+    total: Number(countRow?.cnt ?? 0),
+    openCount: Number(openCountRow?.cnt ?? 0),
+    page,
+    pageSize,
+  };
+}
+
+export async function resolveQuestionFlagRecord(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  flagId: string,
+  input: ResolveQuestionFlagInput,
+): Promise<QuestionFlagRecord> {
+  assertTeacherOrOwner(principal);
+
+  if (!input || (input.status !== 'resolved' && input.status !== 'dismissed')) {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      'Trạng thái xử lý báo lỗi phải là "resolved" hoặc "dismissed".',
+    );
+  }
+
+  const existing = await db
+    .prepare(
+      `SELECT
+         qf.id,
+         qf.question_id,
+         COALESCE(q.course_id, t.course_id) AS course_id,
+         c.code AS course_code,
+         c.title AS course_title,
+         cl.lesson_code,
+         q.stem,
+         qf.reported_by_user_id,
+         rep.email AS reporter_email,
+         rep.display_name AS reporter_name,
+         qf.reporter_role,
+         qf.section_id,
+         qf.reason_code,
+         qf.note,
+         qf.status,
+         qf.created_at
+       FROM question_flags qf
+       INNER JOIN questions q ON q.id = qf.question_id
+       INNER JOIN topics t ON t.id = q.topic_id
+       INNER JOIN courses c ON c.id = COALESCE(q.course_id, t.course_id)
+       LEFT JOIN course_lessons cl ON cl.id = q.lesson_id
+       LEFT JOIN app_users rep ON rep.id = qf.reported_by_user_id
+       WHERE qf.id = ?1
+       LIMIT 1`,
+    )
+    .bind(flagId)
+    .first<{
+      id: string;
+      question_id: string;
+      course_id: string;
+      course_code: string;
+      course_title: string;
+      lesson_code: string | null;
+      stem: string;
+      reported_by_user_id: string;
+      reporter_email: string | null;
+      reporter_name: string | null;
+      reporter_role: UserRole;
+      section_id: string | null;
+      reason_code: QuestionFlagReasonCode;
+      note: string;
+      status: QuestionFlagStatus;
+      created_at: string;
+    }>();
+
+  if (!existing) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy báo lỗi câu hỏi.');
+  }
+
+  await assertTeacherCourseBankPermission(db, principal, existing.course_id, 'reviewer');
+
+  const resolutionNote =
+    typeof input.resolutionNote === 'string'
+      ? input.resolutionNote.trim().slice(0, 1000)
+      : '';
+  const nowIso = new Date().toISOString();
+
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE question_flags
+         SET status = ?2,
+             resolved_by_user_id = ?3,
+             resolution_note = ?4,
+             resolved_at = ?5
+         WHERE id = ?1`,
+      )
+      .bind(flagId, input.status, principal.userId, resolutionNote, nowIso),
+    buildAuditLogStatement(db, {
+      actorUserId: principal.userId,
+      actorEmail: principal.email,
+      action: 'question.flag.resolved',
+      targetType: 'question',
+      targetId: existing.question_id,
+      metadata: {
+        flagId,
+        courseId: existing.course_id,
+        status: input.status,
+        resolutionNote,
+      },
+      createdAt: nowIso,
+    }),
+  ]);
+
+  return {
+    id: existing.id,
+    questionId: existing.question_id,
+    courseId: existing.course_id,
+    courseCode: existing.course_code,
+    sectionId: existing.section_id,
+    reportedByUserId: existing.reported_by_user_id,
+    reporterEmail: existing.reporter_email ?? '',
+    reporterName: existing.reporter_name ?? existing.reporter_email ?? '',
+    reporterRole: existing.reporter_role,
+    reasonCode: existing.reason_code,
+    note: existing.note,
+    status: input.status,
+    resolvedByUserId: principal.userId,
+    resolvedByEmail: principal.email,
+    resolutionNote: resolutionNote || null,
+    createdAt: existing.created_at,
+    resolvedAt: nowIso,
+    questionStemPreview: existing.stem.slice(0, 180),
+  };
+}
+

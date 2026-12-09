@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   BadgeCheck,
   CheckCircle2,
+  Flag,
   PlusCircle,
   RotateCcw,
   Shield,
@@ -14,13 +16,25 @@ import {
 import { Link, useParams } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
 import { MarkdownContent } from '../../components/common/MarkdownContent';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { ErrorState, LoadingState } from '../../components/common/StateViews';
 import { AppShell } from '../../components/layout/AppShell';
-import type { AttemptResultPayload } from '../../types/domain';
+import type {
+  AttemptResultPayload,
+  QuestionFlagReasonCode,
+} from '../../types/domain';
 import { formatDateTimeVi } from '../../utils/format';
 import { DIFFICULTY_LABELS } from '../../utils/quiz';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+const STUDENT_FLAG_REASONS: Array<{ value: QuestionFlagReasonCode; label: string }> = [
+  { value: 'wrong_answer', label: 'Đáp án đúng có thể chưa chính xác' },
+  { value: 'ambiguous_stem', label: 'Câu hỏi chưa rõ nghĩa / gây nhầm lẫn' },
+  { value: 'typo_formatting', label: 'Lỗi chính tả / hiển thị công thức' },
+  { value: 'outdated_content', label: 'Nội dung chưa cập nhật' },
+  { value: 'other', label: 'Lý do khác' },
+];
 
 type ReviewFilter = 'all' | 'correct' | 'incorrect' | 'unanswered';
 
@@ -32,6 +46,21 @@ export function ResultPage() {
   const [filter, setFilter] = useState<ReviewFilter>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Student Question Flag modal state
+  const [flagTarget, setFlagTarget] = useState<{
+    questionId: string;
+    index: number;
+  } | null>(null);
+  const [flagReason, setFlagReason] =
+    useState<QuestionFlagReasonCode>('wrong_answer');
+  const [flagNote, setFlagNote] = useState('');
+  const [flagSubmitting, setFlagSubmitting] = useState(false);
+  const [flagError, setFlagError] = useState<string | null>(null);
+  const [flaggedQuestionIds, setFlaggedQuestionIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [flagNotice, setFlagNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!attemptId) return;
@@ -84,6 +113,42 @@ export function ResultPage() {
       const el = document.getElementById(`result-q-${questionIndex}`);
       el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+  };
+
+  const openFlagModal = (questionId: string, index: number) => {
+    setFlagTarget({ questionId, index });
+    setFlagReason('wrong_answer');
+    setFlagNote('');
+    setFlagError(null);
+  };
+
+  const handleSubmitFlag = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!flagTarget) return;
+    setFlagSubmitting(true);
+    setFlagError(null);
+    setFlagNotice(null);
+    try {
+      await dataService.createQuestionFlag(flagTarget.questionId, {
+        reasonCode: flagReason,
+        note: flagNote.trim() || undefined,
+      });
+      setFlaggedQuestionIds((prev) => {
+        const next = new Set(prev);
+        next.add(flagTarget.questionId);
+        return next;
+      });
+      setFlagNotice(
+        `Đã gửi báo lỗi cho Câu ${flagTarget.index}. Giảng viên phụ trách ngân hàng câu hỏi sẽ kiểm tra và phản hồi.`,
+      );
+      setFlagTarget(null);
+    } catch (err) {
+      setFlagError(
+        err instanceof Error ? err.message : 'Không thể gửi báo lỗi câu hỏi.',
+      );
+    } finally {
+      setFlagSubmitting(false);
+    }
   };
 
   return (
@@ -457,6 +522,16 @@ export function ResultPage() {
                       </div>
                     </div>
 
+                    {flagNotice ? (
+                      <div
+                        role="status"
+                        className="flex items-center gap-2 rounded-lg border border-[#BEC9C6] bg-[#CAE5E0] px-4 py-3 text-xs font-medium text-[#00443E]"
+                      >
+                        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{flagNotice}</span>
+                      </div>
+                    ) : null}
+
                     <div className="space-y-4">
                       {filteredItems.map((item) => {
                         const originalIndex =
@@ -594,6 +669,32 @@ export function ResultPage() {
                                 </div>
                               </div>
                             ) : null}
+
+                            {!isExamSummaryOnly ? (
+                              <div className="mt-3 flex justify-end border-t border-[#ECEEED] pt-3">
+                                {flaggedQuestionIds.has(item.questionId) ? (
+                                  <span className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#F2F4F2] px-3 py-1.5 text-xs font-medium text-[#00443E]">
+                                    <CheckCircle2
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden="true"
+                                    />
+                                    Đã gửi báo lỗi
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openFlagModal(item.questionId, originalIndex)
+                                    }
+                                    data-testid="student-report-flag-btn"
+                                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#3F4947] transition-colors hover:bg-[#FFF3EE] hover:text-[#602E19]"
+                                  >
+                                    <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Báo lỗi câu hỏi
+                                  </button>
+                                )}
+                              </div>
+                            ) : null}
                           </article>
                         );
                       })}
@@ -620,6 +721,90 @@ export function ResultPage() {
           );
         })() : null}
       </div>
+
+      <ModalDialog
+        open={Boolean(flagTarget)}
+        title={flagTarget ? `Báo lỗi Câu ${flagTarget.index}` : 'Báo lỗi câu hỏi'}
+        onClose={() => setFlagTarget(null)}
+        busy={flagSubmitting}
+        maxWidthClass="max-w-md"
+        closeLabel="Đóng hộp thoại báo lỗi câu hỏi"
+      >
+        <form onSubmit={(e) => void handleSubmitFlag(e)} className="space-y-4">
+          <p className="text-xs leading-relaxed text-[#3F4947]">
+            Nếu bạn phát hiện đáp án, câu dẫn hoặc lời giải có điểm chưa hợp lý, hãy chọn lý do và gửi về cho giảng viên phụ trách ngân hàng câu hỏi rà soát.
+          </p>
+
+          <div>
+            <label
+              htmlFor="student-flag-reason"
+              className="block text-xs font-medium text-[#191C1C]"
+            >
+              Lý do báo lỗi *
+            </label>
+            <select
+              id="student-flag-reason"
+              value={flagReason}
+              onChange={(e) =>
+                setFlagReason(e.target.value as QuestionFlagReasonCode)
+              }
+              className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+            >
+              {STUDENT_FLAG_REASONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="student-flag-note"
+              className="block text-xs font-medium text-[#191C1C]"
+            >
+              Ghi chú thêm (tùy chọn)
+            </label>
+            <textarea
+              id="student-flag-note"
+              rows={3}
+              maxLength={1000}
+              value={flagNote}
+              onChange={(e) => setFlagNote(e.target.value)}
+              placeholder="VD: Theo giáo trình trang 42, phương án B mới chính xác..."
+              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+            />
+          </div>
+
+          {flagError ? (
+            <div
+              className="flex items-start gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-3 py-2 text-xs text-[#93000A]"
+              role="alert"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{flagError}</span>
+            </div>
+          ) : null}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setFlagTarget(null)}
+              className="inline-flex min-h-[42px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={flagSubmitting}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#602E19] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7C442E] disabled:opacity-60"
+            >
+              <Flag className="h-4 w-4" aria-hidden="true" />
+              {flagSubmitting ? 'Đang gửi…' : 'Gửi báo lỗi'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </AppShell>
   );
 }

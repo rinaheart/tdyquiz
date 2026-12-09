@@ -13,6 +13,11 @@ describe('getVietnameseAvatarInitial', () => {
     assert.equal(getVietnameseAvatarInitial('Lê Hoàng Anh', 'Anh'), 'A');
   });
 
+  it('ignores parenthetical role suffixes when extracting the initial', () => {
+    assert.equal(getVietnameseAvatarInitial('PGS.TS. Nguyễn Minh Khôi (Owner)'), 'K');
+    assert.equal(getVietnameseAvatarInitial('TS. Trần Minh Quân [GV]'), 'Q');
+  });
+
   it('falls back cleanly when displayName is empty or whitespace', () => {
     assert.equal(getVietnameseAvatarInitial('   '), 'T');
     assert.equal(getVietnameseAvatarInitial(undefined, null), 'T');

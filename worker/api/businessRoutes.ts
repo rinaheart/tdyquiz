@@ -6,16 +6,22 @@ import type {
   AnalyticsStudentSortField,
   AnalyticsStudentStatusFilter,
   AssignTeacherInput,
+  AuditLogTargetType,
   BulkStudentRosterImportInput,
   ChapterSetupInput,
   ClassInput,
+  CourseBankPermissionInput,
   CourseSectionInput,
   CourseSetupInput,
+  CreateQuestionFlagInput,
   Difficulty,
   EnrollFromClassInput,
   LessonSetupInput,
+  QuestionFlagStatus,
   QuestionInput,
   QuestionStatus,
+  ResolveQuestionFlagInput,
+  SectionTeacherAssignmentInput,
   StartAttemptInput,
   StartCourseExamInput,
   StudentClassInput,
@@ -49,6 +55,7 @@ import {
   createClassRecord,
   createCourseRecord,
   createLessonRecord,
+  createQuestionFlagRecord,
   createQuestionRecord,
   createStudentAccessRequest,
   createTopicRecord,
@@ -64,8 +71,10 @@ import {
   getTopicDetailForPrincipal,
   listAllowlistEntries,
   listAttemptHistoryForPrincipal,
+  listAuditLogRecords,
   listClassesForPrincipal,
   listMyAccessRequestRecords,
+  listQuestionFlagRecords,
   listQuestionsForTeacher,
   listTeacherAccessRequestRecords,
   listTeacherAccounts,
@@ -74,6 +83,7 @@ import {
   publishQuestionRecord,
   rejectAccessRequestRecord,
   removeAllowlistEntryRecord,
+  resolveQuestionFlagRecord,
   revokeUserSessions,
   saveAttemptResponseMonotonic,
   setCourseClassMappings,
@@ -100,12 +110,14 @@ import {
   deleteUserAccountRecord,
   enrollSectionFromClass,
   getCourseLessons,
+  listCourseBankPermissions,
   listCourseSections,
   listSectionEnrollments,
   listSectionTeachers,
   listStudentClasses,
   listStudentClassMembers,
   listTeacherCourses,
+  setCourseBankPermissions,
   setSectionTeachers,
   syncCourseLessons,
   updateCourseLessonLockRecord,
@@ -276,6 +288,7 @@ export async function dispatchBusinessApiRoute(
               schema0006: false,
               schema0007: false,
               schema0008: false,
+              schema0009: false,
               firebaseProjectId: hasProjectId,
               initialOwnerEmail: hasOwnerEmail,
               ownerBootstrapped: false,
@@ -313,6 +326,7 @@ export async function dispatchBusinessApiRoute(
             schema0006: readiness.schema0006Ready,
             schema0007: readiness.schema0007Ready,
             schema0008: readiness.schema0008Ready,
+            schema0009: readiness.schema0009Ready,
             firebaseProjectId: hasProjectId,
             initialOwnerEmail: hasOwnerEmail,
             ownerBootstrapped: readiness.ownerBootstrapped,
@@ -864,14 +878,76 @@ export async function dispatchBusinessApiRoute(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
       );
-      const body = await readJsonBody<{ teacherUserIds?: string[] }>(request);
+      const body = await readJsonBody<{
+        assignments?: SectionTeacherAssignmentInput[];
+        teacherUserIds?: string[];
+      }>(request);
+      const payload = Array.isArray(body.assignments)
+        ? body.assignments
+        : Array.isArray(body.teacherUserIds)
+          ? body.teacherUserIds
+          : [];
       const teachers = await setSectionTeachers(
         db,
         principal,
         safeDecodePathParam(ownerSectionTeachersMatch[1]),
-        Array.isArray(body.teacherUserIds) ? body.teacherUserIds : [],
+        payload,
       );
       return jsonApiResponse({ teachers }, 200);
+    }
+
+    const ownerCourseBankPermsMatch =
+      /^\/api\/owner\/courses\/([^/]+)\/bank-permissions$/.exec(pathname);
+    if (ownerCourseBankPermsMatch) {
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const courseId = safeDecodePathParam(ownerCourseBankPermsMatch[1]);
+      if (method === 'GET') {
+        const permissions = await listCourseBankPermissions(db, principal, courseId);
+        return jsonApiResponse({ permissions }, 200);
+      }
+      if (method === 'PUT') {
+        const body = await readJsonBody<{
+          assignments?: CourseBankPermissionInput[];
+        }>(request);
+        const permissions = await setCourseBankPermissions(
+          db,
+          principal,
+          courseId,
+          Array.isArray(body.assignments) ? body.assignments : [],
+        );
+        return jsonApiResponse({ permissions }, 200);
+      }
+      throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+    }
+
+    if (pathname === '/api/owner/audit-logs') {
+      if (method !== 'GET') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const rawTarget = searchParams.get('targetType')?.trim() || undefined;
+      const page = Number(searchParams.get('page') ?? '1');
+      const pageSize = Number(searchParams.get('pageSize') ?? '20');
+      const result = await listAuditLogRecords(db, principal, {
+        action: searchParams.get('action')?.trim() || undefined,
+        actorEmail: searchParams.get('actorEmail')?.trim() || undefined,
+        targetType: rawTarget as AuditLogTargetType | 'all' | undefined,
+        from: searchParams.get('from')?.trim() || undefined,
+        to: searchParams.get('to')?.trim() || undefined,
+        page: Number.isFinite(page) ? page : 1,
+        pageSize: Number.isFinite(pageSize) ? pageSize : 20,
+      });
+      return jsonApiResponse(result, 200);
     }
 
     const sectionTeachersMatch =
@@ -1649,6 +1725,7 @@ export async function dispatchBusinessApiRoute(
         `teacher-admin:user:${principal.userId}`,
       );
       if (method === 'GET') {
+        const rawFlagStatus = searchParams.get('flagStatus')?.trim();
         const questions = await listQuestionsForTeacher(db, principal, {
           courseId: searchParams.get('courseId') ?? undefined,
           lessonId: searchParams.get('lessonId') ?? undefined,
@@ -1657,6 +1734,7 @@ export async function dispatchBusinessApiRoute(
             (searchParams.get('difficulty') as Difficulty | null) ?? undefined,
           status:
             (searchParams.get('status') as QuestionStatus | null) ?? undefined,
+          flagStatus: rawFlagStatus === 'open' ? 'open' : undefined,
           tag: searchParams.get('tag') ?? undefined,
           search: searchParams.get('search') ?? undefined,
         });
@@ -1668,6 +1746,79 @@ export async function dispatchBusinessApiRoute(
         return jsonApiResponse({ question }, 201);
       }
       throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+    }
+
+    // ------------------------------------------------------------------
+    // 7B. Question Flags (ADR-002 AD-5)
+    // ------------------------------------------------------------------
+    const createQuestionFlagMatch = /^\/api\/questions\/([^/]+)\/flags$/.exec(pathname);
+    if (createQuestionFlagMatch) {
+      if (method !== 'POST') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ACCESS_REQUESTS,
+        `q-flag:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<CreateQuestionFlagInput>(request);
+      const flag = await createQuestionFlagRecord(
+        db,
+        principal,
+        safeDecodePathParam(createQuestionFlagMatch[1]),
+        body,
+      );
+      return jsonApiResponse({ flag }, 201);
+    }
+
+    const teacherQuestionFlagItemMatch =
+      /^\/api\/teacher\/question-flags\/([^/]+)$/.exec(pathname);
+    if (teacherQuestionFlagItemMatch) {
+      if (method !== 'PATCH') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<ResolveQuestionFlagInput>(request);
+      const flag = await resolveQuestionFlagRecord(
+        db,
+        principal,
+        safeDecodePathParam(teacherQuestionFlagItemMatch[1]),
+        body,
+      );
+      return jsonApiResponse({ flag }, 200);
+    }
+
+    if (pathname === '/api/teacher/question-flags') {
+      if (method !== 'GET') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const rawStatus = searchParams.get('status')?.trim();
+      const status: QuestionFlagStatus | 'all' | undefined =
+        rawStatus === 'open' || rawStatus === 'resolved' || rawStatus === 'dismissed' || rawStatus === 'all'
+          ? rawStatus
+          : undefined;
+      const page = Number(searchParams.get('page') ?? '1');
+      const pageSize = Number(searchParams.get('pageSize') ?? '20');
+      const result = await listQuestionFlagRecords(db, principal, {
+        status,
+        courseId: searchParams.get('courseId')?.trim() || undefined,
+        questionId: searchParams.get('questionId')?.trim() || undefined,
+        page: Number.isFinite(page) ? page : 1,
+        pageSize: Number.isFinite(pageSize) ? pageSize : 20,
+      });
+      return jsonApiResponse(result, 200);
     }
 
     // ------------------------------------------------------------------

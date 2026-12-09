@@ -2,6 +2,17 @@ import type { AccessRequest, AllowlistEntry } from '../../types/domain';
 
 export const SEED_ALLOWLIST: AllowlistEntry[] = [
   {
+    id: 'al-owner-01',
+    email: 'owner@example.test',
+    displayName: 'PGS.TS. Nguyễn Minh Khôi',
+    classId: 'cls-yk24a',
+    role: 'owner',
+    status: 'active',
+    createdAt: '2026-09-01T07:30:00.000Z',
+    approvedAt: '2026-09-01T07:30:00.000Z',
+    approvedBy: 'system@tdyquiz.demo',
+  },
+  {
     id: 'al-teacher-01',
     email: 'teacher@example.test',
     displayName: 'TS. Trần Minh Quân',

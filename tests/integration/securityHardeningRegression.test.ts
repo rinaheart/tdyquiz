@@ -20,6 +20,7 @@ const MIGRATION_PATHS = [
   '0006_academic_hierarchy_v2.sql',
   '0007_student_roster_import_sync.sql',
   '0008_section_teachers_and_analytics_indexes.sql',
+  '0009_section_rbac_v2_and_question_flags.sql',
 ].map((name) => path.resolve(process.cwd(), 'migrations', name));
 
 async function applyMigrations(db: D1DatabaseLike): Promise<void> {
@@ -487,11 +488,12 @@ test('D1 regression: Security Audit Run-2 RBAC, 3-level LHP fallback, student_cl
       token: 'tok-owner',
       body: { confirmBootstrap: true, displayName: 'Owner' },
     });
-    await callApi('/api/owner/teachers', {
+    const t1AssignRes = await callApi('/api/owner/teachers', {
       method: 'POST',
       token: 'tok-owner',
       body: { email: 't1@example.edu.vn', displayName: 'Teacher 1' },
     });
+    const t1UserId = (t1AssignRes.json.teacher as { id: string }).id;
     await callApi('/api/owner/teachers', {
       method: 'POST',
       token: 'tok-owner',
@@ -759,6 +761,17 @@ test('D1 regression: Security Audit Run-2 RBAC, 3-level LHP fallback, student_cl
       method: 'POST',
       token: 'tok-owner',
       body: { studentClassId: scAId, mode: 'all' },
+    });
+    // ADR-002 (AD-3/AD-4): Explicitly assign T1 to secAId (lead) and crsAId (reviewer); T2 remains unassigned
+    await callApi(`/api/owner/sections/${secAId}/teachers`, {
+      method: 'PUT',
+      token: 'tok-owner',
+      body: { assignments: [{ teacherUserId: t1UserId, sectionRole: 'lead' }] },
+    });
+    await callApi(`/api/owner/courses/${crsAId}/bank-permissions`, {
+      method: 'PUT',
+      token: 'tok-owner',
+      body: { assignments: [{ teacherUserId: t1UserId, permissionRole: 'reviewer' }] },
     });
 
     // T2 MUST NOT read CRSA lessons, LHP-A1, or LHP-A1 enrollments

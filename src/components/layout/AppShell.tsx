@@ -6,6 +6,8 @@ import {
   BookOpen,
   ChevronRight,
   ClipboardCheck,
+  FileClock,
+  GraduationCap,
   HelpCircle,
   History,
   LayoutGrid,
@@ -60,13 +62,67 @@ export const STUDENT_NAV: NavItem[] = [
   },
 ];
 
+export const OWNER_NAV: NavItem[] = [
+  {
+    id: 'owner-dashboard',
+    to: '/owner',
+    label: 'Tổng quan hệ thống',
+    mobileLabel: 'Hệ thống',
+    icon: LayoutGrid,
+  },
+  {
+    id: 'owner-setup',
+    to: '/teacher/setup',
+    label: 'Thiết lập & Phân quyền',
+    mobileLabel: 'Thiết lập',
+    icon: SlidersHorizontal,
+  },
+  {
+    id: 'owner-questions',
+    to: '/teacher/questions',
+    label: 'Ngân hàng câu hỏi',
+    mobileLabel: 'Câu hỏi',
+    icon: HelpCircle,
+  },
+  {
+    id: 'owner-analytics',
+    to: '/teacher/analytics',
+    label: 'Báo cáo toàn trường',
+    mobileLabel: 'Báo cáo',
+    icon: BarChart3,
+  },
+  {
+    id: 'owner-requests',
+    to: '/teacher/requests',
+    label: 'Yêu cầu chờ duyệt',
+    mobileLabel: 'Chờ duyệt',
+    icon: UserCheck,
+  },
+  {
+    id: 'owner-allowlist',
+    to: '/teacher/allowlist',
+    label: 'Accept List',
+    mobileLabel: 'Accept List',
+    icon: ShieldCheck,
+    desktopOnly: true,
+  },
+  {
+    id: 'owner-audit-logs',
+    to: '/owner/audit-logs',
+    label: 'Nhật ký quản trị',
+    mobileLabel: 'Nhật ký',
+    icon: FileClock,
+    desktopOnly: true,
+  },
+];
+
 export const TEACHER_NAV: NavItem[] = [
   {
     id: 'teacher-dashboard',
     to: '/teacher',
-    label: 'Tổng quan',
-    mobileLabel: 'Tổng quan',
-    icon: LayoutGrid,
+    label: 'Lớp của tôi',
+    mobileLabel: 'Lớp của tôi',
+    icon: GraduationCap,
   },
   {
     id: 'teacher-analytics',
@@ -74,14 +130,6 @@ export const TEACHER_NAV: NavItem[] = [
     label: 'Tiến độ ôn tập',
     mobileLabel: 'Tiến độ',
     icon: BarChart3,
-    desktopOnly: true,
-  },
-  {
-    id: 'teacher-allowlist',
-    to: '/teacher/allowlist',
-    label: 'Accept List',
-    mobileLabel: 'Accept List',
-    icon: ShieldCheck,
   },
   {
     id: 'teacher-requests',
@@ -96,13 +144,6 @@ export const TEACHER_NAV: NavItem[] = [
     label: 'Ngân hàng câu hỏi',
     mobileLabel: 'Câu hỏi',
     icon: HelpCircle,
-  },
-  {
-    id: 'teacher-setup',
-    to: '/teacher/setup',
-    label: 'Thiết lập lớp & học phần',
-    mobileLabel: 'Thiết lập',
-    icon: SlidersHorizontal,
   },
   {
     id: 'teacher-catalog',
@@ -133,8 +174,22 @@ export function isNavItemActive(
       return (pathname === '/catalog' && mode === 'exam') || pathname === '/exam';
     case 'student-history':
       return pathname === '/history' || pathname.startsWith('/result/');
+    case 'owner-dashboard':
+      return pathname === '/owner';
+    case 'owner-setup':
+      return pathname === '/teacher/setup';
+    case 'owner-questions':
+      return pathname === '/teacher/questions';
+    case 'owner-analytics':
+      return pathname === '/teacher/analytics';
+    case 'owner-requests':
+      return pathname === '/teacher/requests';
+    case 'owner-allowlist':
+      return pathname === '/teacher/allowlist';
+    case 'owner-audit-logs':
+      return pathname === '/owner/audit-logs';
     case 'teacher-dashboard':
-      return pathname === '/teacher';
+      return pathname === '/teacher' || pathname.startsWith('/teacher/sections/');
     case 'teacher-analytics':
       return pathname === '/teacher/analytics';
     case 'teacher-allowlist':
@@ -179,8 +234,10 @@ export function AppShell({
   const [syncError, setSyncError] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
-  const isTeacher = user?.role === 'teacher' || user?.role === 'owner';
-  const navItems = isTeacher ? TEACHER_NAV : STUDENT_NAV;
+  const isOwner = user?.role === 'owner';
+  const isTeacher = user?.role === 'teacher' || isOwner;
+  const homePath = isOwner ? '/owner' : isTeacher ? '/teacher' : '/student';
+  const navItems = isOwner ? OWNER_NAV : isTeacher ? TEACHER_NAV : STUDENT_NAV;
   const mobileNavItems = navItems.filter((item) => !item.desktopOnly);
   const avatarInitial = getVietnameseAvatarInitial(
     user?.displayName,
@@ -234,7 +291,7 @@ export function AppShell({
         <div className="border-b border-[#BEC9C6]/50 px-5 py-4">
           <div className="flex items-center justify-between gap-2">
             <Link
-              to={isTeacher ? '/teacher' : '/student'}
+              to={homePath}
               className="flex min-w-0 items-center gap-2.5"
             >
               <TdyQuizLogo className="h-9 w-9 shrink-0" />
@@ -356,7 +413,7 @@ export function AppShell({
               ) : (
                 <div className="flex min-w-0 items-center gap-2">
                   <Link
-                    to={isTeacher ? '/teacher' : '/student'}
+                    to={homePath}
                     className="inline-flex min-h-[44px] min-w-0 shrink-0 items-center gap-2 font-display text-[18px] font-semibold text-[#191C1C] whitespace-nowrap"
                   >
                     <TdyQuizLogo className="h-9 w-9 shrink-0" />
