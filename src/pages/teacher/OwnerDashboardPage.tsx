@@ -118,15 +118,22 @@ export function OwnerDashboardPage() {
           <ErrorState message={error} />
         ) : summary ? (
           <>
-            {/* 6 System KPI Cards (2-col on mobile) */}
+            {/* 4 System Overview KPI Cards (2-col on mobile, 4-col on desktop) */}
             <section
               aria-label="Chỉ số sức khỏe hệ thống"
-              className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6"
+              className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4"
             >
               <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3 sm:p-4">
                 <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">Tài khoản hoạt động</p>
                 <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[#00443E] sm:mt-2 sm:text-2xl">
                   {summary.activeAccountsCount}
+                </p>
+              </div>
+
+              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3 sm:p-4">
+                <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">Tổng sinh viên</p>
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[#191C1C] sm:mt-2 sm:text-2xl">
+                  {summary.totalStudentsCount}
                 </p>
               </div>
 
@@ -138,42 +145,9 @@ export function OwnerDashboardPage() {
               </div>
 
               <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3 sm:p-4">
-                <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">LHP chưa gán GV</p>
-                <p
-                  className={`mt-1 font-mono text-xl font-bold tabular-nums sm:mt-2 sm:text-2xl ${
-                    unassignedCount > 0 ? 'text-[#602E19]' : 'text-[#00443E]'
-                  }`}
-                >
-                  {unassignedCount}
-                </p>
-              </div>
-
-              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3 sm:p-4">
                 <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">Câu hỏi xuất bản</p>
                 <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[#191C1C] sm:mt-2 sm:text-2xl">
                   {publishedQuestionsCount}
-                </p>
-              </div>
-
-              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3 sm:p-4">
-                <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">Yêu cầu chờ duyệt</p>
-                <p
-                  className={`mt-1 font-mono text-xl font-bold tabular-nums sm:mt-2 sm:text-2xl ${
-                    summary.pendingRequestsCount > 0 ? 'text-[#602E19]' : 'text-[#191C1C]'
-                  }`}
-                >
-                  {summary.pendingRequestsCount}
-                </p>
-              </div>
-
-              <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-3 sm:p-4">
-                <p className="text-[11px] font-medium text-[#3F4947] sm:text-xs">Báo lỗi đang mở</p>
-                <p
-                  className={`mt-1 font-mono text-xl font-bold tabular-nums sm:mt-2 sm:text-2xl ${
-                    openFlagsCount > 0 ? 'text-[#A30E0E]' : 'text-[#00443E]'
-                  }`}
-                >
-                  {openFlagsCount}
                 </p>
               </div>
             </section>

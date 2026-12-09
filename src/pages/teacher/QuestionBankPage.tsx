@@ -865,7 +865,7 @@ export function QuestionBankPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm câu hỏi, mã..."
-                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] pl-9 pr-3 py-2 text-base placeholder:text-[#3F4947] focus:border-[#00443E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] pl-9 pr-3 py-2 text-base placeholder:text-[#3F4947] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               />
             </div>
 
@@ -913,7 +913,7 @@ export function QuestionBankPage() {
                         setCourseFilter('all');
                         setLessonFilter('all');
                       }}
-                      className={`min-h-[40px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap sm:min-h-[40px] ${
                         courseFilter === 'all'
                           ? 'bg-[#00443E] text-white'
                           : 'border border-[#BEC9C6] bg-white text-[#3F4947] hover:text-[#191C1C]'
@@ -929,7 +929,7 @@ export function QuestionBankPage() {
                           setCourseFilter(c.id);
                           setLessonFilter('all');
                         }}
-                        className={`min-h-[40px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
+                        className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap tabular-nums sm:min-h-[40px] ${
                           courseFilter === c.id
                             ? 'bg-[#00443E] text-white'
                             : 'border border-[#BEC9C6] bg-white text-[#3F4947] hover:text-[#191C1C]'
@@ -950,7 +950,7 @@ export function QuestionBankPage() {
                       <button
                         type="button"
                         onClick={() => setLessonFilter('all')}
-                        className={`min-h-[40px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
+                        className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap sm:min-h-[40px] ${
                           lessonFilter === 'all'
                             ? 'border border-[#BEC9C6] bg-[#CAE5E0] text-[#00443E]'
                             : 'bg-[#F8FAF8] text-[#3F4947] hover:text-[#191C1C]'
@@ -963,7 +963,7 @@ export function QuestionBankPage() {
                           key={les.id}
                           type="button"
                           onClick={() => setLessonFilter(les.id)}
-                          className={`min-h-[40px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap tabular-nums ${
+                          className={`min-h-[44px] shrink-0 snap-start rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap tabular-nums sm:min-h-[40px] ${
                             lessonFilter === les.id
                               ? 'border border-[#BEC9C6] bg-[#CAE5E0] text-[#00443E]'
                               : 'bg-[#F8FAF8] text-[#3F4947] hover:text-[#191C1C]'
@@ -991,7 +991,7 @@ export function QuestionBankPage() {
                   id="qb-filter-topic"
                   value={topicFilter}
                   onChange={(e) => setTopicFilter(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                 >
                   <option value="all">Tất cả chủ đề</option>
                   {topics.map((t) => (
@@ -1015,7 +1015,7 @@ export function QuestionBankPage() {
                   onChange={(e) =>
                     setDifficultyFilter(e.target.value as 'all' | Difficulty)
                   }
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                 >
                   <option value="all">Tất cả độ khó</option>
                   <option value="easy">Dễ (Easy)</option>
@@ -1037,7 +1037,7 @@ export function QuestionBankPage() {
                   onChange={(e) =>
                     setStatusFilter(e.target.value as 'all' | QuestionStatus)
                   }
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                 >
                   <option value="all">Tất cả trạng thái</option>
                   <option value="published">Đã xuất bản</option>
@@ -1059,7 +1059,7 @@ export function QuestionBankPage() {
                   value={tagFilter}
                   onChange={(e) => setTagFilter(e.target.value)}
                   placeholder="mon-dth, bang-so-lieu..."
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base placeholder:text-[#3F4947] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base placeholder:text-[#3F4947] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                 />
               </div>
             </div>
@@ -1416,7 +1416,7 @@ export function QuestionBankPage() {
                     setQStatus('draft');
                   }
                 }}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               >
                 {writableTopics.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -1436,7 +1436,7 @@ export function QuestionBankPage() {
                 id="qb-q-difficulty"
                 value={qDifficulty}
                 onChange={(e) => setQDifficulty(e.target.value as Difficulty)}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               >
                 <option value="easy">Dễ (Easy)</option>
                 <option value="medium">Trung bình (Medium)</option>
@@ -1458,7 +1458,7 @@ export function QuestionBankPage() {
               required
               value={qStem}
               onChange={(e) => setQStem(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
             />
           </div>
 
@@ -1476,7 +1476,7 @@ export function QuestionBankPage() {
                 required
                 value={optA}
                 onChange={(e) => setOptA(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               />
             </div>
             <div>
@@ -1492,7 +1492,7 @@ export function QuestionBankPage() {
                 required
                 value={optB}
                 onChange={(e) => setOptB(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               />
             </div>
             <div>
@@ -1508,7 +1508,7 @@ export function QuestionBankPage() {
                 required
                 value={optC}
                 onChange={(e) => setOptC(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               />
             </div>
             <div>
@@ -1524,7 +1524,7 @@ export function QuestionBankPage() {
                 required
                 value={optD}
                 onChange={(e) => setOptD(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               />
             </div>
           </div>
@@ -1541,7 +1541,7 @@ export function QuestionBankPage() {
                 id="qb-q-correct"
                 value={qCorrectId}
                 onChange={(e) => setQCorrectId(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               >
                 <option value="A">A</option>
                 <option value="B">B</option>
@@ -1565,7 +1565,7 @@ export function QuestionBankPage() {
                 onChange={(e) =>
                   setQStatus(e.target.value as QuestionStatus)
                 }
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 disabled:bg-[#F8FAF8] disabled:opacity-75 sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] disabled:bg-[#F8FAF8] disabled:opacity-75 sm:text-sm"
               >
                 {formSelectedTopicCourseRole !== 'contributor' ? (
                   <option value="published">Xuất bản ngay</option>
@@ -1589,7 +1589,7 @@ export function QuestionBankPage() {
                 value={qExternalCode}
                 onChange={(e) => setQExternalCode(e.target.value)}
                 placeholder="VD: RESP-001"
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 font-mono text-base placeholder:text-[#3F4947] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 font-mono text-base placeholder:text-[#3F4947] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               />
             </div>
           </div>
@@ -1607,7 +1607,7 @@ export function QuestionBankPage() {
               required
               value={qExplanation}
               onChange={(e) => setQExplanation(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
             />
           </div>
 
@@ -1736,12 +1736,12 @@ export function QuestionBankPage() {
                 setImportCourseId(e.target.value);
                 setPreviewResult(null);
               }}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none sm:text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
             >
               <option value="">-- Nhập theo topic_id thủ công (Legacy) --</option>
               {writableCourses.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.code} — {c.title} ({c.courseLessons?.length ?? 0} bài)
+                  {c.code} · {c.title} ({c.courseLessons?.length ?? 0} bài)
                 </option>
               ))}
             </select>
@@ -1761,7 +1761,7 @@ export function QuestionBankPage() {
                 setImportDefaultTopicId(e.target.value);
                 setPreviewResult(null);
               }}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none disabled:bg-[#F8FAF8] disabled:opacity-60 sm:text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] disabled:bg-[#F8FAF8] disabled:opacity-60 sm:text-sm"
             >
               <option value="">-- Yêu cầu tệp chỉ định topic_id --</option>
               {writableTopics.map((t) => (
@@ -1789,7 +1789,7 @@ export function QuestionBankPage() {
               ? 'external_code,topic_id,difficulty,stem,option_a,option_b,option_c,option_d,correct_option_id,explanation,status (hoặc mẫu 18 cột có question_text, correct_option, topic, tags)'
               : '[{"topicId":"...","difficulty":"easy","stem":"...","options":[...],"correctOptionId":"A","explanation":"..."}]'
           }
-          className="mt-3 w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-3 font-mono text-xs text-[#191C1C] placeholder:text-[#3F4947] focus:border-[#00443E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+          className="mt-3 w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-3 font-mono text-xs text-[#191C1C] placeholder:text-[#3F4947] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E]"
         />
 
         <p className="mt-2 text-xs text-[#3F4947]">
@@ -1938,7 +1938,7 @@ export function QuestionBankPage() {
                 onChange={(e) =>
                   setFlagReason(e.target.value as QuestionFlagReasonCode)
                 }
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               >
                 {FLAG_REASON_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -1962,7 +1962,7 @@ export function QuestionBankPage() {
                 value={flagNote}
                 onChange={(e) => setFlagNote(e.target.value)}
                 placeholder="Mô tả lỗi sai ở đề bài, phương án hoặc lời giải..."
-                className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               />
             </div>
 
@@ -2108,8 +2108,9 @@ export function QuestionBankPage() {
                                 [flag.id]: e.target.value,
                               }))
                             }
+                            aria-label="Ghi chú xử lý báo lỗi"
                             placeholder="Ghi chú xử lý (VD: Đã sửa đáp án sang B ở phiên bản mới)..."
-                            className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus:outline-none sm:min-h-[38px] sm:text-xs"
+                            className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[38px] sm:text-xs"
                           />
                           <div className="flex flex-wrap justify-end gap-2">
                             <button

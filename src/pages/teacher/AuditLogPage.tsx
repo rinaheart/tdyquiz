@@ -156,7 +156,7 @@ export function AuditLogPage() {
                   setPage(1);
                 }}
                 placeholder="Tìm hành động (vd: question.flag)…"
-                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-2 pr-3 pl-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:text-sm"
+                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-2 pr-3 pl-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               />
             </div>
 
@@ -196,7 +196,7 @@ export function AuditLogPage() {
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="inline-flex min-h-[36px] items-center rounded-md px-2 text-xs font-semibold text-[#00443E] hover:underline"
+                  className="inline-flex min-h-[44px] items-center rounded-md px-2 text-xs font-semibold text-[#00443E] hover:underline lg:min-h-[36px]"
                 >
                   Xóa bộ lọc
                 </button>
@@ -211,7 +211,7 @@ export function AuditLogPage() {
                   setTargetType(e.target.value as '' | AuditLogTargetType);
                   setPage(1);
                 }}
-                className="min-h-[44px] rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-2 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none lg:min-h-[42px]"
+                className="min-h-[44px] rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-2 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] lg:min-h-[42px]"
               >
                 {TARGET_TYPE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -234,7 +234,7 @@ export function AuditLogPage() {
                     setPage(1);
                   }}
                   placeholder="Hành động (vd: question.flag)"
-                  className="min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-2 pr-3 pl-9 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none"
+                  className="min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-2 pr-3 pl-9 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E]"
                 />
               </div>
 
@@ -247,7 +247,7 @@ export function AuditLogPage() {
                   setPage(1);
                 }}
                 placeholder="Email người thực hiện…"
-                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-2 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none lg:min-h-[42px]"
+                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-2 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] lg:min-h-[42px]"
               />
 
               <input
@@ -258,7 +258,7 @@ export function AuditLogPage() {
                   setFromDate(e.target.value);
                   setPage(1);
                 }}
-                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-2 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none lg:min-h-[42px]"
+                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-2 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] lg:min-h-[42px]"
               />
 
               <input
@@ -269,7 +269,7 @@ export function AuditLogPage() {
                   setToDate(e.target.value);
                   setPage(1);
                 }}
-                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-2 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none lg:min-h-[42px]"
+                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-2 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] lg:min-h-[42px]"
               />
             </div>
           </div>

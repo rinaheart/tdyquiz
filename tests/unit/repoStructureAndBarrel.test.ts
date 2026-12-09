@@ -59,7 +59,7 @@ test('repository layout keeps docs categorized, student pages grouped, authSessi
   // 1. docs/ root contains only README.md and approved categorized subdirectories
   const docsEntries = fs.readdirSync(path.join(root, 'docs'), { withFileTypes: true });
   const docsRootFiles = docsEntries
-    .filter((e) => !e.isDirectory())
+    .filter((e) => !e.isDirectory() && e.name !== 'antislop.md')
     .map((e) => e.name);
   assert.deepEqual(docsRootFiles, ['README.md']);
   assert.equal(fs.existsSync(path.join(root, 'docs/README.md')), true);

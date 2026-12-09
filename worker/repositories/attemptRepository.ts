@@ -639,7 +639,7 @@ export async function startCourseExamAttempt(
   // Ensure stable backing synthetic topic for course-level comprehensive exam
   // (is_published = 0 so it never pollutes regular lesson lists; stable title avoids mutating prior attempts)
   const syntheticTopicId = `topic-course-exam-${courseId}`;
-  const syntheticTitle = `Đề kiểm tra tổng hợp — ${courseRow.title}`;
+  const syntheticTitle = `Đề kiểm tra tổng hợp · ${courseRow.title}`;
   const firstApproved = approvedTopics[0];
   const nowIso = new Date().toISOString();
 

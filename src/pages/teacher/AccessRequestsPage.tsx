@@ -175,7 +175,7 @@ export function AccessRequestsPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setStatusFilter(val)}
-                className={`min-h-[40px] shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold tabular-nums transition-colors duration-100 whitespace-nowrap ${
+                className={`min-h-[44px] shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold tabular-nums transition-colors duration-100 whitespace-nowrap sm:min-h-[40px] ${
                   active
                     ? 'bg-[#00443E] text-white'
                     : 'border border-[#BEC9C6]/80 bg-white text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
@@ -207,7 +207,7 @@ export function AccessRequestsPage() {
                 classSelections[req.id] ?? req.requestedClassId;
               const requestedClassObj = classMap.get(req.requestedClassId);
               const requestedClassLabel = requestedClassObj
-                ? `${requestedClassObj.code}${requestedClassObj.name ? ` — ${requestedClassObj.name}` : ''}`
+                ? `${requestedClassObj.code}${requestedClassObj.name ? ` · ${requestedClassObj.name}` : ''}`
                 : req.requestedClassId;
 
               return (
@@ -312,11 +312,11 @@ export function AccessRequestsPage() {
                               [req.id]: e.target.value,
                             }))
                           }
-                          className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-xs"
+                          className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-xs"
                         >
                           {classes.map((cls) => (
                             <option key={cls.id} value={cls.id}>
-                              {cls.code} — {cls.name}
+                              {cls.code} · {cls.name}
                             </option>
                           ))}
                         </select>

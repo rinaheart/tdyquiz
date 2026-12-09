@@ -20,7 +20,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
 import { getVietnameseAvatarInitial } from '../../utils/accountMetrics';
 import { PWAInstallButton } from '../common/PWAInstallButton';
-import { TdyQuizLogo } from '../common/TdyQuizLogo';
+import { TdyQuizLogo, TdyUserAvatar } from '../common/TdyQuizLogo';
 
 interface NavItem {
   id: string;
@@ -250,6 +250,8 @@ export function AppShell({
     user?.firstName,
   );
   const isAccountPage = location.pathname === '/account';
+  const showDemoBadge =
+    import.meta.env.VITE_APP_MODE !== 'production' && isDemoMode;
 
   useEffect(() => {
     document.title = pageTitle
@@ -350,6 +352,16 @@ export function AppShell({
         </nav>
 
         <div className="border-t border-[#BEC9C6]/50 p-3">
+          {showDemoBadge ? (
+            <div className="mb-1.5 flex items-center">
+              <span
+                data-testid="demo-mode-badge-desktop"
+                className="inline-flex shrink-0 items-center rounded bg-[#602E19] px-2 py-0.5 text-[11px] font-bold tracking-tight text-white whitespace-nowrap"
+              >
+                Demo Mode
+              </span>
+            </div>
+          ) : null}
           <Link
             to="/account"
             className={`group mb-2.5 flex items-center gap-3 rounded-lg border p-2.5 transition-colors duration-100 ease-out ${
@@ -358,12 +370,10 @@ export function AppShell({
                 : 'border-[#BEC9C6]/60 bg-[#F8FAF8] hover:border-[#00443E]/40 hover:bg-[#F2F4F2]'
             }`}
           >
-            <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-[#00443E] bg-transparent text-xs font-bold text-[#00443E]"
-              aria-hidden="true"
-            >
-              {avatarInitial}
-            </div>
+            <TdyUserAvatar
+              initial={avatarInitial}
+              className="h-9 w-9 shrink-0"
+            />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold text-[#191C1C]">
                 {user?.displayName ?? 'Tài khoản'}
@@ -371,7 +381,6 @@ export function AppShell({
               <p className="truncate text-[11px] text-[#3F4947]">{user?.email}</p>
               <p className="mt-0.5 text-[11px] font-medium text-[#00443E]">
                 {roleLabel}
-                {isDemoMode ? ' · Demo' : ''}
               </p>
             </div>
             <ChevronRight
@@ -441,15 +450,25 @@ export function AppShell({
 
               <div className="flex shrink-0 items-center gap-2">
                 {!mobileBackTo ? <PWAInstallButton variant="compact" /> : null}
-                {!isAccountPage ? (
-                  <Link
-                    to="/account"
-                    aria-label="Tài khoản cá nhân"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#00443E] bg-transparent font-display text-[13px] font-bold text-[#00443E] transition-colors duration-100 hover:bg-[#CAE5E0]/45"
+                {showDemoBadge ? (
+                  <span
+                    data-testid="demo-mode-badge-mobile"
+                    className="inline-flex shrink-0 items-center rounded bg-[#602E19] px-2 py-0.5 text-[11px] font-bold tracking-tight text-white whitespace-nowrap"
                   >
-                    {avatarInitial}
-                  </Link>
+                    Demo Mode
+                  </span>
                 ) : null}
+                <Link
+                  to="/account"
+                  aria-label="Tài khoản cá nhân"
+                  aria-current={isAccountPage ? 'page' : undefined}
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E]"
+                >
+                  <TdyUserAvatar
+                    initial={avatarInitial}
+                    className="h-9 w-9 shrink-0"
+                  />
+                </Link>
               </div>
             </div>
           </header>

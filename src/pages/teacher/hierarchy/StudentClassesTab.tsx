@@ -540,7 +540,7 @@ export function StudentClassesTab() {
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
               placeholder={`${SAMPLE_ROSTER_UMS_TSV}\nĐD 19A, Nguyễn Văn An, 241010005, nguyenvanan@gmail.com`}
-              className="w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-3 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-xs"
+              className="w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-3 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-xs"
             />
           </div>
 
@@ -686,7 +686,7 @@ export function StudentClassesTab() {
                     value={clsCode}
                     onChange={(e) => setClsCode(e.target.value)}
                     placeholder="ĐD 19A"
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base uppercase focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base uppercase focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                     required
                   />
                 </div>
@@ -704,7 +704,7 @@ export function StudentClassesTab() {
                     max={10000}
                     value={clsSize}
                     onChange={(e) => setClsSize(e.target.value)}
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base tabular-nums focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base tabular-nums focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                     required
                   />
                 </div>
@@ -721,7 +721,7 @@ export function StudentClassesTab() {
                     value={clsName}
                     onChange={(e) => setClsName(e.target.value)}
                     placeholder="Điều dưỡng 19A"
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                     required
                   />
                 </div>
@@ -836,7 +836,7 @@ export function StudentClassesTab() {
                 <div className="rounded-xl border border-[#BEC9C6]/70 bg-white p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-base font-semibold text-[#191C1C]">
-                      Lớp {selectedClass.code} — {selectedClass.name}
+                      Lớp {selectedClass.code} · {selectedClass.name}
                     </h2>
                     <span className="text-xs font-medium text-[#3F4947] tabular-nums">
                       <strong className="text-[#00443E]">{selectedClass.accountCount}</strong>/{selectedClass.declaredSize} hoạt động
@@ -856,7 +856,7 @@ export function StudentClassesTab() {
                       value={mCode}
                       onChange={(e) => setMCode(e.target.value)}
                       placeholder="Mã SV (VD: 241010001)"
-                      className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                      className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                       required
                     />
                     <input
@@ -865,7 +865,7 @@ export function StudentClassesTab() {
                       value={mName}
                       onChange={(e) => setMName(e.target.value)}
                       placeholder="Họ Tên hoặc Họ, Tên"
-                      className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                      className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                       required
                     />
                     <input
@@ -874,7 +874,7 @@ export function StudentClassesTab() {
                       value={mEmail}
                       onChange={(e) => setMEmail(e.target.value)}
                       placeholder="Email Google"
-                      className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-sm"
+                      className="min-h-[44px] rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                       required
                     />
                     <button
@@ -901,7 +901,7 @@ export function StudentClassesTab() {
                       value={bulkText}
                       onChange={(e) => setBulkText(e.target.value)}
                       placeholder={'241010001\tNguyễn Thị Kim\tÂn\t241010001@huemed-univ.edu.vn\n241010005, Nguyễn Văn An, nguyenvanan@gmail.com'}
-                      className="w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-2.5 font-mono text-base focus:border-[#00443E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-xs"
+                      className="w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-2.5 font-mono text-base focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-xs"
                     />
                     {bulkPreview && bulkPreview.errors.length > 0 ? (
                       <div className="rounded-md border border-[#A30E0E] bg-[#FFDAD6] p-2 text-xs text-[#93000A]">

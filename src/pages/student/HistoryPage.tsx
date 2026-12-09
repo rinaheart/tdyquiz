@@ -151,7 +151,7 @@ export function HistoryPage() {
                 onChange={(e) =>
                   setStatusFilter(e.target.value as 'all' | AttemptStatus)
                 }
-                className="min-h-[44px] w-full appearance-none rounded-lg border border-[#BEC9C6]/75 bg-white pl-3 pr-8 text-xs font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
+                className="min-h-[44px] w-full appearance-none rounded-lg border border-[#BEC9C6]/75 bg-white pl-3 pr-8 text-xs font-medium text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               >
                 <option value="all">Mọi trạng thái</option>
                 <option value="submitted">Đã nộp</option>
@@ -172,7 +172,7 @@ export function HistoryPage() {
                 name="topicFilter"
                 value={topicFilter}
                 onChange={(e) => setTopicFilter(e.target.value)}
-                className="min-h-[44px] w-full appearance-none rounded-lg border border-[#BEC9C6]/75 bg-white pl-3 pr-8 text-xs font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
+                className="min-h-[44px] w-full appearance-none rounded-lg border border-[#BEC9C6]/75 bg-white pl-3 pr-8 text-xs font-medium text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               >
                 <option value="all">Tất cả chủ đề</option>
                 {topicOptions.map(([id, title]) => (

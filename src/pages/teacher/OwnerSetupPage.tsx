@@ -337,7 +337,7 @@ export function OwnerSetupPage() {
         description: courseDesc.trim(),
         classIds: courseClassIds,
       });
-      setNotice(`Đã tạo học phần ${created.code} — ${created.title}.`);
+      setNotice(`Đã tạo học phần ${created.code} · ${created.title}.`);
       setCourseCode('');
       setCourseTitle('');
       setCourseInstructor('');
@@ -757,7 +757,7 @@ export function OwnerSetupPage() {
                       value={teacherEmail}
                       onChange={(e) => setTeacherEmail(e.target.value)}
                       placeholder="gv.nguyen@campus.edu.vn"
-                      className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                      className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
                     />
                   </div>
                   <div>
@@ -772,8 +772,8 @@ export function OwnerSetupPage() {
                       type="text"
                       value={teacherName}
                       onChange={(e) => setTeacherName(e.target.value)}
-                      placeholder="TS. Nguyễn Văn A"
-                      className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                      placeholder="Học hàm/Học vị và họ tên giảng viên"
+                      className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
                     />
                   </div>
                   <div>
@@ -791,7 +791,7 @@ export function OwnerSetupPage() {
                           e.target.value === 'student' ? 'student' : 'teacher'
                         )
                       }
-                      className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                      className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
                     >
                       <option value="teacher">Giảng viên (Teacher)</option>
                       <option value="student">Thu hồi về Sinh viên (Student)</option>
@@ -807,7 +807,7 @@ export function OwnerSetupPage() {
                         {classes.map((cls) => (
                           <label
                             key={cls.id}
-                            className="flex cursor-pointer items-center gap-2 text-xs text-[#191C1C]"
+                            className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs text-[#191C1C] sm:min-h-[36px]"
                           >
                             <input
                               type="checkbox"
@@ -906,7 +906,7 @@ export function OwnerSetupPage() {
                           value={courseCode}
                           onChange={(e) => setCourseCode(e.target.value)}
                           placeholder="SLH-2026"
-                          className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 font-mono text-sm uppercase focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                          className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 font-mono text-sm uppercase focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
                         />
                       </div>
                       <div>
@@ -921,8 +921,8 @@ export function OwnerSetupPage() {
                           type="text"
                           value={courseInstructor}
                           onChange={(e) => setCourseInstructor(e.target.value)}
-                          placeholder={user?.displayName ?? 'TS. Nguyễn Văn A'}
-                          className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                          placeholder={user?.displayName ?? 'Học hàm/Học vị và họ tên giảng viên'}
+                          className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
                         />
                       </div>
                     </div>
@@ -940,7 +940,7 @@ export function OwnerSetupPage() {
                         value={courseTitle}
                         onChange={(e) => setCourseTitle(e.target.value)}
                         placeholder="Sinh lý học Y khoa"
-                        className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                        className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
                       />
                     </div>
                     <div>
@@ -956,7 +956,7 @@ export function OwnerSetupPage() {
                         value={courseDesc}
                         onChange={(e) => setCourseDesc(e.target.value)}
                         placeholder="Nội dung cốt lõi dành cho sinh viên Y khoa"
-                        className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                        className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
                       />
                     </div>
                     <div>
@@ -967,7 +967,7 @@ export function OwnerSetupPage() {
                         {classes.map((cls) => (
                           <label
                             key={cls.id}
-                            className="flex min-h-[36px] cursor-pointer items-center gap-2 rounded-md border border-[#ECEEED] bg-[#F8FAF8] px-2.5 py-1 text-xs"
+                            className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border border-[#ECEEED] bg-[#F8FAF8] px-2.5 py-1 text-xs sm:min-h-[36px]"
                           >
                             <input
                               type="checkbox"
@@ -989,7 +989,7 @@ export function OwnerSetupPage() {
                     <button
                       type="submit"
                       disabled={creatingCourse}
-                      className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-60"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-60 sm:min-h-[42px]"
                     >
                       <FolderPlus className="h-4 w-4" aria-hidden="true" />
                       {creatingCourse ? 'Đang tạo...' : 'Tạo học phần'}
@@ -1016,11 +1016,11 @@ export function OwnerSetupPage() {
                         id="legacy-mapping-course"
                         value={mappingCourseId}
                         onChange={(e) => setMappingCourseId(e.target.value)}
-                        className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                        className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
                       >
                         {courses.map((c) => (
                           <option key={c.id} value={c.id}>
-                            {c.code} — {c.title}
+                            {c.code} · {c.title}
                           </option>
                         ))}
                       </select>
@@ -1033,7 +1033,7 @@ export function OwnerSetupPage() {
                         {classes.map((cls) => (
                           <label
                             key={cls.id}
-                            className="flex min-h-[38px] cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-xs text-[#191C1C] hover:bg-[#F8FAF8]"
+                            className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-xs text-[#191C1C] hover:bg-[#F8FAF8] sm:min-h-[38px]"
                           >
                             <input
                               type="checkbox"
@@ -1058,7 +1058,7 @@ export function OwnerSetupPage() {
                     <button
                       type="submit"
                       disabled={savingMappings || !mappingCourseId}
-                      className="inline-flex min-h-[42px] items-center rounded-lg border border-[#00443E] bg-white px-4 py-2 text-sm font-medium text-[#00443E] hover:bg-[#CAE5E0] disabled:opacity-50"
+                      className="inline-flex min-h-[44px] items-center rounded-lg border border-[#00443E] bg-white px-4 py-2 text-sm font-medium text-[#00443E] hover:bg-[#CAE5E0] disabled:opacity-50 sm:min-h-[42px]"
                     >
                       {savingMappings ? 'Đang lưu...' : 'Cập nhật phân quyền lớp'}
                     </button>
@@ -1071,7 +1071,7 @@ export function OwnerSetupPage() {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <h2 className="text-base font-semibold text-[#191C1C]">
-                      Xây dựng cây nội dung: Chương — Bài học — Chủ đề
+                      Xây dựng cây nội dung: Chương · Bài học · Chủ đề
                     </h2>
                     <p className="mt-0.5 text-xs text-[#3F4947]">
                       Chọn học phần bên dưới để thêm Chương, Bài học và Chủ đề
@@ -1082,11 +1082,11 @@ export function OwnerSetupPage() {
                     aria-label="Chọn học phần để xây dựng cây nội dung"
                     value={selectedCourseId}
                     onChange={(e) => setSelectedCourseId(e.target.value)}
-                    className="min-h-[42px] rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm font-medium focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                    className="min-h-[44px] rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm font-medium focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
                   >
                     {courses.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.code} — {c.title}
+                        {c.code} · {c.title}
                       </option>
                     ))}
                   </select>
@@ -1108,12 +1108,12 @@ export function OwnerSetupPage() {
                       value={chapterTitle}
                       onChange={(e) => setChapterTitle(e.target.value)}
                       placeholder="Ví dụ: Chương 1: Sinh lý Hô hấp"
-                      className="min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px]"
                     />
                     <button
                       type="submit"
                       disabled={savingCurriculum || !selectedCourseId}
-                      className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg bg-[#00443E] px-3 py-2 text-xs font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#00443E] px-3 py-2 text-xs font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50 sm:min-h-[40px]"
                     >
                       Thêm Chương
                     </button>
@@ -1131,7 +1131,7 @@ export function OwnerSetupPage() {
                       aria-label="Chọn chương cho bài học mới"
                       value={selectedChapterId}
                       onChange={(e) => setSelectedChapterId(e.target.value)}
-                      className="min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px]"
                     >
                       {availableChapters.length === 0 ? (
                         <option value="">(Chưa có chương nào)</option>
@@ -1150,7 +1150,7 @@ export function OwnerSetupPage() {
                       value={lessonTitle}
                       onChange={(e) => setLessonTitle(e.target.value)}
                       placeholder="Tên bài học..."
-                      className="min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px]"
                     />
                     <input
                       type="text"
@@ -1158,12 +1158,12 @@ export function OwnerSetupPage() {
                       value={lessonSummary}
                       onChange={(e) => setLessonSummary(e.target.value)}
                       placeholder="Tóm tắt ngắn (tùy chọn)"
-                      className="min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px]"
                     />
                     <button
                       type="submit"
                       disabled={savingCurriculum || !selectedChapterId}
-                      className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg bg-[#00443E] px-3 py-2 text-xs font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#00443E] px-3 py-2 text-xs font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50 sm:min-h-[40px]"
                     >
                       Thêm Bài học
                     </button>
@@ -1181,7 +1181,7 @@ export function OwnerSetupPage() {
                       aria-label="Chọn bài học cho chủ đề mới"
                       value={selectedLessonId}
                       onChange={(e) => setSelectedLessonId(e.target.value)}
-                      className="min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px]"
                     >
                       {availableLessons.length === 0 ? (
                         <option value="">(Chưa có bài học nào)</option>
@@ -1200,7 +1200,7 @@ export function OwnerSetupPage() {
                       value={topicTitle}
                       onChange={(e) => setTopicTitle(e.target.value)}
                       placeholder="Tên chủ đề..."
-                      className="min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px]"
                     />
                     <div className="flex gap-2">
                       <input
@@ -1209,7 +1209,7 @@ export function OwnerSetupPage() {
                         value={topicDesc}
                         onChange={(e) => setTopicDesc(e.target.value)}
                         placeholder="Mô tả..."
-                        className="min-h-[40px] flex-1 rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                        className="min-h-[44px] flex-1 rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-xs focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px]"
                       />
                       <input
                         type="number"
@@ -1219,13 +1219,13 @@ export function OwnerSetupPage() {
                         value={topicMinutes}
                         onChange={(e) => setTopicMinutes(Number(e.target.value))}
                         title="Thời gian ước tính (phút)"
-                        className="min-h-[40px] w-20 rounded-lg border border-[#BEC9C6] bg-white px-2 py-2 text-xs font-mono focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+                        className="min-h-[44px] w-20 rounded-lg border border-[#BEC9C6] bg-white px-2 py-2 text-xs font-mono focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px]"
                       />
                     </div>
                     <button
                       type="submit"
                       disabled={savingCurriculum || !selectedLessonId}
-                      className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg bg-[#00443E] px-3 py-2 text-xs font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#00443E] px-3 py-2 text-xs font-medium text-white hover:bg-[#0B5D56] disabled:opacity-50 sm:min-h-[40px]"
                     >
                       Thêm Chủ đề
                     </button>
@@ -1263,7 +1263,7 @@ export function OwnerSetupPage() {
               value={clsCode}
               onChange={(e) => setClsCode(e.target.value)}
               placeholder="YK26A"
-              className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 font-mono text-sm uppercase focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 font-mono text-sm uppercase focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
             />
           </div>
           <div>
@@ -1280,7 +1280,7 @@ export function OwnerSetupPage() {
               value={clsName}
               onChange={(e) => setClsName(e.target.value)}
               placeholder="Y khoa K26 - Nhóm A"
-              className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
             />
           </div>
           <div>
@@ -1297,7 +1297,7 @@ export function OwnerSetupPage() {
               value={clsYear}
               onChange={(e) => setClsYear(e.target.value)}
               placeholder="2026-2027"
-              className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[42px]"
             />
           </div>
           <div>
@@ -1312,7 +1312,7 @@ export function OwnerSetupPage() {
               rows={2}
               value={clsDesc}
               onChange={(e) => setClsDesc(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E]"
             />
           </div>
           {clsFormError ? (
@@ -1322,14 +1322,14 @@ export function OwnerSetupPage() {
             <button
               type="button"
               onClick={() => setClassModalOpen(false)}
-              className="inline-flex min-h-[42px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8] sm:min-h-[42px]"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={clsSaving}
-              className="inline-flex min-h-[42px] items-center rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center rounded-lg bg-[#00443E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-60 sm:min-h-[42px]"
             >
               {clsSaving ? 'Đang lưu...' : 'Lưu lớp học'}
             </button>
@@ -1342,7 +1342,7 @@ export function OwnerSetupPage() {
         title="Xác nhận lưu trữ lớp học?"
         description={
           archiveTarget
-            ? `Lớp "${archiveTarget.code} — ${archiveTarget.name}" sẽ ngừng hiển thị với sinh viên mới.`
+            ? `Lớp "${archiveTarget.code} · ${archiveTarget.name}" sẽ ngừng hiển thị với sinh viên mới.`
             : ''
         }
         confirmLabel="Lưu trữ lớp"

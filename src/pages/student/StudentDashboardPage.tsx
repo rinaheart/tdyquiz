@@ -7,7 +7,6 @@ import {
   HelpCircle,
   Lock,
   PlayCircle,
-  Sparkles,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
@@ -180,7 +179,7 @@ export function StudentDashboardPage() {
                 >
                   <div className="min-w-0">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#CAE5E0] px-2.5 py-0.5 text-xs font-semibold text-[#223C39]">
-                      <Sparkles
+                      <BookOpen
                         className="h-3.5 w-3.5 shrink-0"
                         aria-hidden="true"
                       />

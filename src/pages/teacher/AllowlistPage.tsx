@@ -350,7 +350,7 @@ export function AllowlistPage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Tìm email, họ tên, mã sinh viên…"
-                  className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] pl-9 pr-3 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/25 sm:text-sm"
+                  className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] pl-9 pr-3 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                 />
               </div>
 
@@ -388,12 +388,12 @@ export function AllowlistPage() {
                 id="allowlist-class-filter"
                 value={classFilter}
                 onChange={(e) => setClassFilter(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:w-auto sm:text-sm"
+                className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] sm:w-auto sm:text-sm"
               >
                 <option value="all">Tất cả lớp</option>
                 {classes.map((cls) => (
                   <option key={cls.id} value={cls.id}>
-                    {cls.code} — {cls.name}
+                    {cls.code} · {cls.name}
                   </option>
                 ))}
               </select>
@@ -701,7 +701,7 @@ export function AllowlistPage() {
               value={formEmail}
               onChange={(e) => setFormEmail(e.target.value)}
               placeholder="sinhvien@campus.edu.vn"
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base text-[#191C1C] sm:text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
             />
           </div>
 
@@ -720,8 +720,8 @@ export function AllowlistPage() {
               required
               value={formName}
               onChange={(e) => setFormName(e.target.value)}
-              placeholder="Nguyễn Văn An"
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base text-[#191C1C] sm:text-sm"
+              placeholder="Nhập họ và tên đầy đủ"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
             />
           </div>
 
@@ -738,11 +738,11 @@ export function AllowlistPage() {
                 name="classId"
                 value={formClassId}
                 onChange={(e) => setFormClassId(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               >
                 {classes.map((cls) => (
                   <option key={cls.id} value={cls.id}>
-                    {cls.code} — {cls.name}
+                    {cls.code} · {cls.name}
                   </option>
                 ))}
               </select>
@@ -763,7 +763,7 @@ export function AllowlistPage() {
                 value={formCode}
                 onChange={(e) => setFormCode(e.target.value)}
                 placeholder="YK24088"
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 font-mono text-base text-[#191C1C] sm:text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               />
             </div>
           </div>
@@ -780,7 +780,7 @@ export function AllowlistPage() {
               name="status"
               value={formStatus}
               onChange={(e) => setFormStatus(e.target.value as AccessStatus)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] sm:text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
             >
               <option value="active">Đang hoạt động (active)</option>
               <option value="pending">Chờ duyệt (pending)</option>
@@ -838,11 +838,11 @@ export function AllowlistPage() {
               id="bulk-class"
               value={bulkClassId}
               onChange={(e) => setBulkClassId(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] sm:text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
             >
               {classes.map((cls) => (
                 <option key={cls.id} value={cls.id}>
-                  {cls.code} — {cls.name}
+                  {cls.code} · {cls.name}
                 </option>
               ))}
             </select>
@@ -863,7 +863,7 @@ export function AllowlistPage() {
               placeholder={
                 'sv10@campus.edu.vn\nsv11@gmail.com\nSV12@Example.test'
               }
-              className="mt-1 w-full rounded-lg border border-[#BEC9C6] p-3 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:text-xs"
+              className="mt-1 w-full rounded-lg border border-[#BEC9C6] p-3 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-xs"
             />
           </div>
 

@@ -1,27 +1,8 @@
 import React from 'react';
-import { AlertCircle, Info, Inbox } from 'lucide-react';
-import { resolveAppRuntimeMode } from '../../services/serviceFactory';
+import { AlertCircle, Inbox } from 'lucide-react';
 
-export function DemoModeBanner({ compact = false }: { compact?: boolean }) {
-  if (import.meta.env.VITE_APP_MODE === 'production' || resolveAppRuntimeMode() !== 'demo') {
-    return null;
-  }
-
-  return (
-    <div
-      className={`flex items-start gap-2.5 rounded-xl border border-[#00443E]/15 bg-[#CAE5E0]/50 text-[#00443E] ${
-        compact ? 'px-3.5 py-2.5 text-xs' : 'px-4 py-3 text-sm'
-      }`}
-      role="status"
-    >
-      <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-      <p className="leading-snug">
-        <strong className="font-semibold">DEMO MODE</strong> — Google Sign-In
-        đang được mô phỏng, chưa xác thực tài khoản thật. Dữ liệu lưu cục bộ
-        trên trình duyệt (LocalStorage).
-      </p>
-    </div>
-  );
+export function DemoModeBanner(_props?: { compact?: boolean }) {
+  return null;
 }
 
 export function LoadingState({ label = 'Đang tải dữ liệu…' }: { label?: string }) {

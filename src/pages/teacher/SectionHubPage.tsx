@@ -22,6 +22,11 @@ import { useAppServices } from '../../app/providers';
 import { ModalDialog } from '../../components/common/ModalDialog';
 import { PaginationControls } from '../../components/common/PaginationBar';
 import {
+  MobileSortBar,
+  type MobileSortOption,
+  SortableTableHeader,
+} from '../../components/common/SortableTableHeader';
+import {
   DemoModeBanner,
   EmptyState,
   ErrorState,
@@ -31,9 +36,11 @@ import { AppShell } from '../../components/layout/AppShell';
 import type {
   AccessRequest,
   AnalyticsModeFilter,
+  AnalyticsStudentSortField,
   AnalyticsStudentStatusFilter,
   CourseLesson,
   CourseSection,
+  LessonAnalyticsRow,
   SectionEnrollment,
   SectionTeacherRole,
   StudentAnalyticsBucket,
@@ -43,8 +50,60 @@ import type {
   TeacherAnalyticsStudentsResponse,
 } from '../../types/domain';
 import { formatDateTimeVi } from '../../utils/format';
+import {
+  getNextSortState,
+  type SortDirection,
+  sortTableRows,
+} from '../../utils/tableSort';
 
 type HubTab = 'overview' | 'roster' | 'progress' | 'requests';
+
+type HubLessonSortField =
+  | 'lessonCode'
+  | 'participationRate'
+  | 'attempts'
+  | 'accuracy'
+  | 'avgBestScore'
+  | 'passRate';
+
+type HubDetailLessonSortField =
+  | 'lessonCode'
+  | 'attempts'
+  | 'accuracy'
+  | 'bestScore'
+  | 'lastAttemptAt';
+
+const HUB_STUDENT_SORT_OPTIONS: ReadonlyArray<
+  MobileSortOption<AnalyticsStudentSortField>
+> = [
+  { value: 'accuracy', label: '% Đúng (tổng câu)', defaultDir: 'desc' },
+  { value: 'bestScore', label: 'Điểm cao nhất', defaultDir: 'desc' },
+  { value: 'attempts', label: 'Số lượt nộp', defaultDir: 'desc' },
+  { value: 'studentCode', label: 'Mã sinh viên (MSSV)', defaultDir: 'asc' },
+  { value: 'name', label: 'Họ và tên', defaultDir: 'asc' },
+  { value: 'lastAttemptAt', label: 'Lần làm gần nhất', defaultDir: 'desc' },
+];
+
+const HUB_LESSON_SORT_OPTIONS: ReadonlyArray<
+  MobileSortOption<HubLessonSortField>
+> = [
+  { value: 'lessonCode', label: 'Thứ tự bài học (B01..Bxx)', defaultDir: 'asc' },
+  { value: 'accuracy', label: '% Đúng (tổng câu)', defaultDir: 'desc' },
+  { value: 'participationRate', label: 'SV đã ôn', defaultDir: 'desc' },
+  { value: 'attempts', label: 'Số lượt nộp', defaultDir: 'desc' },
+  { value: 'avgBestScore', label: 'Cao nhất TB', defaultDir: 'desc' },
+  { value: 'passRate', label: 'Tỷ lệ đạt ≥ 80%', defaultDir: 'desc' },
+];
+
+const HUB_DETAIL_LESSON_SORT_OPTIONS: ReadonlyArray<
+  MobileSortOption<HubDetailLessonSortField>
+> = [
+  { value: 'lessonCode', label: 'Thứ tự bài (B01..Bxx)', defaultDir: 'asc' },
+  { value: 'accuracy', label: '% Đúng', defaultDir: 'desc' },
+  { value: 'bestScore', label: 'Điểm cao nhất', defaultDir: 'desc' },
+  { value: 'attempts', label: 'Số lượt nộp', defaultDir: 'desc' },
+  { value: 'lastAttemptAt', label: 'Lần làm gần nhất', defaultDir: 'desc' },
+];
 
 const ROLE_LABELS: Record<
   SectionTeacherRole | 'owner',
@@ -109,9 +168,15 @@ export function SectionHubPage() {
   const [mode, setMode] = useState<AnalyticsModeFilter>('practice');
   const [overview, setOverview] =
     useState<TeacherAnalyticsOverviewResponse | null>(null);
+  const [sectionLessonStats, setSectionLessonStats] = useState<
+    LessonAnalyticsRow[]
+  >([]);
   const [studentStatus, setStudentStatus] =
     useState<AnalyticsStudentStatusFilter>('all');
   const [progressSearch, setProgressSearch] = useState('');
+  const [progressSortBy, setProgressSortBy] =
+    useState<AnalyticsStudentSortField>('accuracy');
+  const [progressSortDir, setProgressSortDir] = useState<SortDirection>('asc');
   const [progressPage, setProgressPage] = useState(1);
   const [studentsPageData, setStudentsPageData] =
     useState<TeacherAnalyticsStudentsResponse | null>(null);
@@ -119,6 +184,17 @@ export function SectionHubPage() {
     StudentAnalyticsRow[]
   >([]);
   const [loadingProgress, setLoadingProgress] = useState(false);
+
+  // Client-side sort for lesson breakdown & student detail modal
+  const [hubLessonSort, setHubLessonSort] = useState<{
+    sortBy: HubLessonSortField;
+    sortDir: SortDirection;
+  }>({ sortBy: 'lessonCode', sortDir: 'asc' });
+
+  const [detailLessonSort, setDetailLessonSort] = useState<{
+    sortBy: HubDetailLessonSortField;
+    sortDir: SortDirection;
+  }>({ sortBy: 'lessonCode', sortDir: 'asc' });
 
   // Student detail modal
   const [detailEmail, setDetailEmail] = useState<string | null>(null);
@@ -168,15 +244,18 @@ export function SectionHubPage() {
     if (!sectionId) return;
     setLoadingProgress(true);
     try {
-      const [ov, stuRes, atRiskRes, notStartedRes] = await Promise.all([
+      const [ov, lesRes, stuRes, atRiskRes, notStartedRes] = await Promise.all([
         dataService.getTeacherAnalyticsOverview({ sectionId, mode }),
+        dataService
+          .getTeacherAnalyticsLessons({ sectionId, mode })
+          .catch(() => ({ lessons: [] })),
         dataService.getTeacherAnalyticsStudents({
           sectionId,
           mode,
           status: studentStatus,
           search: progressSearch.trim() || undefined,
-          sortBy: 'accuracy',
-          sortDir: 'asc',
+          sortBy: progressSortBy,
+          sortDir: progressSortDir,
           page: progressPage,
           pageSize: 20,
         }),
@@ -196,6 +275,7 @@ export function SectionHubPage() {
         }),
       ]);
       setOverview(ov);
+      setSectionLessonStats(lesRes.lessons);
       setStudentsPageData(stuRes);
       setAttentionStudents(
         [...atRiskRes.items, ...notStartedRes.items].slice(0, 10),
@@ -205,7 +285,16 @@ export function SectionHubPage() {
     } finally {
       setLoadingProgress(false);
     }
-  }, [dataService, mode, progressPage, progressSearch, sectionId, studentStatus]);
+  }, [
+    dataService,
+    mode,
+    progressPage,
+    progressSearch,
+    progressSortBy,
+    progressSortDir,
+    sectionId,
+    studentStatus,
+  ]);
 
   useEffect(() => {
     void loadCore();
@@ -216,6 +305,70 @@ export function SectionHubPage() {
       void loadAnalytics();
     }
   }, [section, loadAnalytics]);
+
+  const handleToggleProgressSort = (
+    field: AnalyticsStudentSortField,
+    defaultDir: SortDirection = field === 'studentCode' || field === 'name' ? 'asc' : 'desc',
+  ) => {
+    const next = getNextSortState(
+      progressSortBy,
+      progressSortDir,
+      field,
+      defaultDir,
+    );
+    setProgressSortBy(next.sortBy);
+    setProgressSortDir(next.sortDir);
+    setProgressPage(1);
+  };
+
+  const sortedSectionLessons = useMemo(() => {
+    const source =
+      sectionLessonStats.length > 0
+        ? sectionLessonStats
+        : (overview?.attentionLessons ?? []);
+    return sortTableRows(source, {
+      sortBy: hubLessonSort.sortBy,
+      sortDir: hubLessonSort.sortDir,
+      getValue: (les, key) => {
+        switch (key) {
+          case 'lessonCode':
+            return `${les.courseCode}-${String(les.sortOrder).padStart(4, '0')}-${les.lessonCode}`;
+          case 'participationRate':
+            return les.participationRatePercent;
+          case 'attempts':
+            return les.submittedAttemptsCount;
+          case 'accuracy':
+            return les.weightedAccuracyPercent;
+          case 'avgBestScore':
+            return les.avgBestScorePercent;
+          case 'passRate':
+            return les.passRatePercent;
+        }
+      },
+    });
+  }, [sectionLessonStats, overview?.attentionLessons, hubLessonSort]);
+
+  const sortedDetailLessons = useMemo(() => {
+    const rows = detailData?.lessons ?? [];
+    return sortTableRows(rows, {
+      sortBy: detailLessonSort.sortBy,
+      sortDir: detailLessonSort.sortDir,
+      getValue: (les, key) => {
+        switch (key) {
+          case 'lessonCode':
+            return `${les.courseCode}-${String(les.sortOrder).padStart(4, '0')}-${les.lessonCode}`;
+          case 'attempts':
+            return les.submittedAttemptsCount;
+          case 'accuracy':
+            return les.weightedAccuracyPercent;
+          case 'bestScore':
+            return les.bestScorePercent;
+          case 'lastAttemptAt':
+            return les.lastAttemptAt;
+        }
+      },
+    });
+  }, [detailData?.lessons, detailLessonSort]);
 
   const openStudentDetail = async (email: string) => {
     setDetailEmail(email);
@@ -427,6 +580,8 @@ export function SectionHubPage() {
         mode,
         status: studentStatus,
         search: progressSearch.trim() || undefined,
+        sortBy: progressSortBy,
+        sortDir: progressSortDir,
         page: 1,
         pageSize: 100,
       });
@@ -490,7 +645,7 @@ export function SectionHubPage() {
     <AppShell
       compactMainPadding
       pageTitle={
-        section ? `${section.code} — Trung tâm LHP` : 'Trung tâm Lớp học phần'
+        section ? `${section.code} · Trung tâm LHP` : 'Trung tâm Lớp học phần'
       }
       mobileBackTo={
         user?.role === 'owner'
@@ -569,11 +724,11 @@ export function SectionHubPage() {
                       onChange={(e) =>
                         navigate(`/teacher/sections/${e.target.value}`)
                       }
-                      className="min-h-[40px] max-w-[138px] appearance-none truncate rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-1.5 pr-7 pl-2.5 text-xs font-semibold text-[#00443E] focus:border-[#00443E] focus:bg-white focus:outline-none sm:max-w-[240px]"
+                      className="min-h-[44px] max-w-[138px] appearance-none truncate rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-1.5 pr-7 pl-2.5 text-xs font-semibold text-[#00443E] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px] sm:max-w-[240px]"
                     >
                       {sections.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.code} — {s.name}
+                          {s.code} · {s.name}
                         </option>
                       ))}
                     </select>
@@ -595,7 +750,7 @@ export function SectionHubPage() {
                     aria-hidden="true"
                   />
                   <span>
-                    Chế độ <strong>Chỉ xem (Viewer)</strong> — chỉ theo dõi danh
+                    Chế độ <strong>Chỉ xem (Viewer)</strong>: chỉ theo dõi danh
                     sách SV và tiến độ, không thể thay đổi mở khóa hoặc duyệt
                     yêu cầu.
                   </span>
@@ -666,7 +821,7 @@ export function SectionHubPage() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors duration-100 whitespace-nowrap sm:text-sm ${
+                    className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors duration-100 whitespace-nowrap sm:min-h-[40px] sm:text-sm ${
                       active
                         ? 'bg-[#00443E] text-white'
                         : 'border border-[#BEC9C6]/80 bg-white text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
@@ -747,7 +902,7 @@ export function SectionHubPage() {
                       <span className="font-mono text-2xl font-bold leading-none tabular-nums text-[#602E19]">
                         {notStartedCount}
                       </span>
-                      <span className="truncate text-[11px] font-medium text-[#602E19]/85">
+                      <span className="truncate text-[11px] font-medium text-[#602E19]">
                         Lọc ngay
                       </span>
                     </div>
@@ -776,7 +931,7 @@ export function SectionHubPage() {
                       <span className="font-mono text-2xl font-bold leading-none tabular-nums text-[#A30E0E]">
                         {atRiskCount}
                       </span>
-                      <span className="truncate text-[11px] font-medium text-[#93000A]/85">
+                      <span className="truncate text-[11px] font-medium text-[#93000A]">
                         &lt;50% đúng
                       </span>
                     </div>
@@ -879,6 +1034,189 @@ export function SectionHubPage() {
                     )}
                   </section>
                 </div>
+
+                {/* Sortable Lesson Breakdown Table & Mobile Cards inside Overview Tab */}
+                {sortedSectionLessons.length > 0 ? (
+                  <section className="min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
+                    <h2 className="font-display text-sm font-bold text-[#191C1C]">
+                      Thống kê theo từng bài học ({sortedSectionLessons.length})
+                    </h2>
+
+                    <MobileSortBar
+                      className="mt-3"
+                      options={HUB_LESSON_SORT_OPTIONS}
+                      sortBy={hubLessonSort.sortBy}
+                      sortDir={hubLessonSort.sortDir}
+                      onSortChange={(nextBy, nextDir) =>
+                        setHubLessonSort({ sortBy: nextBy, sortDir: nextDir })
+                      }
+                    />
+
+                    {/* Mobile Cards */}
+                    <div className="mt-3 divide-y divide-[#ECEEED] md:hidden">
+                      {sortedSectionLessons.map((les) => (
+                        <div
+                          key={les.topicId}
+                          className="space-y-1.5 py-3 first:pt-1 last:pb-1"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="font-mono text-xs font-bold text-[#00443E]">
+                                {les.lessonCode}
+                              </span>
+                              <p className="text-xs font-semibold text-[#191C1C]">
+                                {les.lessonName}
+                              </p>
+                            </div>
+                            <span className="shrink-0 rounded-full bg-[#CAE5E0] px-2 py-0.5 font-mono text-xs font-bold tabular-nums text-[#00443E]">
+                              {les.weightedAccuracyPercent === null
+                                ? '—'
+                                : `${les.weightedAccuracyPercent}%`}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#3F4947] tabular-nums">
+                            Đã ôn: {les.participatedStudents}/{les.totalStudents} SV (
+                            {les.participationRatePercent}%) · {les.submittedAttemptsCount} lượt ·{' '}
+                            Cao nhất TB:{' '}
+                            {les.avgBestScorePercent === null
+                              ? '—'
+                              : `${les.avgBestScorePercent}%`}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Desktop Sortable Table */}
+                    <div className="mt-3 hidden overflow-x-auto md:block">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-[#BEC9C6]/70">
+                            <SortableTableHeader
+                              label="Bài học"
+                              sortKey="lessonCode"
+                              activeSortKey={hubLessonSort.sortBy}
+                              sortDir={hubLessonSort.sortDir}
+                              defaultDir="asc"
+                              align="left"
+                              className="pr-2"
+                              onSort={(key, defDir) =>
+                                setHubLessonSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="SV đã ôn"
+                              sortKey="participationRate"
+                              activeSortKey={hubLessonSort.sortBy}
+                              sortDir={hubLessonSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setHubLessonSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Lượt nộp"
+                              sortKey="attempts"
+                              activeSortKey={hubLessonSort.sortBy}
+                              sortDir={hubLessonSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setHubLessonSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="% Đúng"
+                              sortKey="accuracy"
+                              activeSortKey={hubLessonSort.sortBy}
+                              sortDir={hubLessonSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setHubLessonSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Cao nhất TB"
+                              sortKey="avgBestScore"
+                              activeSortKey={hubLessonSort.sortBy}
+                              sortDir={hubLessonSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setHubLessonSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Đạt ≥ 80%"
+                              sortKey="passRate"
+                              activeSortKey={hubLessonSort.sortBy}
+                              sortDir={hubLessonSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="pl-2"
+                              onSort={(key, defDir) =>
+                                setHubLessonSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#ECEEED]">
+                          {sortedSectionLessons.map((les) => (
+                            <tr key={les.topicId} className="hover:bg-[#F8FAF8]">
+                              <td className="py-2.5 pr-3">
+                                <span className="mr-2 rounded bg-[#F2F4F2] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#00443E]">
+                                  {les.lessonCode}
+                                </span>
+                                <span className="font-semibold text-[#191C1C]">
+                                  {les.lessonName}
+                                </span>
+                              </td>
+                              <td className="px-2 py-2.5 text-right font-mono tabular-nums">
+                                {les.participatedStudents}/{les.totalStudents} (
+                                {les.participationRatePercent}%)
+                              </td>
+                              <td className="px-2 py-2.5 text-right font-mono font-semibold tabular-nums">
+                                {les.submittedAttemptsCount}
+                              </td>
+                              <td className="px-2 py-2.5 text-right font-mono font-bold tabular-nums text-[#00443E]">
+                                {les.weightedAccuracyPercent === null
+                                  ? '—'
+                                  : `${les.weightedAccuracyPercent}%`}
+                              </td>
+                              <td className="px-2 py-2.5 text-right font-mono tabular-nums">
+                                {les.avgBestScorePercent === null
+                                  ? '—'
+                                  : `${les.avgBestScorePercent}%`}
+                              </td>
+                              <td className="py-2.5 pl-2 text-right font-mono font-semibold tabular-nums text-[#00443E]">
+                                {les.passRatePercent === null
+                                  ? '—'
+                                  : `${les.passRatePercent}%`}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                ) : null}
               </div>
             ) : null}
 
@@ -931,8 +1269,8 @@ export function SectionHubPage() {
                             }
                             title={
                               courseLocked
-                                ? `${les.lessonCode} — ${les.lessonName} (Đang khóa ở cấp Học phần)`
-                                : `${les.lessonCode} — ${les.lessonName}`
+                                ? `${les.lessonCode} · ${les.lessonName} (Đang khóa ở cấp Học phần)`
+                                : `${les.lessonCode} · ${les.lessonName}`
                             }
                             className={`flex min-h-[44px] min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors disabled:cursor-not-allowed sm:min-w-[148px] ${
                               courseLocked
@@ -958,7 +1296,7 @@ export function SectionHubPage() {
                                 <span className="block font-mono leading-tight">
                                   {les.lessonCode}
                                 </span>
-                                <span className="block truncate text-[11px] font-medium opacity-85 sm:max-w-[140px]">
+                                <span className="block truncate text-[11px] font-medium sm:max-w-[140px]">
                                   {courseLocked ? 'Khóa HP' : les.lessonName}
                                 </span>
                               </div>
@@ -983,10 +1321,11 @@ export function SectionHubPage() {
                       />
                       <input
                         type="search"
+                        aria-label="Tìm sinh viên trong danh sách lớp"
                         value={rosterSearch}
                         onChange={(e) => setRosterSearch(e.target.value)}
                         placeholder="Tìm theo tên, mã SV, email…"
-                        className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-2 pr-3 pl-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:text-sm"
+                        className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-2 pr-3 pl-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                       />
                     </div>
                   </div>
@@ -1128,7 +1467,7 @@ export function SectionHubPage() {
                                       onClick={() =>
                                         void handleResetStudentTopicUnlock(enr)
                                       }
-                                      className="inline-flex min-h-[40px] items-center rounded-md px-2 text-xs font-semibold text-[#00443E] underline disabled:opacity-50"
+                                      className="inline-flex min-h-[44px] items-center rounded-md px-2 text-xs font-semibold text-[#00443E] underline disabled:opacity-50 sm:min-h-[40px]"
                                     >
                                       Đặt lại theo LHP
                                     </button>
@@ -1197,7 +1536,7 @@ export function SectionHubPage() {
                                               {lockLabel}
                                             </span>
                                           ) : (
-                                            <span className="block truncate text-[10px] font-medium opacity-80">
+                                            <span className="block truncate text-[10px] font-medium">
                                               {unlocked ? 'Đang mở' : 'Đang khóa'}
                                             </span>
                                           )}
@@ -1232,7 +1571,11 @@ export function SectionHubPage() {
             {activeTab === 'progress' ? (
               <section className="min-w-0 space-y-4 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
                 <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  <div
+                    role="group"
+                    aria-label="Lọc theo chế độ làm bài"
+                    className="grid w-full grid-cols-3 gap-1 rounded-lg border border-[#BEC9C6]/70 bg-[#F2F4F2] p-1 sm:inline-flex sm:w-auto"
+                  >
                     {(
                       [
                         { id: 'practice', label: 'Ôn tập' },
@@ -1243,14 +1586,15 @@ export function SectionHubPage() {
                       <button
                         key={m.id}
                         type="button"
+                        aria-pressed={mode === m.id}
                         onClick={() => {
                           setMode(m.id);
                           setProgressPage(1);
                         }}
-                        className={`min-h-[40px] shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                        className={`min-h-[44px] rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors sm:min-h-[40px] ${
                           mode === m.id
-                            ? 'bg-[#00443E] text-white'
-                            : 'border border-[#BEC9C6] bg-[#F8FAF8] text-[#3F4947] hover:bg-[#F2F4F2]'
+                            ? 'bg-[#00443E] text-white shadow-xs'
+                            : 'text-[#3F4947] hover:bg-white/70 hover:text-[#191C1C]'
                         }`}
                       >
                         {m.label}
@@ -1290,7 +1634,7 @@ export function SectionHubPage() {
                           setStudentStatus(st.id);
                           setProgressPage(1);
                         }}
-                        className={`min-h-[40px] shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                        className={`min-h-[44px] shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors sm:min-h-[40px] ${
                           studentStatus === st.id
                             ? 'bg-[#CAE5E0] text-[#00443E]'
                             : 'bg-[#F2F4F2] text-[#3F4947] hover:bg-[#ECEEED]'
@@ -1313,13 +1657,14 @@ export function SectionHubPage() {
                     />
                     <input
                       type="search"
+                      aria-label="Tìm sinh viên trong bảng tiến độ"
                       value={progressSearch}
                       onChange={(e) => {
                         setProgressSearch(e.target.value);
                         setProgressPage(1);
                       }}
                       placeholder="Tìm sinh viên…"
-                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-2 pr-3 pl-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:text-sm"
+                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-2 pr-3 pl-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                     />
                   </div>
                 </div>
@@ -1333,17 +1678,96 @@ export function SectionHubPage() {
                   />
                 ) : (
                   <>
+                    <MobileSortBar
+                      options={HUB_STUDENT_SORT_OPTIONS}
+                      sortBy={progressSortBy}
+                      sortDir={progressSortDir}
+                      onSortChange={(nextBy, nextDir) => {
+                        setProgressSortBy(nextBy);
+                        setProgressSortDir(nextDir);
+                        setProgressPage(1);
+                      }}
+                    />
+
                     {/* Desktop Table */}
                     <div className="hidden overflow-x-auto md:block">
                       <table className="w-full text-left text-sm">
-                        <thead className="border-b border-[#BEC9C6]/70 text-xs font-semibold text-[#3F4947]">
+                        <thead className="border-b border-[#BEC9C6]/70">
                           <tr>
-                            <th className="py-2.5 pr-3">Sinh viên</th>
-                            <th className="px-3 py-2.5 text-right">Lượt nộp</th>
-                            <th className="px-3 py-2.5 text-right">% Đúng</th>
-                            <th className="px-3 py-2.5 text-right">Cao nhất</th>
-                            <th className="px-3 py-2.5">Trạng thái</th>
-                            <th className="py-2.5 pl-3 text-right">Chi tiết</th>
+                            <SortableTableHeader
+                              label="Sinh viên"
+                              sortKey={
+                                progressSortBy === 'name' ? 'name' : 'studentCode'
+                              }
+                              activeSortKey={progressSortBy}
+                              sortDir={progressSortDir}
+                              defaultDir="asc"
+                              align="left"
+                              className="pr-2"
+                              onSort={(key, defDir) =>
+                                handleToggleProgressSort(key, defDir)
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Lượt nộp"
+                              sortKey="attempts"
+                              activeSortKey={progressSortBy}
+                              sortDir={progressSortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                handleToggleProgressSort(key, defDir)
+                              }
+                            />
+                            <SortableTableHeader
+                              label="% Đúng"
+                              sortKey="accuracy"
+                              activeSortKey={progressSortBy}
+                              sortDir={progressSortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                handleToggleProgressSort(key, defDir)
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Cao nhất"
+                              sortKey="bestScore"
+                              activeSortKey={progressSortBy}
+                              sortDir={progressSortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                handleToggleProgressSort(key, defDir)
+                              }
+                            />
+                            <th
+                              scope="col"
+                              className="px-3 py-2 text-left text-xs font-medium text-[#3F4947]"
+                            >
+                              Trạng thái
+                            </th>
+                            <SortableTableHeader
+                              label="Gần nhất"
+                              sortKey="lastAttemptAt"
+                              activeSortKey={progressSortBy}
+                              sortDir={progressSortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                handleToggleProgressSort(key, defDir)
+                              }
+                            />
+                            <th
+                              scope="col"
+                              className="py-2 pl-2 text-right text-xs font-medium text-[#3F4947]"
+                            >
+                              Chi tiết
+                            </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#ECEEED]">
@@ -1378,6 +1802,11 @@ export function SectionHubPage() {
                                   >
                                     {badge.label}
                                   </span>
+                                </td>
+                                <td className="px-3 py-3 text-right font-mono text-xs text-[#3F4947] tabular-nums">
+                                  {row.lastAttemptAt
+                                    ? formatDateTimeVi(row.lastAttemptAt)
+                                    : '—'}
                                 </td>
                                 <td className="py-3 pl-3 text-right">
                                   <button
@@ -1551,6 +1980,7 @@ export function SectionHubPage() {
             ? `${detailData.student.studentCode} · ${detailData.student.email}`
             : undefined
         }
+        maxWidthClass="max-w-2xl"
         onClose={() => setDetailEmail(null)}
       >
         {loadingDetail ? (
@@ -1585,34 +2015,165 @@ export function SectionHubPage() {
                 </p>
               </div>
             </div>
-            <div className="max-h-72 space-y-2 overflow-y-auto">
-              {detailData.lessons.map((les) => (
-                <div
-                  key={les.topicId}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-[#ECEEED] px-3 py-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-[#191C1C]">
-                      <span className="font-mono text-[#00443E]">
-                        {les.lessonCode}
-                      </span>{' '}
-                      {les.lessonName}
-                    </p>
-                    <p className="text-[#3F4947] tabular-nums">
-                      {les.submittedAttemptsCount} lượt ·{' '}
-                      {les.lastAttemptAt
-                        ? formatDateTimeVi(les.lastAttemptAt)
-                        : 'Chưa làm'}
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-mono font-bold tabular-nums text-[#00443E]">
-                    {les.weightedAccuracyPercent === null
-                      ? '—'
-                      : `${les.weightedAccuracyPercent}%`}
-                  </span>
+
+            {sortedDetailLessons.length === 0 ? (
+              <p className="text-xs text-[#3F4947]">
+                Chưa có bài học nào trong phạm vi LHP của sinh viên này.
+              </p>
+            ) : (
+              <>
+                <MobileSortBar
+                  options={HUB_DETAIL_LESSON_SORT_OPTIONS}
+                  sortBy={detailLessonSort.sortBy}
+                  sortDir={detailLessonSort.sortDir}
+                  onSortChange={(nextBy, nextDir) =>
+                    setDetailLessonSort({ sortBy: nextBy, sortDir: nextDir })
+                  }
+                />
+
+                {/* Mobile Cards */}
+                <div className="max-h-72 space-y-2 overflow-y-auto md:hidden">
+                  {sortedDetailLessons.map((les) => (
+                    <div
+                      key={les.topicId}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[#ECEEED] px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[#191C1C]">
+                          <span className="font-mono text-[#00443E]">
+                            {les.lessonCode}
+                          </span>{' '}
+                          {les.lessonName}
+                        </p>
+                        <p className="text-[#3F4947] tabular-nums">
+                          {les.submittedAttemptsCount} lượt ·{' '}
+                          {les.lastAttemptAt
+                            ? formatDateTimeVi(les.lastAttemptAt)
+                            : 'Chưa làm'}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-mono font-bold tabular-nums text-[#00443E]">
+                        {les.weightedAccuracyPercent === null
+                          ? '—'
+                          : `${les.weightedAccuracyPercent}%`}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+
+                {/* Desktop Sortable Table */}
+                <div className="hidden max-h-72 overflow-x-auto overflow-y-auto md:block">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#BEC9C6]/70">
+                        <SortableTableHeader
+                          label="Bài học"
+                          sortKey="lessonCode"
+                          activeSortKey={detailLessonSort.sortBy}
+                          sortDir={detailLessonSort.sortDir}
+                          defaultDir="asc"
+                          align="left"
+                          className="pr-2"
+                          onSort={(key, defDir) =>
+                            setDetailLessonSort((prev) =>
+                              getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                            )
+                          }
+                        />
+                        <SortableTableHeader
+                          label="Lượt nộp"
+                          sortKey="attempts"
+                          activeSortKey={detailLessonSort.sortBy}
+                          sortDir={detailLessonSort.sortDir}
+                          defaultDir="desc"
+                          align="right"
+                          className="px-2"
+                          onSort={(key, defDir) =>
+                            setDetailLessonSort((prev) =>
+                              getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                            )
+                          }
+                        />
+                        <SortableTableHeader
+                          label="% Đúng"
+                          sortKey="accuracy"
+                          activeSortKey={detailLessonSort.sortBy}
+                          sortDir={detailLessonSort.sortDir}
+                          defaultDir="desc"
+                          align="right"
+                          className="px-2"
+                          onSort={(key, defDir) =>
+                            setDetailLessonSort((prev) =>
+                              getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                            )
+                          }
+                        />
+                        <SortableTableHeader
+                          label="Cao nhất"
+                          sortKey="bestScore"
+                          activeSortKey={detailLessonSort.sortBy}
+                          sortDir={detailLessonSort.sortDir}
+                          defaultDir="desc"
+                          align="right"
+                          className="px-2"
+                          onSort={(key, defDir) =>
+                            setDetailLessonSort((prev) =>
+                              getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                            )
+                          }
+                        />
+                        <SortableTableHeader
+                          label="Gần nhất"
+                          sortKey="lastAttemptAt"
+                          activeSortKey={detailLessonSort.sortBy}
+                          sortDir={detailLessonSort.sortDir}
+                          defaultDir="desc"
+                          align="right"
+                          className="pl-2"
+                          onSort={(key, defDir) =>
+                            setDetailLessonSort((prev) =>
+                              getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                            )
+                          }
+                        />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#ECEEED]">
+                      {sortedDetailLessons.map((les) => (
+                        <tr key={les.topicId} className="hover:bg-[#F8FAF8]">
+                          <td className="py-2.5 pr-2">
+                            <span className="mr-1.5 rounded bg-[#F2F4F2] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#00443E]">
+                              {les.lessonCode}
+                            </span>
+                            <span className="font-semibold text-[#191C1C]">
+                              {les.lessonName}
+                            </span>
+                          </td>
+                          <td className="px-2 py-2.5 text-right font-mono font-semibold tabular-nums">
+                            {les.submittedAttemptsCount}
+                          </td>
+                          <td className="px-2 py-2.5 text-right font-mono font-bold tabular-nums text-[#00443E]">
+                            {les.weightedAccuracyPercent === null
+                              ? '—'
+                              : `${les.weightedAccuracyPercent}%`}
+                          </td>
+                          <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[#191C1C]">
+                            {les.bestScorePercent === null
+                              ? '—'
+                              : `${les.bestScorePercent}%`}
+                          </td>
+                          <td className="py-2.5 pl-2 text-right font-mono text-[11px] text-[#3F4947] tabular-nums">
+                            {les.lastAttemptAt
+                              ? formatDateTimeVi(les.lastAttemptAt)
+                              : 'Chưa làm'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
         )}
       </ModalDialog>

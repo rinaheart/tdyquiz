@@ -196,7 +196,7 @@ export function CoursesLessonsTab() {
       setCPlannedCount('8');
       setCInstructor('');
       setSelectedCourseId(created.id);
-      setNotice(`Đã tạo Học phần ${created.code} — ${created.title}.`);
+      setNotice(`Đã tạo Học phần ${created.code} · ${created.title}.`);
       await loadCourses();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tạo Học phần.');
@@ -247,8 +247,8 @@ export function CoursesLessonsTab() {
       );
       setNotice(
         nextLocked
-          ? `Đã tạm khóa quyền truy cập bài ${lesson.lessonCode} — ${lesson.lessonName} trên toàn học phần.`
-          : `Đã mở quyền truy cập bài ${lesson.lessonCode} — ${lesson.lessonName}.`,
+          ? `Đã tạm khóa quyền truy cập bài ${lesson.lessonCode} · ${lesson.lessonName} trên toàn học phần.`
+          : `Đã mở quyền truy cập bài ${lesson.lessonCode} · ${lesson.lessonName}.`,
       );
       await loadCourses();
     } catch (err) {
@@ -311,7 +311,7 @@ export function CoursesLessonsTab() {
                     value={cCode}
                     onChange={(e) => setCCode(e.target.value)}
                     placeholder="DTH-THNCKH"
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base uppercase focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:min-h-[38px] sm:text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base uppercase focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[38px] sm:text-sm"
                     required
                   />
                 </div>
@@ -328,7 +328,7 @@ export function CoursesLessonsTab() {
                     value={cTitle}
                     onChange={(e) => setCTitle(e.target.value)}
                     placeholder="Dịch tễ học & THNCKH"
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:min-h-[38px] sm:text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[38px] sm:text-sm"
                     required
                   />
                 </div>
@@ -348,7 +348,7 @@ export function CoursesLessonsTab() {
                     max={99}
                     value={cPlannedCount}
                     onChange={(e) => setCPlannedCount(e.target.value)}
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:min-h-[38px] sm:text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[38px] sm:text-sm"
                   />
                 </div>
                 <div>
@@ -363,8 +363,8 @@ export function CoursesLessonsTab() {
                     type="text"
                     value={cInstructor}
                     onChange={(e) => setCInstructor(e.target.value)}
-                    placeholder="TS. Nguyễn Văn X"
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:min-h-[38px] sm:text-sm"
+                    placeholder="Học hàm/Học vị và họ tên giảng viên"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[38px] sm:text-sm"
                   />
                 </div>
               </div>
@@ -440,7 +440,7 @@ export function CoursesLessonsTab() {
                 <div>
                   <h2 className="flex items-center gap-2 text-base font-semibold text-[#191C1C]">
                     <BookOpen className="h-4 w-4 text-[#00443E]" aria-hidden="true" />
-                    Cấu trúc Bài học — {selectedCourse.code} ({selectedCourse.title})
+                    Cấu trúc Bài học · {selectedCourse.code} ({selectedCourse.title})
                   </h2>
                   <p className="mt-0.5 text-xs text-[#3F4947]">
                     Nhập mỗi dòng theo cú pháp <code className="font-mono">B01 - Tên bài học</code>. Hệ thống tự đồng bộ 1-1 với chủ đề làm bài để import JSON 11 cột.
@@ -458,7 +458,7 @@ export function CoursesLessonsTab() {
                 value={lessonText}
                 onChange={(e) => setLessonText(e.target.value)}
                 placeholder={'B01 - Đại cương Dịch tễ học\nB02 - Chỉ số đo lường bệnh tật\nB03 - Điều tra & Xử lý dịch'}
-                className="w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-3 font-mono text-xs text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 read-only:opacity-80"
+                className="w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] p-3 font-mono text-xs text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] read-only:opacity-80"
               />
 
               {parsedPreview.errors.length > 0 ? (

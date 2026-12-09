@@ -437,8 +437,8 @@ export function PendingAccessPage() {
                   required
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Nguyễn Minh Khôi"
-                  className="mt-1 min-h-[46px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3.5 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
+                  placeholder="Nhập họ và tên đầy đủ"
+                  className="mt-1 min-h-[46px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3.5 text-base text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                 />
               </div>
 
@@ -456,11 +456,11 @@ export function PendingAccessPage() {
                       name="requestedClassId"
                       value={selectedClassId}
                       onChange={(e) => setSelectedClassId(e.target.value)}
-                      className="min-h-[46px] w-full appearance-none rounded-lg border border-[#BEC9C6] bg-[#F2F4F2] pl-3.5 pr-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
+                      className="min-h-[46px] w-full appearance-none rounded-lg border border-[#BEC9C6] bg-[#F2F4F2] pl-3.5 pr-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                     >
                       {classes.map((cls) => (
                         <option key={cls.id} value={cls.id}>
-                          {cls.code} — {cls.name}
+                          {cls.code} · {cls.name}
                         </option>
                       ))}
                     </select>
@@ -486,7 +486,7 @@ export function PendingAccessPage() {
                     value={studentCode}
                     onChange={(e) => setStudentCode(e.target.value)}
                     placeholder="VD: YK24099"
-                    className="mt-1 min-h-[46px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3.5 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
+                    className="mt-1 min-h-[46px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3.5 font-mono text-base text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                   />
                 </div>
               </div>
@@ -505,7 +505,7 @@ export function PendingAccessPage() {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="VD: Học nhóm thực hành chiều thứ Tư…"
-                  className="mt-1 min-h-[68px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3.5 py-2.5 text-base text-[#191C1C] focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:text-sm"
+                  className="mt-1 min-h-[68px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3.5 py-2.5 text-base text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
                 />
               </div>
 

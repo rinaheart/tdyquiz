@@ -75,6 +75,7 @@ export function ResultPage() {
   const [flagNotice, setFlagNotice] = useState<string | null>(null);
 
   const jumpSheetRef = useRef<HTMLDivElement | null>(null);
+  const jumpSheetPrevFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!attemptId) return;
@@ -208,17 +209,58 @@ export function ResultPage() {
     handleStepQuestion,
   ]);
 
-  // Escape closes mobile jump sheet
+  // Focus trap + Escape closes mobile jump sheet
   useEffect(() => {
     if (!jumpSheetOpen) return;
+    jumpSheetPrevFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    const focusableSelector =
+      'a[href], button:not(:disabled), textarea:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+    const frame = window.requestAnimationFrame(() => {
+      const panel = jumpSheetRef.current;
+      if (!panel) return;
+      const firstFocusable = panel.querySelector<HTMLElement>(focusableSelector);
+      if (firstFocusable) {
+        firstFocusable.focus();
+      } else {
+        panel.focus();
+      }
+    });
+
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         setJumpSheetOpen(false);
+        return;
+      }
+
+      if (event.key === 'Tab' && jumpSheetRef.current) {
+        const focusables = Array.from(
+          jumpSheetRef.current.querySelectorAll<HTMLElement>(focusableSelector),
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', handleKey);
+      jumpSheetPrevFocusRef.current?.focus();
+    };
   }, [jumpSheetOpen]);
 
   const openFlagModal = (questionId: string, index: number) => {
@@ -396,7 +438,7 @@ export function ResultPage() {
                         type="button"
                         onClick={() => setSummaryExpanded((prev) => !prev)}
                         aria-expanded={summaryExpanded}
-                        className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-lg border border-[#BEC9C6]/70 bg-[#F8FAF8] px-2.5 text-xs font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] whitespace-nowrap"
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg border border-[#BEC9C6]/70 bg-[#F8FAF8] px-3 text-xs font-semibold text-[#191C1C] transition-colors duration-100 hover:bg-[#F2F4F2] whitespace-nowrap"
                       >
                         <span>{summaryExpanded ? 'Thu gọn' : 'Chi tiết'}</span>
                         {summaryExpanded ? (
@@ -523,7 +565,7 @@ export function ResultPage() {
                                 ? '/catalog?mode=exam'
                                 : `/topic/${result.topicId}`
                             }
-                            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] sm:flex-initial sm:text-sm"
+                            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] sm:flex-initial sm:text-sm"
                           >
                             {isExamMode ? (
                               <PlusCircle
@@ -549,7 +591,7 @@ export function ResultPage() {
                                 ? '/history'
                                 : '/catalog?mode=practice'
                             }
-                            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6]/75 bg-[#F2F4F2] px-4 py-2 text-xs font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#ECEEED] sm:flex-initial sm:text-sm"
+                            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6]/75 bg-[#F2F4F2] px-4 py-2 text-xs font-semibold text-[#00443E] transition-colors duration-100 hover:bg-[#ECEEED] sm:flex-initial sm:text-sm"
                           >
                             <span>
                               {isExamMode ? 'Về lịch sử' : 'Về khóa học'}
@@ -608,7 +650,7 @@ export function ResultPage() {
                             type="button"
                             onClick={() => handleSelectFilter(chip.id)}
                             aria-pressed={active}
-                            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold tabular-nums transition-colors duration-100 whitespace-nowrap sm:px-3 sm:text-xs ${
+                            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold tabular-nums transition-colors duration-100 whitespace-nowrap sm:px-3 sm:text-xs ${
                               active
                                 ? 'border-[#00443E] bg-[#00443E] text-white'
                                 : 'border-[#BEC9C6]/75 bg-white text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
@@ -852,7 +894,7 @@ export function ResultPage() {
                                 flaggedQuestionIds.has(
                                   activeItem.questionId,
                                 ) ? (
-                                  <span className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#F2F4F2] px-3 py-1.5 text-xs font-medium text-[#00443E]">
+                                  <span className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#F2F4F2] px-3 py-1.5 text-xs font-medium text-[#00443E]">
                                     <CheckCircle2
                                       className="h-3.5 w-3.5"
                                       aria-hidden="true"
@@ -869,7 +911,7 @@ export function ResultPage() {
                                       )
                                     }
                                     data-testid="student-report-flag-btn"
-                                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#3F4947] transition-colors hover:bg-[#FFF3EE] hover:text-[#602E19]"
+                                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#3F4947] transition-colors hover:bg-[#FFF3EE] hover:text-[#602E19]"
                                   >
                                     <Flag
                                       className="h-3.5 w-3.5"
@@ -932,7 +974,7 @@ export function ResultPage() {
                           <button
                             type="button"
                             onClick={() => handleSelectFilter('all')}
-                            className="mt-4 inline-flex min-h-[40px] items-center justify-center rounded-lg bg-[#00443E] px-4 text-xs font-semibold text-white hover:bg-[#0B5D56]"
+                            className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#00443E] px-4 text-xs font-semibold text-white hover:bg-[#0B5D56]"
                           >
                             Xem tất cả ({result.totalQuestions})
                           </button>
@@ -1114,7 +1156,7 @@ export function ResultPage() {
                             type="button"
                             onClick={() => setJumpSheetOpen(false)}
                             aria-label="Đóng bảng câu hỏi"
-                            className="flex h-10 w-10 items-center justify-center rounded-full text-[#3F4947] hover:bg-[#F2F4F2]"
+                            className="flex h-11 w-11 items-center justify-center rounded-full text-[#3F4947] hover:bg-[#F2F4F2]"
                           >
                             <X className="h-5 w-5" aria-hidden="true" />
                           </button>
@@ -1220,7 +1262,7 @@ export function ResultPage() {
               onChange={(e) =>
                 setFlagReason(e.target.value as QuestionFlagReasonCode)
               }
-              className="mt-1 min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E]"
             >
               {STUDENT_FLAG_REASONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -1244,7 +1286,7 @@ export function ResultPage() {
               value={flagNote}
               onChange={(e) => setFlagNote(e.target.value)}
               placeholder="VD: Theo giáo trình trang 42, phương án B mới chính xác..."
-              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20"
+              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E]"
             />
           </div>
 
@@ -1265,14 +1307,14 @@ export function ResultPage() {
             <button
               type="button"
               onClick={() => setFlagTarget(null)}
-              className="inline-flex min-h-[42px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={flagSubmitting}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#602E19] px-4 py-2 text-sm font-semibold text-white hover:bg-[#602E19]/90 disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#602E19] px-4 py-2 text-sm font-semibold text-white hover:bg-[#602E19]/90 disabled:opacity-60"
             >
               <Flag className="h-4 w-4" aria-hidden="true" />
               {flagSubmitting ? 'Đang gửi…' : 'Gửi báo lỗi'}

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowDownUp,
   BookOpen,
   ChevronRight,
   Download,
@@ -18,6 +17,11 @@ import { buildAnalyticsStudentsCsv } from '../../../shared/domain/analytics';
 import { useAppServices } from '../../app/providers';
 import { ModalDialog } from '../../components/common/ModalDialog';
 import { PaginationControls } from '../../components/common/PaginationBar';
+import {
+  MobileSortBar,
+  type MobileSortOption,
+  SortableTableHeader,
+} from '../../components/common/SortableTableHeader';
 import {
   DemoModeBanner,
   EmptyState,
@@ -38,8 +42,115 @@ import type {
   TeacherAnalyticsStudentsResponse,
 } from '../../types/domain';
 import { formatDateTimeVi } from '../../utils/format';
+import {
+  getNextSortState,
+  type SortDirection,
+  sortTableRows,
+} from '../../utils/tableSort';
 
 type AnalyticsTab = 'courses' | 'sections' | 'classes' | 'students';
+
+type CourseSortField =
+  | 'courseCode'
+  | 'sectionsCount'
+  | 'participationRate'
+  | 'attempts'
+  | 'accuracy'
+  | 'avgBestScore'
+  | 'passRate';
+
+type LessonSortField =
+  | 'lessonCode'
+  | 'participationRate'
+  | 'attempts'
+  | 'correctAnswers'
+  | 'accuracy'
+  | 'avgBestScore'
+  | 'passRate';
+
+type SectionSortField =
+  | 'sectionCode'
+  | 'participationRate'
+  | 'notStarted'
+  | 'avgAttempts'
+  | 'accuracy'
+  | 'avgBestScore'
+  | 'atRisk';
+
+type StudentClassSortField =
+  | 'classCode'
+  | 'participationRate'
+  | 'notStarted'
+  | 'attempts'
+  | 'accuracy'
+  | 'avgBestScore'
+  | 'atRisk';
+
+type DetailLessonSortField =
+  | 'lessonCode'
+  | 'attempts'
+  | 'accuracy'
+  | 'bestScore'
+  | 'lastAttemptAt';
+
+const COURSE_SORT_OPTIONS: ReadonlyArray<MobileSortOption<CourseSortField>> = [
+  { value: 'courseCode', label: 'Mã học phần', defaultDir: 'asc' },
+  { value: 'accuracy', label: '% Đúng (tổng câu)', defaultDir: 'desc' },
+  { value: 'participationRate', label: 'Tỷ lệ SV tham gia', defaultDir: 'desc' },
+  { value: 'attempts', label: 'Số lượt nộp', defaultDir: 'desc' },
+  { value: 'avgBestScore', label: 'Điểm cao nhất TB', defaultDir: 'desc' },
+  { value: 'passRate', label: 'Tỷ lệ đạt', defaultDir: 'desc' },
+];
+
+const LESSON_SORT_OPTIONS: ReadonlyArray<MobileSortOption<LessonSortField>> = [
+  { value: 'lessonCode', label: 'Thứ tự bài học (B01..Bxx)', defaultDir: 'asc' },
+  { value: 'accuracy', label: '% Đúng (tổng câu)', defaultDir: 'desc' },
+  { value: 'participationRate', label: 'SV đã ôn', defaultDir: 'desc' },
+  { value: 'attempts', label: 'Lượt nộp', defaultDir: 'desc' },
+  { value: 'avgBestScore', label: 'Cao nhất TB', defaultDir: 'desc' },
+  { value: 'passRate', label: 'Tỷ lệ đạt ≥ 80%', defaultDir: 'desc' },
+];
+
+const SECTION_SORT_OPTIONS: ReadonlyArray<MobileSortOption<SectionSortField>> = [
+  { value: 'sectionCode', label: 'Mã Lớp học phần', defaultDir: 'asc' },
+  { value: 'accuracy', label: '% Đúng (tổng câu)', defaultDir: 'desc' },
+  { value: 'participationRate', label: 'Tỷ lệ đã ôn', defaultDir: 'desc' },
+  { value: 'notStarted', label: 'SV chưa ôn', defaultDir: 'desc' },
+  { value: 'atRisk', label: 'SV cần chú ý', defaultDir: 'desc' },
+  { value: 'avgAttempts', label: 'TB lượt/SV', defaultDir: 'desc' },
+  { value: 'avgBestScore', label: 'Cao nhất TB', defaultDir: 'desc' },
+];
+
+const CLASS_SORT_OPTIONS: ReadonlyArray<MobileSortOption<StudentClassSortField>> = [
+  { value: 'classCode', label: 'Mã Lớp sinh viên', defaultDir: 'asc' },
+  { value: 'accuracy', label: '% Đúng (tổng câu)', defaultDir: 'desc' },
+  { value: 'participationRate', label: 'Tỷ lệ đã ôn', defaultDir: 'desc' },
+  { value: 'notStarted', label: 'SV chưa ôn', defaultDir: 'desc' },
+  { value: 'attempts', label: 'Số lượt nộp', defaultDir: 'desc' },
+  { value: 'atRisk', label: 'SV cần chú ý', defaultDir: 'desc' },
+  { value: 'avgBestScore', label: 'Cao nhất TB', defaultDir: 'desc' },
+];
+
+const STUDENT_SORT_OPTIONS: ReadonlyArray<
+  MobileSortOption<AnalyticsStudentSortField>
+> = [
+  { value: 'accuracy', label: '% Đúng (tổng câu)', defaultDir: 'desc' },
+  { value: 'bestScore', label: 'Điểm cao nhất', defaultDir: 'desc' },
+  { value: 'attempts', label: 'Số lượt nộp', defaultDir: 'desc' },
+  { value: 'studentCode', label: 'Mã sinh viên (MSSV)', defaultDir: 'asc' },
+  { value: 'name', label: 'Họ và tên', defaultDir: 'asc' },
+  { value: 'lastAttemptAt', label: 'Lần làm gần nhất', defaultDir: 'desc' },
+];
+
+const DETAIL_LESSON_SORT_OPTIONS: ReadonlyArray<
+  MobileSortOption<DetailLessonSortField>
+> = [
+  { value: 'lessonCode', label: 'Thứ tự bài (B01..Bxx)', defaultDir: 'asc' },
+  { value: 'accuracy', label: '% Đúng', defaultDir: 'desc' },
+  { value: 'bestScore', label: 'Điểm cao nhất', defaultDir: 'desc' },
+  { value: 'attempts', label: 'Số lượt nộp', defaultDir: 'desc' },
+  { value: 'lastAttemptAt', label: 'Lần làm gần nhất', defaultDir: 'desc' },
+];
 
 const MODE_OPTIONS: Array<{ value: AnalyticsModeFilter; label: string }> = [
   { value: 'practice', label: 'Ôn tập' },
@@ -137,12 +248,38 @@ export function TeacherAnalyticsPage() {
   const [loadingOverview, setLoadingOverview] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
 
-  // Students tab state
+  // Client-side sort states for summary tables (0 extra D1 queries)
+  const [courseSort, setCourseSort] = useState<{
+    sortBy: CourseSortField;
+    sortDir: SortDirection;
+  }>({ sortBy: 'courseCode', sortDir: 'asc' });
+
+  const [lessonSort, setLessonSort] = useState<{
+    sortBy: LessonSortField;
+    sortDir: SortDirection;
+  }>({ sortBy: 'lessonCode', sortDir: 'asc' });
+
+  const [sectionSort, setSectionSort] = useState<{
+    sortBy: SectionSortField;
+    sortDir: SortDirection;
+  }>({ sortBy: 'sectionCode', sortDir: 'asc' });
+
+  const [classSort, setClassSort] = useState<{
+    sortBy: StudentClassSortField;
+    sortDir: SortDirection;
+  }>({ sortBy: 'classCode', sortDir: 'asc' });
+
+  const [detailLessonSort, setDetailLessonSort] = useState<{
+    sortBy: DetailLessonSortField;
+    sortDir: SortDirection;
+  }>({ sortBy: 'lessonCode', sortDir: 'asc' });
+
+  // Students tab state (server-side sort)
   const [studentStatus, setStudentStatus] = useState<AnalyticsStudentStatusFilter>('all');
   const [studentSearch, setStudentSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [sortBy, setSortBy] = useState<AnalyticsStudentSortField>('accuracy');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [studentPage, setStudentPage] = useState(1);
   const [studentsData, setStudentsData] = useState<TeacherAnalyticsStudentsResponse | null>(
     null,
@@ -237,7 +374,6 @@ export function TeacherAnalyticsPage() {
 
   const handleCourseChange = (nextCourseId: string) => {
     setCourseId(nextCourseId);
-    // Reset section if it does not belong to the newly chosen course
     if (nextCourseId && sectionId && overview) {
       const sec = overview.filterOptions.sections.find((s) => s.id === sectionId);
       if (sec && sec.courseId !== nextCourseId) {
@@ -289,15 +425,140 @@ export function TeacherAnalyticsPage() {
     }
   };
 
-  const handleToggleSort = (field: AnalyticsStudentSortField) => {
-    if (sortBy === field) {
-      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortBy(field);
-      setSortDir(field === 'studentCode' || field === 'name' ? 'asc' : 'desc');
-    }
+  const handleToggleStudentSort = (
+    field: AnalyticsStudentSortField,
+    defaultDir: SortDirection = field === 'studentCode' || field === 'name' ? 'asc' : 'desc',
+  ) => {
+    const next = getNextSortState(sortBy, sortDir, field, defaultDir);
+    setSortBy(next.sortBy);
+    setSortDir(next.sortDir);
     setStudentPage(1);
   };
+
+  const sortedByCourse = useMemo(() => {
+    const rows = overview?.byCourse ?? [];
+    return sortTableRows(rows, {
+      sortBy: courseSort.sortBy,
+      sortDir: courseSort.sortDir,
+      getValue: (c, key) => {
+        switch (key) {
+          case 'courseCode':
+            return `${c.courseCode} ${c.courseTitle}`;
+          case 'sectionsCount':
+            return c.sectionsCount;
+          case 'participationRate':
+            return c.participationRatePercent;
+          case 'attempts':
+            return c.submittedAttemptsCount;
+          case 'accuracy':
+            return c.weightedAccuracyPercent;
+          case 'avgBestScore':
+            return c.avgBestScorePercent;
+          case 'passRate':
+            return c.passRatePercent;
+        }
+      },
+    });
+  }, [overview?.byCourse, courseSort]);
+
+  const sortedLessons = useMemo(() => {
+    return sortTableRows(lessons, {
+      sortBy: lessonSort.sortBy,
+      sortDir: lessonSort.sortDir,
+      getValue: (les, key) => {
+        switch (key) {
+          case 'lessonCode':
+            return `${les.courseCode}-${String(les.sortOrder).padStart(4, '0')}-${les.lessonCode}`;
+          case 'participationRate':
+            return les.participationRatePercent;
+          case 'attempts':
+            return les.submittedAttemptsCount;
+          case 'correctAnswers':
+            return les.totalCorrectAnswers;
+          case 'accuracy':
+            return les.weightedAccuracyPercent;
+          case 'avgBestScore':
+            return les.avgBestScorePercent;
+          case 'passRate':
+            return les.passRatePercent;
+        }
+      },
+    });
+  }, [lessons, lessonSort]);
+
+  const sortedBySection = useMemo(() => {
+    const rows = overview?.bySection ?? [];
+    return sortTableRows(rows, {
+      sortBy: sectionSort.sortBy,
+      sortDir: sectionSort.sortDir,
+      getValue: (sec, key) => {
+        switch (key) {
+          case 'sectionCode':
+            return `${sec.sectionCode} ${sec.sectionName}`;
+          case 'participationRate':
+            return sec.participationRatePercent;
+          case 'notStarted':
+            return sec.notStartedStudents;
+          case 'avgAttempts':
+            return sec.avgAttemptsPerStudent;
+          case 'accuracy':
+            return sec.weightedAccuracyPercent;
+          case 'avgBestScore':
+            return sec.avgBestScorePercent;
+          case 'atRisk':
+            return sec.atRiskStudentsCount;
+        }
+      },
+    });
+  }, [overview?.bySection, sectionSort]);
+
+  const sortedByStudentClass = useMemo(() => {
+    const rows = overview?.byStudentClass ?? [];
+    return sortTableRows(rows, {
+      sortBy: classSort.sortBy,
+      sortDir: classSort.sortDir,
+      getValue: (sc, key) => {
+        switch (key) {
+          case 'classCode':
+            return `${sc.studentClassCode} ${sc.studentClassName}`;
+          case 'participationRate':
+            return sc.participationRatePercent;
+          case 'notStarted':
+            return sc.notStartedStudents;
+          case 'attempts':
+            return sc.submittedAttemptsCount;
+          case 'accuracy':
+            return sc.weightedAccuracyPercent;
+          case 'avgBestScore':
+            return sc.avgBestScorePercent;
+          case 'atRisk':
+            return sc.atRiskStudentsCount;
+        }
+      },
+    });
+  }, [overview?.byStudentClass, classSort]);
+
+  const sortedDetailLessons = useMemo(() => {
+    const rows = studentDetail?.lessons ?? [];
+    return sortTableRows(rows, {
+      sortBy: detailLessonSort.sortBy,
+      sortDir: detailLessonSort.sortDir,
+      getValue: (les, key) => {
+        switch (key) {
+          case 'lessonCode':
+            return `${les.courseCode}-${String(les.sortOrder).padStart(4, '0')}-${les.lessonCode}`;
+          case 'attempts':
+            return les.submittedAttemptsCount;
+          case 'accuracy':
+            return les.weightedAccuracyPercent;
+          case 'bestScore':
+            return les.bestScorePercent;
+          case 'lastAttemptAt':
+            return les.lastAttemptAt;
+        }
+      },
+    });
+  }, [studentDetail?.lessons, detailLessonSort]);
 
   const handleExportCsv = async () => {
     if (exportingCsv) return;
@@ -522,7 +783,7 @@ export function TeacherAnalyticsPage() {
                 <option value="">Tất cả Học phần</option>
                 {(overview?.filterOptions.courses ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.code} — {c.title}
+                    {c.code} · {c.title}
                   </option>
                 ))}
               </select>
@@ -536,7 +797,7 @@ export function TeacherAnalyticsPage() {
                 <option value="">Tất cả LHP</option>
                 {availableSections.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
+                    {s.code} · {s.name}
                   </option>
                 ))}
               </select>
@@ -550,7 +811,7 @@ export function TeacherAnalyticsPage() {
                 <option value="">Tất cả Lớp SV</option>
                 {(overview?.filterOptions.studentClasses ?? []).map((sc) => (
                   <option key={sc.id} value={sc.id}>
-                    {sc.code} — {sc.name}
+                    {sc.code} · {sc.name}
                   </option>
                 ))}
               </select>
@@ -770,8 +1031,18 @@ export function TeacherAnalyticsPage() {
                     </div>
                   ) : (
                     <>
+                      <MobileSortBar
+                        className="mt-3"
+                        options={COURSE_SORT_OPTIONS}
+                        sortBy={courseSort.sortBy}
+                        sortDir={courseSort.sortDir}
+                        onSortChange={(nextBy, nextDir) =>
+                          setCourseSort({ sortBy: nextBy, sortDir: nextDir })
+                        }
+                      />
+
                       <div className="mt-3 divide-y divide-[#ECEEED] md:hidden">
-                        {overview.byCourse.map((c) => {
+                        {sortedByCourse.map((c) => {
                           const tone = getAccuracyTone(c.weightedAccuracyPercent);
                           return (
                             <div key={c.courseId} className="space-y-2 py-3.5 first:pt-1 last:pb-1">
@@ -809,18 +1080,109 @@ export function TeacherAnalyticsPage() {
                       <div className="mt-3 hidden overflow-x-auto md:block">
                         <table className="w-full border-collapse text-left text-xs">
                           <thead>
-                            <tr className="border-b border-[#BEC9C6]/70 text-[11px] font-semibold uppercase tracking-wide text-[#3F4947]">
-                              <th className="py-2.5 pr-3">Học phần</th>
-                              <th className="px-3 py-2.5 text-right">LHP / Bài</th>
-                              <th className="px-3 py-2.5 text-right">SV tham gia</th>
-                              <th className="px-3 py-2.5 text-right">Lượt nộp</th>
-                              <th className="px-3 py-2.5 text-right">% Đúng (tổng câu)</th>
-                              <th className="px-3 py-2.5 text-right">Điểm cao nhất TB</th>
-                              <th className="py-2.5 pl-3 text-right">Tỷ lệ đạt</th>
+                            <tr className="border-b border-[#BEC9C6]/70">
+                              <SortableTableHeader
+                                label="Học phần"
+                                sortKey="courseCode"
+                                activeSortKey={courseSort.sortBy}
+                                sortDir={courseSort.sortDir}
+                                defaultDir="asc"
+                                align="left"
+                                className="pr-2"
+                                onSort={(key, defDir) =>
+                                  setCourseSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="LHP / Bài"
+                                sortKey="sectionsCount"
+                                activeSortKey={courseSort.sortBy}
+                                sortDir={courseSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="px-2"
+                                onSort={(key, defDir) =>
+                                  setCourseSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="SV tham gia"
+                                sortKey="participationRate"
+                                activeSortKey={courseSort.sortBy}
+                                sortDir={courseSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="px-2"
+                                onSort={(key, defDir) =>
+                                  setCourseSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="Lượt nộp"
+                                sortKey="attempts"
+                                activeSortKey={courseSort.sortBy}
+                                sortDir={courseSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="px-2"
+                                onSort={(key, defDir) =>
+                                  setCourseSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="% Đúng (tổng câu)"
+                                sortKey="accuracy"
+                                activeSortKey={courseSort.sortBy}
+                                sortDir={courseSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="px-2"
+                                onSort={(key, defDir) =>
+                                  setCourseSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="Điểm cao nhất TB"
+                                sortKey="avgBestScore"
+                                activeSortKey={courseSort.sortBy}
+                                sortDir={courseSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="px-2"
+                                onSort={(key, defDir) =>
+                                  setCourseSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="Tỷ lệ đạt"
+                                sortKey="passRate"
+                                activeSortKey={courseSort.sortBy}
+                                sortDir={courseSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="pl-2"
+                                onSort={(key, defDir) =>
+                                  setCourseSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#ECEEED]">
-                            {overview.byCourse.map((c) => {
+                            {sortedByCourse.map((c) => {
                               const tone = getAccuracyTone(c.weightedAccuracyPercent);
                               return (
                                 <tr key={c.courseId} className="hover:bg-[#F8FAF8]">
@@ -880,8 +1242,18 @@ export function TeacherAnalyticsPage() {
                     </p>
                   ) : (
                     <>
+                      <MobileSortBar
+                        className="mt-3"
+                        options={LESSON_SORT_OPTIONS}
+                        sortBy={lessonSort.sortBy}
+                        sortDir={lessonSort.sortDir}
+                        onSortChange={(nextBy, nextDir) =>
+                          setLessonSort({ sortBy: nextBy, sortDir: nextDir })
+                        }
+                      />
+
                       <div className="mt-3 divide-y divide-[#ECEEED] md:hidden">
-                        {lessons.map((les) => {
+                        {sortedLessons.map((les) => {
                           const tone = getAccuracyTone(les.weightedAccuracyPercent);
                           return (
                             <div key={les.topicId} className="space-y-1.5 py-3 first:pt-1 last:pb-1">
@@ -913,18 +1285,109 @@ export function TeacherAnalyticsPage() {
                       <div className="mt-3 hidden overflow-x-auto md:block">
                         <table className="w-full border-collapse text-left text-xs">
                           <thead>
-                            <tr className="border-b border-[#BEC9C6]/70 text-[11px] font-semibold uppercase tracking-wide text-[#3F4947]">
-                              <th className="py-2.5 pr-3">Bài học</th>
-                              <th className="px-3 py-2.5 text-right">SV đã ôn</th>
-                              <th className="px-3 py-2.5 text-right">Lượt nộp</th>
-                              <th className="px-3 py-2.5 text-right">Câu đúng / Tổng</th>
-                              <th className="px-3 py-2.5 text-right">% Đúng (tổng câu)</th>
-                              <th className="px-3 py-2.5 text-right">Cao nhất TB</th>
-                              <th className="py-2.5 pl-3 text-right">Đạt ≥ 80%</th>
+                            <tr className="border-b border-[#BEC9C6]/70">
+                              <SortableTableHeader
+                                label="Bài học"
+                                sortKey="lessonCode"
+                                activeSortKey={lessonSort.sortBy}
+                                sortDir={lessonSort.sortDir}
+                                defaultDir="asc"
+                                align="left"
+                                className="pr-2"
+                                onSort={(key, defDir) =>
+                                  setLessonSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="SV đã ôn"
+                                sortKey="participationRate"
+                                activeSortKey={lessonSort.sortBy}
+                                sortDir={lessonSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="px-2"
+                                onSort={(key, defDir) =>
+                                  setLessonSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="Lượt nộp"
+                                sortKey="attempts"
+                                activeSortKey={lessonSort.sortBy}
+                                sortDir={lessonSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="px-2"
+                                onSort={(key, defDir) =>
+                                  setLessonSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="Câu đúng / Tổng"
+                                sortKey="correctAnswers"
+                                activeSortKey={lessonSort.sortBy}
+                                sortDir={lessonSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="px-2"
+                                onSort={(key, defDir) =>
+                                  setLessonSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="% Đúng (tổng câu)"
+                                sortKey="accuracy"
+                                activeSortKey={lessonSort.sortBy}
+                                sortDir={lessonSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="px-2"
+                                onSort={(key, defDir) =>
+                                  setLessonSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="Cao nhất TB"
+                                sortKey="avgBestScore"
+                                activeSortKey={lessonSort.sortBy}
+                                sortDir={lessonSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="px-2"
+                                onSort={(key, defDir) =>
+                                  setLessonSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
+                              <SortableTableHeader
+                                label="Đạt ≥ 80%"
+                                sortKey="passRate"
+                                activeSortKey={lessonSort.sortBy}
+                                sortDir={lessonSort.sortDir}
+                                defaultDir="desc"
+                                align="right"
+                                className="pl-2"
+                                onSort={(key, defDir) =>
+                                  setLessonSort((prev) =>
+                                    getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                  )
+                                }
+                              />
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#ECEEED]">
-                            {lessons.map((les) => {
+                            {sortedLessons.map((les) => {
                               const tone = getAccuracyTone(les.weightedAccuracyPercent);
                               return (
                                 <tr key={les.topicId} className="hover:bg-[#F8FAF8]">
@@ -988,8 +1451,18 @@ export function TeacherAnalyticsPage() {
                   </div>
                 ) : (
                   <>
+                    <MobileSortBar
+                      className="mt-3"
+                      options={SECTION_SORT_OPTIONS}
+                      sortBy={sectionSort.sortBy}
+                      sortDir={sectionSort.sortDir}
+                      onSortChange={(nextBy, nextDir) =>
+                        setSectionSort({ sortBy: nextBy, sortDir: nextDir })
+                      }
+                    />
+
                     <div className="mt-3 divide-y divide-[#ECEEED] md:hidden">
-                      {overview.bySection.map((sec) => {
+                      {sortedBySection.map((sec) => {
                         const tone = getAccuracyTone(sec.weightedAccuracyPercent);
                         return (
                           <div key={sec.sectionId} className="space-y-2 py-3.5 first:pt-1 last:pb-1">
@@ -1032,19 +1505,115 @@ export function TeacherAnalyticsPage() {
                     <div className="mt-3 hidden overflow-x-auto md:block">
                       <table className="w-full border-collapse text-left text-xs">
                         <thead>
-                          <tr className="border-b border-[#BEC9C6]/70 text-[11px] font-semibold uppercase tracking-wide text-[#3F4947]">
-                            <th className="py-2.5 pr-3">Lớp học phần</th>
-                            <th className="px-3 py-2.5 text-right">Đã ôn / Sĩ số</th>
-                            <th className="px-3 py-2.5 text-right">Chưa ôn</th>
-                            <th className="px-3 py-2.5 text-right">TB lượt/SV</th>
-                            <th className="px-3 py-2.5 text-right">% Đúng (tổng câu)</th>
-                            <th className="px-3 py-2.5 text-right">Cao nhất TB</th>
-                            <th className="px-3 py-2.5 text-right">Đạt / Cần chú ý</th>
-                            <th className="py-2.5 pl-3 text-right">Chi tiết</th>
+                          <tr className="border-b border-[#BEC9C6]/70">
+                            <SortableTableHeader
+                              label="Lớp học phần"
+                              sortKey="sectionCode"
+                              activeSortKey={sectionSort.sortBy}
+                              sortDir={sectionSort.sortDir}
+                              defaultDir="asc"
+                              align="left"
+                              className="pr-2"
+                              onSort={(key, defDir) =>
+                                setSectionSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Đã ôn / Sĩ số"
+                              sortKey="participationRate"
+                              activeSortKey={sectionSort.sortBy}
+                              sortDir={sectionSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setSectionSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Chưa ôn"
+                              sortKey="notStarted"
+                              activeSortKey={sectionSort.sortBy}
+                              sortDir={sectionSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setSectionSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="TB lượt/SV"
+                              sortKey="avgAttempts"
+                              activeSortKey={sectionSort.sortBy}
+                              sortDir={sectionSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setSectionSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="% Đúng (tổng câu)"
+                              sortKey="accuracy"
+                              activeSortKey={sectionSort.sortBy}
+                              sortDir={sectionSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setSectionSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Cao nhất TB"
+                              sortKey="avgBestScore"
+                              activeSortKey={sectionSort.sortBy}
+                              sortDir={sectionSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setSectionSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Đạt / Cần chú ý"
+                              sortKey="atRisk"
+                              activeSortKey={sectionSort.sortBy}
+                              sortDir={sectionSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setSectionSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <th
+                              scope="col"
+                              className="py-2 pl-2 text-right text-xs font-medium text-[#3F4947]"
+                            >
+                              Chi tiết
+                            </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#ECEEED]">
-                          {overview.bySection.map((sec) => {
+                          {sortedBySection.map((sec) => {
                             const tone = getAccuracyTone(sec.weightedAccuracyPercent);
                             return (
                               <tr key={sec.sectionId} className="hover:bg-[#F8FAF8]">
@@ -1127,8 +1696,18 @@ export function TeacherAnalyticsPage() {
                   </div>
                 ) : (
                   <>
+                    <MobileSortBar
+                      className="mt-3"
+                      options={CLASS_SORT_OPTIONS}
+                      sortBy={classSort.sortBy}
+                      sortDir={classSort.sortDir}
+                      onSortChange={(nextBy, nextDir) =>
+                        setClassSort({ sortBy: nextBy, sortDir: nextDir })
+                      }
+                    />
+
                     <div className="mt-3 divide-y divide-[#ECEEED] md:hidden">
-                      {overview.byStudentClass.map((sc) => {
+                      {sortedByStudentClass.map((sc) => {
                         const tone = getAccuracyTone(sc.weightedAccuracyPercent);
                         return (
                           <div
@@ -1163,18 +1742,109 @@ export function TeacherAnalyticsPage() {
                     <div className="mt-3 hidden overflow-x-auto md:block">
                       <table className="w-full border-collapse text-left text-xs">
                         <thead>
-                          <tr className="border-b border-[#BEC9C6]/70 text-[11px] font-semibold uppercase tracking-wide text-[#3F4947]">
-                            <th className="py-2.5 pr-3">Lớp sinh viên</th>
-                            <th className="px-3 py-2.5 text-right">Đã ôn / Sĩ số</th>
-                            <th className="px-3 py-2.5 text-right">Chưa ôn</th>
-                            <th className="px-3 py-2.5 text-right">Lượt nộp</th>
-                            <th className="px-3 py-2.5 text-right">% Đúng (tổng câu)</th>
-                            <th className="px-3 py-2.5 text-right">Cao nhất TB</th>
-                            <th className="py-2.5 pl-3 text-right">Đạt / Cần chú ý</th>
+                          <tr className="border-b border-[#BEC9C6]/70">
+                            <SortableTableHeader
+                              label="Lớp sinh viên"
+                              sortKey="classCode"
+                              activeSortKey={classSort.sortBy}
+                              sortDir={classSort.sortDir}
+                              defaultDir="asc"
+                              align="left"
+                              className="pr-2"
+                              onSort={(key, defDir) =>
+                                setClassSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Đã ôn / Sĩ số"
+                              sortKey="participationRate"
+                              activeSortKey={classSort.sortBy}
+                              sortDir={classSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setClassSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Chưa ôn"
+                              sortKey="notStarted"
+                              activeSortKey={classSort.sortBy}
+                              sortDir={classSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setClassSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Lượt nộp"
+                              sortKey="attempts"
+                              activeSortKey={classSort.sortBy}
+                              sortDir={classSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setClassSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="% Đúng (tổng câu)"
+                              sortKey="accuracy"
+                              activeSortKey={classSort.sortBy}
+                              sortDir={classSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setClassSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Cao nhất TB"
+                              sortKey="avgBestScore"
+                              activeSortKey={classSort.sortBy}
+                              sortDir={classSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                setClassSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Đạt / Cần chú ý"
+                              sortKey="atRisk"
+                              activeSortKey={classSort.sortBy}
+                              sortDir={classSort.sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="pl-2"
+                              onSort={(key, defDir) =>
+                                setClassSort((prev) =>
+                                  getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                                )
+                              }
+                            />
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#ECEEED]">
-                          {overview.byStudentClass.map((sc) => {
+                          {sortedByStudentClass.map((sc) => {
                             const tone = getAccuracyTone(sc.weightedAccuracyPercent);
                             return (
                               <tr key={sc.studentClassId} className="hover:bg-[#F8FAF8]">
@@ -1264,7 +1934,7 @@ export function TeacherAnalyticsPage() {
                             setStudentStatus(st.id);
                             setStudentPage(1);
                           }}
-                          className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-[36px] ${
+                          className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-[36px] ${
                             active
                               ? 'bg-[#00443E] text-white'
                               : 'border border-[#BEC9C6]/80 bg-[#F8FAF8] text-[#3F4947] hover:bg-[#F2F4F2]'
@@ -1287,7 +1957,7 @@ export function TeacherAnalyticsPage() {
                       onChange={(e) => setStudentSearch(e.target.value)}
                       placeholder="Tìm MSSV, họ tên, email…"
                       aria-label="Tìm kiếm sinh viên"
-                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] pr-3 pl-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:min-h-[40px] sm:text-xs"
+                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] pr-3 pl-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px] sm:text-xs"
                     />
                   </div>
                 </div>
@@ -1301,6 +1971,17 @@ export function TeacherAnalyticsPage() {
                   />
                 ) : (
                   <>
+                    <MobileSortBar
+                      options={STUDENT_SORT_OPTIONS}
+                      sortBy={sortBy}
+                      sortDir={sortDir}
+                      onSortChange={(nextBy, nextDir) => {
+                        setSortBy(nextBy);
+                        setSortDir(nextDir);
+                        setStudentPage(1);
+                      }}
+                    />
+
                     {/* Mobile 3-Line Student Cards (Zero horizontal table scrolling) */}
                     <div className="space-y-2.5 md:hidden">
                       {studentsData.items.map((stu) => {
@@ -1365,60 +2046,85 @@ export function TeacherAnalyticsPage() {
                     <div className="hidden overflow-x-auto md:block">
                       <table className="w-full border-collapse text-left text-xs">
                         <thead>
-                          <tr className="border-b border-[#BEC9C6]/70 text-[11px] font-semibold uppercase tracking-wide text-[#3F4947]">
-                            <th className="py-2.5 pr-3">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSort('studentCode')}
-                                className="inline-flex items-center gap-1 hover:text-[#00443E]"
-                              >
-                                <span>Sinh viên</span>
-                                <ArrowDownUp className="h-3 w-3" aria-hidden="true" />
-                              </button>
+                          <tr className="border-b border-[#BEC9C6]/70">
+                            <SortableTableHeader
+                              label="Sinh viên"
+                              sortKey={sortBy === 'name' ? 'name' : 'studentCode'}
+                              activeSortKey={sortBy}
+                              sortDir={sortDir}
+                              defaultDir="asc"
+                              align="left"
+                              className="pr-2"
+                              onSort={(key, defDir) =>
+                                handleToggleStudentSort(key, defDir)
+                              }
+                            />
+                            <th
+                              scope="col"
+                              className="px-3 py-2 text-left text-xs font-medium text-[#3F4947]"
+                            >
+                              Lớp SV / LHP
                             </th>
-                            <th className="px-3 py-2.5">Lớp SV / LHP</th>
-                            <th className="px-3 py-2.5 text-right">Bài đã ôn</th>
-                            <th className="px-3 py-2.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSort('attempts')}
-                                className="inline-flex items-center gap-1 hover:text-[#00443E]"
-                              >
-                                <span>Lượt nộp</span>
-                                <ArrowDownUp className="h-3 w-3" aria-hidden="true" />
-                              </button>
+                            <th
+                              scope="col"
+                              className="px-3 py-2 text-right text-xs font-medium text-[#3F4947]"
+                            >
+                              Bài đã ôn
                             </th>
-                            <th className="px-3 py-2.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSort('accuracy')}
-                                className="inline-flex items-center gap-1 hover:text-[#00443E]"
-                              >
-                                <span>% Đúng (tổng câu)</span>
-                                <ArrowDownUp className="h-3 w-3" aria-hidden="true" />
-                              </button>
+                            <SortableTableHeader
+                              label="Lượt nộp"
+                              sortKey="attempts"
+                              activeSortKey={sortBy}
+                              sortDir={sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                handleToggleStudentSort(key, defDir)
+                              }
+                            />
+                            <SortableTableHeader
+                              label="% Đúng (tổng câu)"
+                              sortKey="accuracy"
+                              activeSortKey={sortBy}
+                              sortDir={sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                handleToggleStudentSort(key, defDir)
+                              }
+                            />
+                            <SortableTableHeader
+                              label="Cao nhất"
+                              sortKey="bestScore"
+                              activeSortKey={sortBy}
+                              sortDir={sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="px-2"
+                              onSort={(key, defDir) =>
+                                handleToggleStudentSort(key, defDir)
+                              }
+                            />
+                            <th
+                              scope="col"
+                              className="px-3 py-2 text-left text-xs font-medium text-[#3F4947]"
+                            >
+                              Trạng thái
                             </th>
-                            <th className="px-3 py-2.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSort('bestScore')}
-                                className="inline-flex items-center gap-1 hover:text-[#00443E]"
-                              >
-                                <span>Cao nhất</span>
-                                <ArrowDownUp className="h-3 w-3" aria-hidden="true" />
-                              </button>
-                            </th>
-                            <th className="px-3 py-2.5">Trạng thái</th>
-                            <th className="py-2.5 pl-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSort('lastAttemptAt')}
-                                className="inline-flex items-center gap-1 hover:text-[#00443E]"
-                              >
-                                <span>Gần nhất</span>
-                                <ArrowDownUp className="h-3 w-3" aria-hidden="true" />
-                              </button>
-                            </th>
+                            <SortableTableHeader
+                              label="Gần nhất"
+                              sortKey="lastAttemptAt"
+                              activeSortKey={sortBy}
+                              sortDir={sortDir}
+                              defaultDir="desc"
+                              align="right"
+                              className="pl-2"
+                              onSort={(key, defDir) =>
+                                handleToggleStudentSort(key, defDir)
+                              }
+                            />
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#ECEEED]">
@@ -1562,38 +2268,165 @@ export function TeacherAnalyticsPage() {
                 Chưa có bài học nào trong phạm vi LHP của sinh viên này.
               </p>
             ) : (
-              <div className="max-h-[52vh] divide-y divide-[#ECEEED] overflow-y-auto overscroll-contain pr-1">
-                {studentDetail.lessons.map((les) => {
-                  const tone = getAccuracyTone(les.weightedAccuracyPercent);
-                  return (
-                    <div
-                      key={les.topicId}
-                      className="flex items-center justify-between gap-3 py-2.5"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="shrink-0 whitespace-nowrap rounded bg-[#F2F4F2] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#00443E]">
-                            {les.courseCode} · {les.lessonCode}
-                          </span>
-                          <p className="truncate text-xs font-semibold text-[#191C1C]">
-                            {les.lessonName}
+              <>
+                <MobileSortBar
+                  options={DETAIL_LESSON_SORT_OPTIONS}
+                  sortBy={detailLessonSort.sortBy}
+                  sortDir={detailLessonSort.sortDir}
+                  onSortChange={(nextBy, nextDir) =>
+                    setDetailLessonSort({ sortBy: nextBy, sortDir: nextDir })
+                  }
+                />
+
+                {/* Mobile lesson list */}
+                <div className="max-h-[48vh] divide-y divide-[#ECEEED] overflow-y-auto overscroll-contain pr-1 md:hidden">
+                  {sortedDetailLessons.map((les) => {
+                    const tone = getAccuracyTone(les.weightedAccuracyPercent);
+                    return (
+                      <div
+                        key={les.topicId}
+                        className="flex items-center justify-between gap-3 py-2.5"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="shrink-0 whitespace-nowrap rounded bg-[#F2F4F2] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#00443E]">
+                              {les.courseCode} · {les.lessonCode}
+                            </span>
+                            <p className="truncate text-xs font-semibold text-[#191C1C]">
+                              {les.lessonName}
+                            </p>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-[#3F4947] tabular-nums">
+                            {les.submittedAttemptsCount > 0
+                              ? `${les.submittedAttemptsCount} lượt · ${les.totalCorrectAnswers}/${les.totalQuestionsAnswered} câu đúng · Cao nhất: ${formatPercentText(les.bestScorePercent)}`
+                              : 'Chưa ôn bài này'}
                           </p>
                         </div>
-                        <p className="mt-0.5 text-[11px] text-[#3F4947] tabular-nums">
-                          {les.submittedAttemptsCount > 0
-                            ? `${les.submittedAttemptsCount} lượt · ${les.totalCorrectAnswers}/${les.totalQuestionsAnswered} câu đúng · Cao nhất: ${formatPercentText(les.bestScorePercent)}`
-                            : 'Chưa ôn bài này'}
-                        </p>
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${tone.pillClass}`}
+                        >
+                          {formatPercentText(les.weightedAccuracyPercent)}
+                        </span>
                       </div>
-                      <span
-                        className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${tone.pillClass}`}
-                      >
-                        {formatPercentText(les.weightedAccuracyPercent)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop lesson table */}
+                <div className="hidden max-h-[52vh] overflow-x-auto overflow-y-auto overscroll-contain md:block">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#BEC9C6]/70">
+                        <SortableTableHeader
+                          label="Bài học"
+                          sortKey="lessonCode"
+                          activeSortKey={detailLessonSort.sortBy}
+                          sortDir={detailLessonSort.sortDir}
+                          defaultDir="asc"
+                          align="left"
+                          className="pr-2"
+                          onSort={(key, defDir) =>
+                            setDetailLessonSort((prev) =>
+                              getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                            )
+                          }
+                        />
+                        <SortableTableHeader
+                          label="Lượt nộp"
+                          sortKey="attempts"
+                          activeSortKey={detailLessonSort.sortBy}
+                          sortDir={detailLessonSort.sortDir}
+                          defaultDir="desc"
+                          align="right"
+                          className="px-2"
+                          onSort={(key, defDir) =>
+                            setDetailLessonSort((prev) =>
+                              getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                            )
+                          }
+                        />
+                        <SortableTableHeader
+                          label="% Đúng"
+                          sortKey="accuracy"
+                          activeSortKey={detailLessonSort.sortBy}
+                          sortDir={detailLessonSort.sortDir}
+                          defaultDir="desc"
+                          align="right"
+                          className="px-2"
+                          onSort={(key, defDir) =>
+                            setDetailLessonSort((prev) =>
+                              getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                            )
+                          }
+                        />
+                        <SortableTableHeader
+                          label="Cao nhất"
+                          sortKey="bestScore"
+                          activeSortKey={detailLessonSort.sortBy}
+                          sortDir={detailLessonSort.sortDir}
+                          defaultDir="desc"
+                          align="right"
+                          className="px-2"
+                          onSort={(key, defDir) =>
+                            setDetailLessonSort((prev) =>
+                              getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                            )
+                          }
+                        />
+                        <SortableTableHeader
+                          label="Gần nhất"
+                          sortKey="lastAttemptAt"
+                          activeSortKey={detailLessonSort.sortBy}
+                          sortDir={detailLessonSort.sortDir}
+                          defaultDir="desc"
+                          align="right"
+                          className="pl-2"
+                          onSort={(key, defDir) =>
+                            setDetailLessonSort((prev) =>
+                              getNextSortState(prev.sortBy, prev.sortDir, key, defDir),
+                            )
+                          }
+                        />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#ECEEED]">
+                      {sortedDetailLessons.map((les) => {
+                        const tone = getAccuracyTone(les.weightedAccuracyPercent);
+                        return (
+                          <tr key={les.topicId} className="hover:bg-[#F8FAF8]">
+                            <td className="py-2.5 pr-2">
+                              <div className="flex items-center gap-2">
+                                <span className="shrink-0 whitespace-nowrap rounded bg-[#F2F4F2] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#00443E]">
+                                  {les.courseCode} · {les.lessonCode}
+                                </span>
+                                <span className="font-semibold text-[#191C1C]">
+                                  {les.lessonName}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-2 py-2.5 text-right font-mono font-semibold tabular-nums">
+                              {les.submittedAttemptsCount}
+                            </td>
+                            <td className="px-2 py-2.5 text-right">
+                              <span
+                                className={`inline-flex rounded-full px-2 py-0.5 font-mono text-xs font-bold tabular-nums ${tone.pillClass}`}
+                              >
+                                {formatPercentText(les.weightedAccuracyPercent)}
+                              </span>
+                            </td>
+                            <td className="px-2 py-2.5 text-right font-mono font-semibold tabular-nums text-[#191C1C]">
+                              {formatPercentText(les.bestScorePercent)}
+                            </td>
+                            <td className="py-2.5 pl-2 text-right font-mono text-[11px] text-[#3F4947] tabular-nums">
+                              {les.lastAttemptAt ? formatDateTimeVi(les.lastAttemptAt) : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         ) : null}
@@ -1627,7 +2460,7 @@ export function TeacherAnalyticsPage() {
                       setMode(opt.value);
                       setStudentPage(1);
                     }}
-                    className={`min-h-[40px] rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`min-h-[44px] rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
                       active
                         ? 'bg-[#00443E] text-white shadow-xs'
                         : 'text-[#3F4947] hover:text-[#191C1C]'
@@ -1651,12 +2484,12 @@ export function TeacherAnalyticsPage() {
               id="analytics-mobile-course"
               value={courseId}
               onChange={(e) => handleCourseChange(e.target.value)}
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
             >
               <option value="">Tất cả Học phần</option>
               {(overview?.filterOptions.courses ?? []).map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.code} — {c.title}
+                  {c.code} · {c.title}
                 </option>
               ))}
             </select>
@@ -1673,12 +2506,12 @@ export function TeacherAnalyticsPage() {
               id="analytics-mobile-section"
               value={sectionId}
               onChange={(e) => handleSectionChange(e.target.value)}
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
             >
               <option value="">Tất cả Lớp học phần</option>
               {availableSections.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.code} — {s.name}
+                  {s.code} · {s.name}
                 </option>
               ))}
             </select>
@@ -1696,12 +2529,12 @@ export function TeacherAnalyticsPage() {
                 id="analytics-mobile-class"
                 value={studentClassId}
                 onChange={(e) => handleClassChange(e.target.value)}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               >
                 <option value="">Tất cả Lớp SV</option>
                 {(overview?.filterOptions.studentClasses ?? []).map((sc) => (
                   <option key={sc.id} value={sc.id}>
-                    {sc.code} — {sc.name}
+                    {sc.code} · {sc.name}
                   </option>
                 ))}
               </select>
@@ -1722,7 +2555,7 @@ export function TeacherAnalyticsPage() {
                   setDays(v === '7' ? 7 : v === '30' ? 30 : null);
                   setStudentPage(1);
                 }}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:text-sm"
+                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-base font-medium text-[#191C1C] focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:text-sm"
               >
                 {DAYS_OPTIONS.map((d) => (
                   <option key={d.value} value={d.value}>

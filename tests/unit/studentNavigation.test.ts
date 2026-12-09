@@ -220,3 +220,58 @@ test('LoginPage aligns with Stitch mobile_chung_01 & desktop_chung_01 sign-in la
     false,
   );
 });
+
+test('APP_VERSION follows v[yyyyMMdd]-[HHmm] format from a single source and is rendered in LoginPage and AccountPage', async () => {
+  const { APP_VERSION, isValidAppVersion } = await import('../../shared/version');
+  const frontendReExport = await import('../../src/constants/version');
+
+  assert.equal(isValidAppVersion(APP_VERSION), true);
+  assert.match(APP_VERSION, /^v\d{8}-\d{4}$/);
+  assert.equal(frontendReExport.APP_VERSION, APP_VERSION);
+
+  const loginSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/LoginPage.tsx'),
+    'utf8',
+  );
+  const accountSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/student/AccountPage.tsx'),
+    'utf8',
+  );
+
+  assert.equal(loginSource.includes('APP_VERSION'), true);
+  assert.equal(loginSource.includes('data-testid="app-version-info"'), true);
+  assert.equal(accountSource.includes('APP_VERSION'), true);
+  assert.equal(accountSource.includes('data-testid="app-version-info"'), true);
+});
+
+test('User avatar uses TdyUserAvatar matching TdyQuizLogo concentric double-ring SVG style and h-9 w-9 dimensions', () => {
+  const logoSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/common/TdyQuizLogo.tsx'),
+    'utf8',
+  );
+  const appShellSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/layout/AppShell.tsx'),
+    'utf8',
+  );
+  const accountSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/student/AccountPage.tsx'),
+    'utf8',
+  );
+
+  assert.equal(logoSource.includes('export function TdyUserAvatar'), true);
+  assert.equal(appShellSource.includes('TdyUserAvatar'), true);
+  assert.equal(accountSource.includes('TdyUserAvatar'), true);
+  assert.equal(
+    appShellSource.includes('border-2 border-[#00443E] bg-transparent'),
+    false,
+  );
+  assert.equal(
+    accountSource.includes('border-2 border-[#00443E] bg-transparent'),
+    false,
+  );
+  assert.equal(appShellSource.includes('data-testid="demo-mode-badge-desktop"'), true);
+  assert.equal(appShellSource.includes('data-testid="demo-mode-badge-mobile"'), true);
+  assert.equal(appShellSource.includes('Demo Mode'), true);
+});
+
+

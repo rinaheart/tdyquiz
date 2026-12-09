@@ -191,7 +191,7 @@ export function CourseSectionsTab({
       setSecName('');
       setSecSize('32');
       setSelectedSectionId(created.id);
-      setNotice(`Đã tạo Lớp học phần ${created.code} — ${created.name}.`);
+      setNotice(`Đã tạo Lớp học phần ${created.code} · ${created.name}.`);
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tạo Lớp học phần.');
@@ -492,7 +492,7 @@ export function CourseSectionsTab({
                     value={secCode}
                     onChange={(e) => setSecCode(e.target.value)}
                     placeholder="LHP-DTH-N1"
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base uppercase focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:min-h-[40px] sm:text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base uppercase focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px] sm:text-sm"
                     required
                   />
                 </div>
@@ -512,7 +512,7 @@ export function CourseSectionsTab({
                     max={10000}
                     value={secSize}
                     onChange={(e) => setSecSize(e.target.value)}
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:min-h-[40px] sm:text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px] sm:text-sm"
                     required
                   />
                 </div>
@@ -531,7 +531,7 @@ export function CourseSectionsTab({
                   value={secName}
                   onChange={(e) => setSecName(e.target.value)}
                   placeholder="Dịch tễ học & THNCKH - Nhóm 1"
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:min-h-[40px] sm:text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] px-3 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px] sm:text-sm"
                   required
                 />
               </div>
@@ -547,13 +547,13 @@ export function CourseSectionsTab({
                   name="courseId"
                   value={secCourseId}
                   onChange={(e) => setSecCourseId(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base focus:border-[#00443E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/20 sm:min-h-[40px] sm:text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px] sm:text-sm"
                   required
                 >
                   <option value="">-- Chọn Học phần --</option>
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.code} — {c.title}
+                      {c.code} · {c.title}
                     </option>
                   ))}
                 </select>
@@ -663,7 +663,7 @@ export function CourseSectionsTab({
               <div className="flex flex-wrap items-start justify-between gap-2.5">
                 <div className="min-w-0 flex-1">
                   <h2 className="text-sm font-semibold leading-snug text-[#191C1C] text-balance sm:text-base">
-                    {selectedSection.code} — {selectedSection.name}
+                    {selectedSection.code} · {selectedSection.name}
                   </h2>
                   <p className="mt-0.5 text-xs leading-snug text-[#3F4947] text-pretty">
                     Học phần: <strong>{selectedSection.courseCode}</strong> ({selectedSection.courseTitle})
@@ -1336,11 +1336,11 @@ export function CourseSectionsTab({
               name="sourceClassId"
               value={sourceClassId}
               onChange={(e) => setSourceClassId(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base focus:border-[#00443E] focus:outline-none focus:ring-2 focus:ring-[#00443E]/20 sm:min-h-[40px] sm:text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 text-base focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E] sm:min-h-[40px] sm:text-sm"
             >
               {studentClasses.map((sc) => (
                 <option key={sc.id} value={sc.id}>
-                  {sc.code} — {sc.name} ({sc.accountCount} SV)
+                  {sc.code} · {sc.name} ({sc.accountCount} SV)
                 </option>
               ))}
             </select>
@@ -1355,7 +1355,7 @@ export function CourseSectionsTab({
                 return (
                   <label
                     key={m.id}
-                    className="flex min-h-[40px] cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-xs hover:bg-[#F8FAF8]"
+                    className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-xs hover:bg-[#F8FAF8] sm:min-h-[40px]"
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <input
@@ -1415,7 +1415,7 @@ export function CourseSectionsTab({
         title="Xác nhận xóa Lớp học phần?"
         description={
           pendingDeleteSection
-            ? `Thao tác này sẽ xóa Lớp học phần ${pendingDeleteSection.code} — ${pendingDeleteSection.name} và danh sách ghi danh liên quan.`
+            ? `Thao tác này sẽ xóa Lớp học phần ${pendingDeleteSection.code} · ${pendingDeleteSection.name} và danh sách ghi danh liên quan.`
             : ''
         }
         confirmLabel="Xóa LHP"

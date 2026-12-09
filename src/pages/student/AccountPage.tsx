@@ -18,7 +18,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
 import { PWAInstallButton } from '../../components/common/PWAInstallButton';
 import { ErrorState, LoadingState } from '../../components/common/StateViews';
+import { TdyUserAvatar } from '../../components/common/TdyQuizLogo';
 import { AppShell } from '../../components/layout/AppShell';
+import { APP_VERSION } from '../../constants/version';
 import type {
   AttemptHistoryRow,
   Course,
@@ -205,33 +207,36 @@ export function AccountPage() {
               aria-label="Thông tin tài khoản"
               className="min-w-0 rounded-xl border border-[#BEC9C6]/75 bg-white p-4 sm:p-5"
             >
-              <div className="flex items-center gap-3.5">
-                <div className="relative shrink-0">
-                  <div
-                    role="img"
-                    aria-label={`Ảnh đại diện ${user?.displayName ?? 'Tài khoản'}`}
-                    className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#00443E] bg-transparent font-display text-lg font-bold text-[#00443E] sm:h-16 sm:w-16 sm:text-xl"
-                  >
-                    <span aria-hidden="true">{avatarInitial}</span>
-                  </div>
-                  <span
-                    className="absolute right-0 bottom-0 flex h-5 w-5 items-center justify-center rounded-full border border-[#BEC9C6]/70 bg-white text-[#00443E]"
-                    title="Tài khoản đã xác thực"
-                  >
-                    <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
+              <div className="flex items-center gap-3">
+                <div
+                  role="img"
+                  aria-label={`Ảnh đại diện ${user?.displayName ?? 'Tài khoản'}`}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center"
+                >
+                  <TdyUserAvatar
+                    initial={avatarInitial}
+                    className="h-9 w-9 shrink-0"
+                  />
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <h2 className="truncate font-display text-lg font-bold tracking-tight text-[#191C1C]">
-                    {user?.displayName ?? 'Tài khoản TdyQuiz'}
-                  </h2>
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="truncate font-display text-lg font-bold tracking-tight text-[#191C1C]">
+                      {user?.displayName ?? 'Tài khoản TdyQuiz'}
+                    </h2>
+                    <span
+                      className="inline-flex shrink-0 items-center text-[#0B5D56]"
+                      title="Tài khoản đã xác thực"
+                    >
+                      <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  </div>
                   <p className="mt-0.5 truncate font-mono text-xs text-[#3F4947]">
                     {user?.email}
                   </p>
                   <p className="mt-0.5 text-xs font-medium text-[#00443E]">
                     {roleLabel}
-                    {isDemoMode ? ' · Demo' : ' · Google Workspace'}
+                    {!isDemoMode ? ' · Google Workspace' : ''}
                   </p>
                 </div>
               </div>
@@ -482,6 +487,12 @@ export function AccountPage() {
                     {signingOut ? 'Đang đăng xuất…' : 'Đăng xuất tài khoản'}
                   </span>
                 </button>
+                <p
+                  data-testid="app-version-info"
+                  className="pt-1 text-center font-mono text-[11px] text-[#3F4947] tabular-nums"
+                >
+                  TdyQuiz · Phiên bản {APP_VERSION}
+                </p>
               </div>
             </section>
           </div>

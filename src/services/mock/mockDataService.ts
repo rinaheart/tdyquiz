@@ -1017,7 +1017,7 @@ export class MockDataService implements IDataService {
     const firstUnlockedThreshold =
       unlockedLookups[0]?.topic.defaultPassThresholdPercent ?? 80;
     const examTopicId = `topic-course-exam-${course.id}`;
-    const examTitle = `Đề kiểm tra tổng hợp — ${course.title}`;
+    const examTitle = `Đề kiểm tra tổng hợp · ${course.title}`;
     const syntheticLookup: TopicLookup = {
       course,
       chapterTitle: 'Đề kiểm tra tổng hợp học phần',

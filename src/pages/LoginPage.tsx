@@ -16,6 +16,7 @@ import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { PWAInstallButton } from '../components/common/PWAInstallButton';
 import { DemoModeBanner } from '../components/common/StateViews';
 import { TdyQuizLogo } from '../components/common/TdyQuizLogo';
+import { APP_VERSION } from '../constants/version';
 import { DEMO_QUICK_ACCOUNTS } from '../data/seed/users';
 import { detectInAppBrowser } from '../services/production/firebaseClient';
 import type { AuthSession } from '../types/domain';
@@ -463,6 +464,13 @@ export function LoginPage() {
             <div className="flex justify-center empty:hidden">
               <PWAInstallButton variant="outline" />
             </div>
+
+            <p
+              data-testid="app-version-info"
+              className="text-center font-mono text-[11px] text-[#3F4947] tabular-nums"
+            >
+              TdyQuiz · {APP_VERSION}
+            </p>
           </main>
         </div>
       ) : (
@@ -513,7 +521,7 @@ export function LoginPage() {
                     onChange={(e) => setCustomEmail(e.target.value)}
                     placeholder="ten@gmail.com hoặc sv@campus.edu.vn"
                     autoComplete="email"
-                    className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6]/85 bg-[#F8FAF8] px-3.5 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00443E]/25 md:text-sm"
+                    className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6]/85 bg-[#F8FAF8] px-3.5 py-2 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus-visible:outline-2 focus-visible:outline-[#00443E] md:text-sm"
                   />
                 </div>
 
@@ -579,7 +587,7 @@ export function LoginPage() {
                           >
                             {account.statusLabel}
                           </span>
-                          <span aria-hidden="true"> — </span>
+                          <span aria-hidden="true"> · </span>
                           <span>{account.description}</span>
                         </p>
                       </div>
@@ -600,7 +608,7 @@ export function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setResetOpen(true)}
-                  className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full border border-[#BEC9C6]/85 bg-white px-4 py-1.5 text-xs font-semibold text-[#3F4947] transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F2F4F2] hover:text-[#191C1C] focus-visible:outline-2 focus-visible:outline-[#00443E]"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-[#BEC9C6]/85 bg-white px-4 py-1.5 text-xs font-semibold text-[#3F4947] transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F2F4F2] hover:text-[#191C1C] focus-visible:outline-2 focus-visible:outline-[#00443E]"
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   Khôi phục dữ liệu Demo mặc định
@@ -619,6 +627,13 @@ export function LoginPage() {
             <div className="flex justify-center empty:hidden">
               <PWAInstallButton variant="outline" />
             </div>
+
+            <p
+              data-testid="app-version-info"
+              className="text-center font-mono text-[11px] text-[#3F4947] tabular-nums"
+            >
+              TdyQuiz · {APP_VERSION}
+            </p>
           </main>
         </div>
       )}
