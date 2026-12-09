@@ -5,6 +5,8 @@ import {
   BarChart3,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Download,
   Eye,
   Lock,
@@ -44,7 +46,10 @@ import { formatDateTimeVi } from '../../utils/format';
 
 type HubTab = 'overview' | 'roster' | 'progress' | 'requests';
 
-const ROLE_LABELS: Record<SectionTeacherRole | 'owner', { label: string; cls: string }> = {
+const ROLE_LABELS: Record<
+  SectionTeacherRole | 'owner',
+  { label: string; cls: string }
+> = {
   owner: { label: 'Owner', cls: 'bg-[#00443E] text-white' },
   lead: { label: 'Phụ trách chính', cls: 'bg-[#CAE5E0] text-[#00443E]' },
   assistant: { label: 'Trợ giảng', cls: 'bg-[#CAE5E0] text-[#223C39]' },
@@ -54,7 +59,10 @@ const ROLE_LABELS: Record<SectionTeacherRole | 'owner', { label: string; cls: st
   },
 };
 
-const BUCKET_BADGE: Record<StudentAnalyticsBucket, { label: string; cls: string }> = {
+const BUCKET_BADGE: Record<
+  StudentAnalyticsBucket,
+  { label: string; cls: string }
+> = {
   not_started: {
     label: 'Chưa ôn',
     cls: 'bg-[#F2F4F2] text-[#3F4947] border border-[#BEC9C6]/80',
@@ -93,17 +101,23 @@ export function SectionHubPage() {
 
   // Roster search & expanded student unlock editor
   const [rosterSearch, setRosterSearch] = useState('');
-  const [expandedEnrollmentId, setExpandedEnrollmentId] = useState<string | null>(null);
+  const [expandedEnrollmentId, setExpandedEnrollmentId] = useState<string | null>(
+    null,
+  );
 
   // Analytics state scoped to this section
   const [mode, setMode] = useState<AnalyticsModeFilter>('practice');
-  const [overview, setOverview] = useState<TeacherAnalyticsOverviewResponse | null>(null);
-  const [studentStatus, setStudentStatus] = useState<AnalyticsStudentStatusFilter>('all');
+  const [overview, setOverview] =
+    useState<TeacherAnalyticsOverviewResponse | null>(null);
+  const [studentStatus, setStudentStatus] =
+    useState<AnalyticsStudentStatusFilter>('all');
   const [progressSearch, setProgressSearch] = useState('');
   const [progressPage, setProgressPage] = useState(1);
   const [studentsPageData, setStudentsPageData] =
     useState<TeacherAnalyticsStudentsResponse | null>(null);
-  const [attentionStudents, setAttentionStudents] = useState<StudentAnalyticsRow[]>([]);
+  const [attentionStudents, setAttentionStudents] = useState<
+    StudentAnalyticsRow[]
+  >([]);
   const [loadingProgress, setLoadingProgress] = useState(false);
 
   // Student detail modal
@@ -124,7 +138,9 @@ export function SectionHubPage() {
       const found = sectionList.find((s) => s.id === sectionId) ?? null;
       if (!found) {
         setSection(null);
-        setError('Không tìm thấy Lớp học phần hoặc bạn không được phân công lớp này.');
+        setError(
+          'Không tìm thấy Lớp học phần hoặc bạn không được phân công lớp này.',
+        );
         return;
       }
       setSection(found);
@@ -139,7 +155,9 @@ export function SectionHubPage() {
       setPendingRequests(requests);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Không thể tải dữ liệu Lớp học phần.',
+        err instanceof Error
+          ? err.message
+          : 'Không thể tải dữ liệu Lớp học phần.',
       );
     } finally {
       setLoading(false);
@@ -179,7 +197,9 @@ export function SectionHubPage() {
       ]);
       setOverview(ov);
       setStudentsPageData(stuRes);
-      setAttentionStudents([...atRiskRes.items, ...notStartedRes.items].slice(0, 10));
+      setAttentionStudents(
+        [...atRiskRes.items, ...notStartedRes.items].slice(0, 10),
+      );
     } catch {
       // Analytics failure should not block roster tab
     } finally {
@@ -214,13 +234,15 @@ export function SectionHubPage() {
     }
   };
 
-  const handleToggleSectionTopicUnlock = async (topicId: string) => {
-    if (!section || isViewer) return;
+  const handleToggleSectionTopicUnlock = async (lesson: CourseLesson) => {
+    if (!section || isViewer || lesson.isLocked) return;
     setActionError(null);
     setNotice(null);
+    const topicId = lesson.backingTopicId;
     const allTopicIds = lessons.map((l) => l.backingTopicId);
     const currentSet = new Set(
-      section.unlockedTopicIds === null || section.unlockedTopicIds === undefined
+      section.unlockedTopicIds === null ||
+        section.unlockedTopicIds === undefined
         ? allTopicIds
         : section.unlockedTopicIds,
     );
@@ -236,11 +258,15 @@ export function SectionHubPage() {
       const updated = await dataService.updateCourseSection(section.id, {
         unlockedTopicIds: nextUnlocked,
       });
-      setSection((prev) => (prev ? { ...prev, unlockedTopicIds: updated.unlockedTopicIds } : prev));
+      setSection((prev) =>
+        prev ? { ...prev, unlockedTopicIds: updated.unlockedTopicIds } : prev,
+      );
       setNotice('Đã cập nhật danh sách bài học mở khóa cho Lớp học phần.');
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : 'Không thể cập nhật mở khóa bài học.',
+        err instanceof Error
+          ? err.message
+          : 'Không thể cập nhật mở khóa bài học.',
       );
     } finally {
       setBusyId(null);
@@ -254,10 +280,16 @@ export function SectionHubPage() {
     const nextStatus = enr.status === 'active' ? 'blocked' : 'active';
     try {
       setBusyId(`enr-status-${enr.id}`);
-      const updated = await dataService.updateSectionEnrollment(section.id, enr.id, {
-        status: nextStatus,
-      });
-      setEnrollments((prev) => prev.map((e) => (e.id === enr.id ? updated : e)));
+      const updated = await dataService.updateSectionEnrollment(
+        section.id,
+        enr.id,
+        {
+          status: nextStatus,
+        },
+      );
+      setEnrollments((prev) =>
+        prev.map((e) => (e.id === enr.id ? updated : e)),
+      );
       setNotice(
         nextStatus === 'active'
           ? `Đã mở lại quyền truy cập LHP cho ${enr.fullName}.`
@@ -265,7 +297,9 @@ export function SectionHubPage() {
       );
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : 'Không thể cập nhật trạng thái sinh viên.',
+        err instanceof Error
+          ? err.message
+          : 'Không thể cập nhật trạng thái sinh viên.',
       );
     } finally {
       setBusyId(null);
@@ -274,19 +308,24 @@ export function SectionHubPage() {
 
   const handleToggleStudentTopicUnlock = async (
     enr: SectionEnrollment,
-    topicId: string,
+    lesson: CourseLesson,
   ) => {
     if (!section || isViewer) return;
-    setActionError(null);
-    setNotice(null);
+    const topicId = lesson.backingTopicId;
     const baseTopicIds =
-      section.unlockedTopicIds === null || section.unlockedTopicIds === undefined
+      section.unlockedTopicIds === null ||
+      section.unlockedTopicIds === undefined
         ? lessons.map((l) => l.backingTopicId)
         : section.unlockedTopicIds;
+    const sectionAllowed = baseTopicIds.includes(topicId);
+    if (lesson.isLocked || !sectionAllowed) return;
+
+    setActionError(null);
+    setNotice(null);
     const currentSet = new Set(
       enr.unlockedTopicIds === null || enr.unlockedTopicIds === undefined
         ? baseTopicIds
-        : enr.unlockedTopicIds,
+        : enr.unlockedTopicIds.filter((id) => baseTopicIds.includes(id)),
     );
     if (currentSet.has(topicId)) {
       currentSet.delete(topicId);
@@ -295,13 +334,49 @@ export function SectionHubPage() {
     }
     try {
       setBusyId(`enr-topic-${enr.id}-${topicId}`);
-      const updated = await dataService.updateSectionEnrollment(section.id, enr.id, {
-        unlockedTopicIds: Array.from(currentSet),
-      });
-      setEnrollments((prev) => prev.map((e) => (e.id === enr.id ? updated : e)));
+      const updated = await dataService.updateSectionEnrollment(
+        section.id,
+        enr.id,
+        {
+          unlockedTopicIds: Array.from(currentSet),
+        },
+      );
+      setEnrollments((prev) =>
+        prev.map((e) => (e.id === enr.id ? updated : e)),
+      );
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : 'Không thể cập nhật bài học cho sinh viên.',
+        err instanceof Error
+          ? err.message
+          : 'Không thể cập nhật bài học cho sinh viên.',
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleResetStudentTopicUnlock = async (enr: SectionEnrollment) => {
+    if (!section || isViewer) return;
+    setActionError(null);
+    setNotice(null);
+    try {
+      setBusyId(`enr-reset-${enr.id}`);
+      const updated = await dataService.updateSectionEnrollment(
+        section.id,
+        enr.id,
+        {
+          unlockedTopicIds: null,
+        },
+      );
+      setEnrollments((prev) =>
+        prev.map((e) => (e.id === enr.id ? updated : e)),
+      );
+      setNotice(`Đã đặt lại quyền bài học của ${enr.fullName} theo mặc định LHP.`);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể đặt lại quyền bài học cho sinh viên.',
       );
     } finally {
       setBusyId(null);
@@ -369,7 +444,9 @@ export function SectionHubPage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Không thể xuất CSV.');
+      setActionError(
+        err instanceof Error ? err.message : 'Không thể xuất CSV.',
+      );
     }
   };
 
@@ -384,7 +461,21 @@ export function SectionHubPage() {
     );
   }, [enrollments, rosterSearch]);
 
-  const roleMeta = ROLE_LABELS[section?.currentUserSectionRole ?? (user?.role === 'owner' ? 'owner' : 'lead')];
+  const activeStudentsCount = useMemo(
+    () => enrollments.filter((e) => e.status === 'active').length,
+    [enrollments],
+  );
+
+  const hasCourseLockedLessons = useMemo(
+    () => lessons.some((l) => Boolean(l.isLocked)),
+    [lessons],
+  );
+
+  const roleMeta =
+    ROLE_LABELS[
+      section?.currentUserSectionRole ??
+        (user?.role === 'owner' ? 'owner' : 'lead')
+    ];
 
   const jumpToProgressBucket = (bucket: AnalyticsStudentStatusFilter) => {
     setStudentStatus(bucket);
@@ -392,13 +483,23 @@ export function SectionHubPage() {
     setActiveTab('progress');
   };
 
+  const notStartedCount = overview?.kpi.notStartedStudents ?? 0;
+  const atRiskCount = overview?.kpi.atRiskStudentsCount ?? 0;
+
   return (
     <AppShell
-      pageTitle={section ? `${section.code} — Trung tâm LHP` : 'Trung tâm Lớp học phần'}
-      mobileBackTo={user?.role === 'owner' ? '/teacher/setup?tab=sections' : '/teacher?view=list'}
+      compactMainPadding
+      pageTitle={
+        section ? `${section.code} — Trung tâm LHP` : 'Trung tâm Lớp học phần'
+      }
+      mobileBackTo={
+        user?.role === 'owner'
+          ? '/teacher/setup?tab=sections'
+          : '/teacher?view=list'
+      }
       mobileBackLabel="Danh sách LHP"
     >
-      <div className="min-w-0 space-y-5">
+      <div className="min-w-0 space-y-3.5 sm:space-y-5">
         <DemoModeBanner compact />
 
         {loading ? (
@@ -416,70 +517,87 @@ export function SectionHubPage() {
           </div>
         ) : (
           <>
-            {/* Section Hub Header */}
-            <header className="rounded-xl border border-[#BEC9C6]/75 bg-white p-4 sm:p-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-[#F2F4F2] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#00443E]">
-                      {section.code}
-                    </span>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${roleMeta.cls}`}
-                    >
-                      {roleMeta.label}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs text-[#3F4947] tabular-nums">
-                      <Users className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
-                      {enrollments.filter((e) => e.status === 'active').length} sinh viên
-                    </span>
-                  </div>
-                  <h1 className="mt-2 font-display text-xl font-bold tracking-tight text-[#191C1C] sm:text-2xl">
-                    {section.name}
+            {/* Compact 2-line Mobile Header (< 1/4 viewport height) */}
+            <header className="min-w-0 rounded-xl border border-[#BEC9C6]/75 bg-white px-3.5 py-3 sm:px-5 sm:py-4">
+              {/* Row 1: Mã LHP + Tên học phần (+ desktop back link) */}
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="shrink-0 rounded-md bg-[#F2F4F2] px-2 py-0.5 font-mono text-xs font-bold text-[#00443E]">
+                    {section.code}
+                  </span>
+                  <h1 className="min-w-0 flex-1 truncate font-display text-base font-bold leading-snug tracking-tight text-[#191C1C] sm:text-xl">
+                    {section.courseTitle || section.name}
                   </h1>
-                  <p className="mt-0.5 text-xs text-[#3F4947] sm:text-sm">
-                    {section.courseCode ? `${section.courseCode} · ` : ''}
-                    {section.courseTitle}
-                  </p>
                 </div>
 
-                <div className="flex min-w-0 w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-                  {sections.length >= 2 ? (
-                    <label className="block min-w-0 w-full sm:w-auto">
-                      <span className="sr-only">Chuyển nhanh Lớp học phần</span>
-                      <select
-                        aria-label="Chuyển nhanh Lớp học phần"
-                        value={section.id}
-                        onChange={(e) => navigate(`/teacher/sections/${e.target.value}`)}
-                        className="min-h-[42px] w-full max-w-full min-w-0 truncate rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-1.5 text-xs font-semibold text-[#191C1C] focus:border-[#00443E] focus:outline-none sm:max-w-[280px]"
-                      >
-                        {sections.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.code} — {s.name}
-                          </option>
-                        ))}
-                      </select>
+                <Link
+                  to={
+                    user?.role === 'owner'
+                      ? '/teacher/setup?tab=sections'
+                      : '/teacher?view=list'
+                  }
+                  className="hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 text-xs font-semibold text-[#3F4947] transition-colors hover:bg-[#F2F4F2] hover:text-[#191C1C] sm:inline-flex"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Tất cả LHP</span>
+                </Link>
+              </div>
+
+              {/* Row 2: Compact Section Metadata + Quick LHP Switcher (when teaching multiple sections) */}
+              <div className="mt-2 flex min-w-0 items-center justify-between gap-2">
+                <p className="min-w-0 flex-1 truncate text-xs text-[#3F4947] tabular-nums">
+                  <span className="font-medium text-[#191C1C]">
+                    {section.name}
+                  </span>
+                  <span aria-hidden="true"> · </span>
+                  <span className="font-semibold text-[#00443E]">
+                    {roleMeta.label}
+                  </span>
+                  <span aria-hidden="true"> · </span>
+                  <span>{activeStudentsCount} SV</span>
+                </p>
+
+                {sections.length >= 2 ? (
+                  <div className="relative shrink-0">
+                    <label htmlFor="quick-switch-section" className="sr-only">
+                      Chuyển nhanh Lớp học phần
                     </label>
-                  ) : null}
-
-                  <Link
-                    to={user?.role === 'owner' ? '/teacher/setup?tab=sections' : '/teacher?view=list'}
-                    className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-semibold text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]"
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Tất cả LHP</span>
-                  </Link>
-                </div>
+                    <select
+                      id="quick-switch-section"
+                      aria-label="Chuyển nhanh Lớp học phần"
+                      value={section.id}
+                      onChange={(e) =>
+                        navigate(`/teacher/sections/${e.target.value}`)
+                      }
+                      className="min-h-[40px] max-w-[138px] appearance-none truncate rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-1.5 pr-7 pl-2.5 text-xs font-semibold text-[#00443E] focus:border-[#00443E] focus:bg-white focus:outline-none sm:max-w-[240px]"
+                    >
+                      {sections.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.code} — {s.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      className="pointer-events-none absolute top-1/2 right-2 h-3.5 w-3.5 -translate-y-1/2 text-[#00443E]"
+                      aria-hidden="true"
+                    />
+                  </div>
+                ) : null}
               </div>
 
               {isViewer ? (
                 <div
-                  className="mt-4 flex items-start gap-2.5 rounded-lg border border-[#602E19]/25 bg-[#FFF3EE] px-3.5 py-2.5 text-xs text-[#602E19]"
+                  className="mt-2.5 flex items-start gap-2 rounded-lg border border-[#602E19]/25 bg-[#FFF3EE] px-3 py-2 text-xs text-[#602E19]"
                   role="status"
                 >
-                  <Eye className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <Eye
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
                   <span>
-                    Bạn đang ở chế độ <strong>Chỉ xem (Viewer)</strong> cho lớp học phần này. Bạn có thể theo dõi danh sách sinh viên và tiến độ nhưng không thể thay đổi mở khóa bài học hoặc duyệt yêu cầu.
+                    Chế độ <strong>Chỉ xem (Viewer)</strong> — chỉ theo dõi danh
+                    sách SV và tiến độ, không thể thay đổi mở khóa hoặc duyệt
+                    yêu cầu.
                   </span>
                 </div>
               ) : null}
@@ -487,37 +605,52 @@ export function SectionHubPage() {
 
             {notice ? (
               <div
-                className="flex items-center gap-2 rounded-lg border border-[#00443E]/25 bg-[#CAE5E0] px-4 py-3 text-sm font-medium text-[#223C39]"
+                className="flex items-center gap-2 rounded-lg border border-[#00443E]/25 bg-[#CAE5E0] px-3.5 py-2.5 text-xs font-medium text-[#223C39] sm:text-sm"
                 role="status"
               >
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#00443E]" aria-hidden="true" />
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0 text-[#00443E]"
+                  aria-hidden="true"
+                />
                 <span>{notice}</span>
               </div>
             ) : null}
 
             {actionError ? (
               <div
-                className="flex items-center gap-2 rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6] px-4 py-3 text-sm font-medium text-[#93000A]"
+                className="flex items-center gap-2 rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6] px-3.5 py-2.5 text-xs font-medium text-[#93000A] sm:text-sm"
                 role="alert"
               >
-                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <AlertTriangle
+                  className="h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
                 <span>{actionError}</span>
               </div>
             ) : null}
 
-            {/* 4 Section Hub Tabs (mobile horizontal snap rail, desktop clean tabs) */}
+            {/* 4-Tab Horizontal Scrollable Pill Bar */}
             <nav
+              role="tablist"
               aria-label="Phân mục Lớp học phần"
-              className="flex gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
             >
               {[
-                { id: 'overview' as const, label: 'Tổng quan & Cần chú ý', icon: BarChart3 },
+                {
+                  id: 'overview' as const,
+                  label: 'Tổng quan',
+                  icon: BarChart3,
+                },
                 {
                   id: 'roster' as const,
                   label: `Danh sách SV & Mở khóa (${enrollments.length})`,
                   icon: Users,
                 },
-                { id: 'progress' as const, label: 'Tiến độ & Kết quả', icon: CheckCircle2 },
+                {
+                  id: 'progress' as const,
+                  label: 'Tiến độ',
+                  icon: CheckCircle2,
+                },
                 {
                   id: 'requests' as const,
                   label: `Chờ duyệt (${pendingRequests.length})`,
@@ -530,31 +663,44 @@ export function SectionHubPage() {
                   <button
                     key={tab.id}
                     type="button"
+                    role="tab"
+                    aria-selected={active}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap sm:text-sm ${
+                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors duration-100 whitespace-nowrap sm:text-sm ${
                       active
                         ? 'bg-[#00443E] text-white'
-                        : 'border border-[#BEC9C6]/75 bg-white text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
+                        : 'border border-[#BEC9C6]/80 bg-white text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
                     }`}
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{tab.label}</span>
+                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="tabular-nums">{tab.label}</span>
                   </button>
                 );
               })}
             </nav>
 
-            {/* TAB 1: OVERVIEW & ATTENTION */}
+            {/* TAB 1: OVERVIEW & ACTIONABLE ALERT BUTTONS */}
             {activeTab === 'overview' ? (
-              <div className="space-y-5">
-                <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="min-w-0 space-y-4">
+                <section
+                  aria-label="Chỉ số tổng quan và cảnh báo"
+                  className="grid min-w-0 grid-cols-2 gap-2.5 lg:grid-cols-4"
+                >
                   <button
                     type="button"
                     onClick={() => jumpToProgressBucket('all')}
-                    className="flex min-h-[92px] flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-4 text-left transition-colors hover:border-[#00443E]/45"
+                    className="group flex min-h-[86px] min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/75 bg-white p-3.5 text-left transition-colors duration-100 hover:border-[#00443E]/50 hover:bg-[#F8FAF8] active:bg-[#F2F4F2]"
                   >
-                    <span className="text-xs font-medium text-[#3F4947]">Sĩ số đang học</span>
-                    <span className="font-mono text-2xl font-bold tabular-nums text-[#191C1C]">
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span className="truncate text-xs font-medium text-[#3F4947]">
+                        Sĩ số đang học
+                      </span>
+                      <ChevronRight
+                        className="h-3.5 w-3.5 shrink-0 text-[#3F4947] transition-transform group-hover:translate-x-0.5 group-hover:text-[#00443E]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <span className="mt-1 font-mono text-2xl font-bold leading-none tabular-nums text-[#191C1C]">
                       {overview?.kpi.totalStudents ?? enrollments.length}
                     </span>
                   </button>
@@ -562,10 +708,18 @@ export function SectionHubPage() {
                   <button
                     type="button"
                     onClick={() => jumpToProgressBucket('passed')}
-                    className="flex min-h-[92px] flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-4 text-left transition-colors hover:border-[#00443E]/45"
+                    className="group flex min-h-[86px] min-w-0 flex-col justify-between rounded-xl border border-[#BEC9C6]/75 bg-white p-3.5 text-left transition-colors duration-100 hover:border-[#00443E]/50 hover:bg-[#F8FAF8] active:bg-[#F2F4F2]"
                   >
-                    <span className="text-xs font-medium text-[#3F4947]">Tỷ lệ tham gia ôn</span>
-                    <span className="font-mono text-2xl font-bold tabular-nums text-[#00443E]">
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span className="truncate text-xs font-medium text-[#3F4947]">
+                        Tỷ lệ đã ôn
+                      </span>
+                      <ChevronRight
+                        className="h-3.5 w-3.5 shrink-0 text-[#3F4947] transition-transform group-hover:translate-x-0.5 group-hover:text-[#00443E]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <span className="mt-1 font-mono text-2xl font-bold leading-none tabular-nums text-[#00443E]">
                       {overview?.kpi.participationRatePercent ?? 0}%
                     </span>
                   </button>
@@ -573,29 +727,65 @@ export function SectionHubPage() {
                   <button
                     type="button"
                     onClick={() => jumpToProgressBucket('not_started')}
-                    className="flex min-h-[92px] flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-4 text-left transition-colors hover:border-[#602E19]/45"
+                    aria-label={`SV chưa ôn tập: ${notStartedCount}. Chạm để lọc danh sách tiến độ`}
+                    className={`group flex min-h-[86px] min-w-0 flex-col justify-between rounded-xl border p-3.5 text-left transition-colors duration-100 active:bg-[#FFF3EE] ${
+                      notStartedCount > 0
+                        ? 'border-[#602E19]/35 bg-[#FFF3EE]/50 hover:border-[#602E19]/60'
+                        : 'border-[#BEC9C6]/75 bg-white hover:border-[#602E19]/45'
+                    }`}
                   >
-                    <span className="text-xs font-medium text-[#3F4947]">Chưa bắt đầu ôn</span>
-                    <span className="font-mono text-2xl font-bold tabular-nums text-[#602E19]">
-                      {overview?.kpi.notStartedStudents ?? 0}
-                    </span>
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span className="truncate text-xs font-semibold text-[#602E19]">
+                        SV chưa ôn tập
+                      </span>
+                      <ChevronRight
+                        className="h-3.5 w-3.5 shrink-0 text-[#602E19] transition-transform group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-2xl font-bold leading-none tabular-nums text-[#602E19]">
+                        {notStartedCount}
+                      </span>
+                      <span className="truncate text-[11px] font-medium text-[#602E19]/85">
+                        Lọc ngay
+                      </span>
+                    </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => jumpToProgressBucket('at_risk')}
-                    className="flex min-h-[92px] flex-col justify-between rounded-xl border border-[#BEC9C6]/70 bg-white p-4 text-left transition-colors hover:border-[#A30E0E]/45"
+                    aria-label={`SV có nguy cơ: ${atRiskCount}. Chạm để lọc danh sách tiến độ`}
+                    className={`group flex min-h-[86px] min-w-0 flex-col justify-between rounded-xl border p-3.5 text-left transition-colors duration-100 active:bg-[#FFDAD6]/45 ${
+                      atRiskCount > 0
+                        ? 'border-[#A30E0E]/35 bg-[#FFDAD6]/35 hover:border-[#A30E0E]/60'
+                        : 'border-[#BEC9C6]/75 bg-white hover:border-[#A30E0E]/45'
+                    }`}
                   >
-                    <span className="text-xs font-medium text-[#3F4947]">Cần chú ý (&lt;50%)</span>
-                    <span className="font-mono text-2xl font-bold tabular-nums text-[#A30E0E]">
-                      {overview?.kpi.atRiskStudentsCount ?? 0}
-                    </span>
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span className="truncate text-xs font-semibold text-[#93000A]">
+                        SV có nguy cơ
+                      </span>
+                      <ChevronRight
+                        className="h-3.5 w-3.5 shrink-0 text-[#93000A] transition-transform group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-2xl font-bold leading-none tabular-nums text-[#A30E0E]">
+                        {atRiskCount}
+                      </span>
+                      <span className="truncate text-[11px] font-medium text-[#93000A]/85">
+                        &lt;50% đúng
+                      </span>
+                    </div>
                   </button>
                 </section>
 
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
                   {/* Attention Students */}
-                  <section className="rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
+                  <section className="min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="font-display text-sm font-bold text-[#191C1C]">
                         Sinh viên cần theo dõi sát
@@ -603,17 +793,19 @@ export function SectionHubPage() {
                       <button
                         type="button"
                         onClick={() => jumpToProgressBucket('at_risk')}
-                        className="text-xs font-semibold text-[#00443E] hover:underline"
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-0.5 px-1 text-xs font-semibold text-[#00443E] hover:underline whitespace-nowrap"
                       >
-                        Xem tất cả
+                        <span>Xem tất cả</span>
+                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
                     {attentionStudents.length === 0 ? (
-                      <p className="mt-3 text-xs text-[#3F4947]">
-                        Chưa có sinh viên nào thuộc nhóm Cần chú ý hoặc Chưa bắt đầu.
+                      <p className="mt-2 text-xs text-[#3F4947]">
+                        Chưa có sinh viên nào thuộc nhóm Cần chú ý hoặc Chưa bắt
+                        đầu.
                       </p>
                     ) : (
-                      <div className="mt-3 divide-y divide-[#ECEEED]">
+                      <div className="mt-2 divide-y divide-[#ECEEED]">
                         {attentionStudents.map((stu) => {
                           const badge = BUCKET_BADGE[stu.statusBucket];
                           return (
@@ -621,9 +813,9 @@ export function SectionHubPage() {
                               key={stu.email}
                               type="button"
                               onClick={() => void openStudentDetail(stu.email)}
-                              className="flex min-h-[48px] w-full items-center justify-between gap-2 py-2.5 text-left hover:bg-[#F8FAF8]"
+                              className="flex min-h-[52px] w-full min-w-0 items-center justify-between gap-2 py-2.5 text-left transition-colors hover:bg-[#F8FAF8]"
                             >
-                              <div className="min-w-0">
+                              <div className="min-w-0 flex-1">
                                 <p className="truncate text-sm font-semibold text-[#191C1C]">
                                   {stu.fullName}
                                 </p>
@@ -638,7 +830,7 @@ export function SectionHubPage() {
                                     : `${stu.weightedAccuracyPercent}%`}
                                 </span>
                                 <span
-                                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${badge.cls}`}
                                 >
                                   {badge.label}
                                 </span>
@@ -651,7 +843,7 @@ export function SectionHubPage() {
                   </section>
 
                   {/* Attention Lessons */}
-                  <section className="rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
+                  <section className="min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
                     <h2 className="font-display text-sm font-bold text-[#191C1C]">
                       Bài học có tỷ lệ đúng thấp nhất
                     </h2>
@@ -660,14 +852,14 @@ export function SectionHubPage() {
                         Chưa có đủ lượt làm bài để xếp hạng bài học cần củng cố.
                       </p>
                     ) : (
-                      <div className="mt-3 space-y-2.5">
+                      <div className="mt-3 space-y-2">
                         {overview.attentionLessons.map((les) => (
                           <div
                             key={les.topicId}
-                            className="rounded-lg border border-[#ECEEED] bg-[#F8FAF8] p-3"
+                            className="min-w-0 rounded-lg border border-[#ECEEED] bg-[#F8FAF8] p-3"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <p className="truncate text-sm font-semibold text-[#191C1C]">
+                              <p className="min-w-0 flex-1 truncate text-sm font-semibold text-[#191C1C]">
                                 <span className="font-mono text-xs text-[#00443E]">
                                   {les.lessonCode}
                                 </span>{' '}
@@ -677,9 +869,9 @@ export function SectionHubPage() {
                                 {les.weightedAccuracyPercent ?? 0}%
                               </span>
                             </div>
-                            <p className="mt-1 text-xs text-[#3F4947] tabular-nums">
-                              {les.participatedStudents}/{les.totalStudents} SV tham gia ·{' '}
-                              {les.submittedAttemptsCount} lượt nộp
+                            <p className="mt-1 truncate text-xs text-[#3F4947] tabular-nums">
+                              {les.participatedStudents}/{les.totalStudents} SV
+                              tham gia · {les.submittedAttemptsCount} lượt nộp
                             </p>
                           </div>
                         ))}
@@ -692,54 +884,85 @@ export function SectionHubPage() {
 
             {/* TAB 2: ROSTER & LESSON UNLOCK */}
             {activeTab === 'roster' ? (
-              <div className="space-y-5">
-                {/* Section-level lesson unlocks */}
-                <section className="rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
+              <div className="min-w-0 space-y-4">
+                {/* Section-level lesson unlocks (Thumb-friendly >= 44px) */}
+                <section className="min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
                       <h2 className="font-display text-sm font-bold text-[#191C1C]">
-                        Mở khóa bài học cho toàn Lớp học phần
+                        Mở khóa bài học cho toàn LHP
                       </h2>
                       <p className="mt-0.5 text-xs text-[#3F4947]">
-                        Chạm vào mã bài để mở hoặc khóa nhanh cho toàn bộ sinh viên trong LHP này.
+                        {isViewer
+                          ? 'Chế độ chỉ xem: bạn chỉ có thể quan sát trạng thái mở/khóa.'
+                          : 'Chạm từng bài để mở hoặc khóa nhanh cho cả lớp.'}
                       </p>
                     </div>
+                    {hasCourseLockedLessons ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FFDAD6] px-2.5 py-0.5 text-[11px] font-semibold text-[#93000A]">
+                        <Lock className="h-3 w-3" aria-hidden="true" />
+                        Có bài khóa cấp Học phần
+                      </span>
+                    ) : null}
                   </div>
+
                   {lessons.length === 0 ? (
                     <p className="mt-3 text-xs text-[#3F4947]">
                       Học phần chưa cấu hình danh sách bài học B01..Bxx.
                     </p>
                   ) : (
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                       {lessons.map((les) => {
-                        const isUnlocked =
+                        const courseLocked = Boolean(les.isLocked);
+                        const sectionAllowed =
                           section.unlockedTopicIds === null ||
                           section.unlockedTopicIds === undefined ||
                           section.unlockedTopicIds.includes(les.backingTopicId);
-                        const isBusy = busyId === `sec-topic-${les.backingTopicId}`;
+                        const isUnlocked = !courseLocked && sectionAllowed;
+                        const isBusy =
+                          busyId === `sec-topic-${les.backingTopicId}`;
                         return (
                           <button
                             key={les.id}
                             type="button"
-                            disabled={isViewer || isBusy}
+                            disabled={isViewer || isBusy || courseLocked}
                             onClick={() =>
-                              void handleToggleSectionTopicUnlock(les.backingTopicId)
+                              void handleToggleSectionTopicUnlock(les)
                             }
-                            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-60 ${
-                              isUnlocked
-                                ? 'border-[#00443E]/35 bg-[#CAE5E0] text-[#00443E]'
-                                : 'border-[#BEC9C6] bg-[#F2F4F2] text-[#3F4947]'
+                            title={
+                              courseLocked
+                                ? `${les.lessonCode} — ${les.lessonName} (Đang khóa ở cấp Học phần)`
+                                : `${les.lessonCode} — ${les.lessonName}`
+                            }
+                            className={`flex min-h-[44px] min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors disabled:cursor-not-allowed sm:min-w-[148px] ${
+                              courseLocked
+                                ? 'border-[#FFDAD6] bg-[#FFDAD6]/60 text-[#93000A]'
+                                : isUnlocked
+                                  ? 'border-[#00443E]/40 bg-[#CAE5E0] text-[#00443E] hover:bg-[#CAE5E0]/80 disabled:opacity-75'
+                                  : 'border-[#BEC9C6] bg-[#F2F4F2] text-[#3F4947] hover:border-[#00443E]/40 disabled:opacity-65'
                             }`}
                           >
-                            {isUnlocked ? (
-                              <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                            ) : (
-                              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                            )}
-                            <span className="font-mono">{les.lessonCode}</span>
-                            <span className="hidden max-w-[160px] truncate sm:inline">
-                              {les.lessonName}
-                            </span>
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              {isUnlocked ? (
+                                <LockOpen
+                                  className="h-4 w-4 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Lock
+                                  className="h-4 w-4 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <div className="min-w-0">
+                                <span className="block font-mono leading-tight">
+                                  {les.lessonCode}
+                                </span>
+                                <span className="block truncate text-[11px] font-medium opacity-85 sm:max-w-[140px]">
+                                  {courseLocked ? 'Khóa HP' : les.lessonName}
+                                </span>
+                              </div>
+                            </div>
                           </button>
                         );
                       })}
@@ -747,11 +970,11 @@ export function SectionHubPage() {
                   )}
                 </section>
 
-                {/* Enrolled Students List */}
-                <section className="rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
+                {/* Enrolled Students Cards (Mobile) / Rows (Desktop) */}
+                <section className="min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <h2 className="font-display text-sm font-bold text-[#191C1C]">
-                      Danh sách sinh viên ghi danh ({filteredEnrollments.length})
+                      Danh sách sinh viên ({filteredEnrollments.length})
                     </h2>
                     <div className="relative w-full sm:w-72">
                       <Search
@@ -763,7 +986,7 @@ export function SectionHubPage() {
                         value={rosterSearch}
                         onChange={(e) => setRosterSearch(e.target.value)}
                         placeholder="Tìm theo tên, mã SV, email…"
-                        className="min-h-[42px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-2 pr-3 pl-9 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none"
+                        className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-2 pr-3 pl-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:text-sm"
                       />
                     </div>
                   </div>
@@ -773,101 +996,223 @@ export function SectionHubPage() {
                       Không tìm thấy sinh viên nào trong Lớp học phần này.
                     </p>
                   ) : (
-                    <div className="mt-4 divide-y divide-[#ECEEED]">
+                    <div className="mt-3.5 space-y-2.5 md:space-y-0 md:divide-y md:divide-[#ECEEED]">
                       {filteredEnrollments.map((enr) => {
                         const isExpanded = expandedEnrollmentId === enr.id;
+                        const baseSectionList =
+                          section.unlockedTopicIds === null ||
+                          section.unlockedTopicIds === undefined
+                            ? lessons.map((l) => l.backingTopicId)
+                            : section.unlockedTopicIds;
                         const activeUnlocked =
-                          enr.unlockedTopicIds ??
-                          section.unlockedTopicIds ??
-                          lessons.map((l) => l.backingTopicId);
+                          enr.unlockedTopicIds ?? baseSectionList;
+                        const hasCustomOverride = Array.isArray(
+                          enr.unlockedTopicIds,
+                        );
+                        const unlockedEffectiveCount = lessons.filter(
+                          (les) =>
+                            !les.isLocked &&
+                            baseSectionList.includes(les.backingTopicId) &&
+                            activeUnlocked.includes(les.backingTopicId),
+                        ).length;
+
                         return (
-                          <div key={enr.id} className="py-3">
-                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-mono text-xs font-semibold text-[#00443E]">
-                                    {enr.studentCode}
-                                  </span>
-                                  <span className="text-sm font-semibold text-[#191C1C]">
-                                    {enr.fullName}
-                                  </span>
+                          <div
+                            key={enr.id}
+                            className="min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-[#F8FAF8] p-3.5 md:rounded-none md:border-0 md:bg-transparent md:px-0 md:py-3.5"
+                          >
+                            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                              {/* Student Compact Identity */}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-sm font-bold text-[#191C1C]">
+                                      {enr.fullName}
+                                    </p>
+                                    <p className="mt-0.5 truncate font-mono text-xs text-[#3F4947]">
+                                      <span className="font-semibold text-[#00443E]">
+                                        {enr.studentCode}
+                                      </span>
+                                      {' · '}
+                                      {enr.email}
+                                    </p>
+                                  </div>
                                   <span
-                                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
                                       enr.status === 'active'
                                         ? 'bg-[#CAE5E0] text-[#00443E]'
                                         : 'bg-[#FFDAD6] text-[#93000A]'
                                     }`}
                                   >
-                                    {enr.status === 'active' ? 'Đang học' : 'Tạm khóa'}
+                                    {enr.status === 'active'
+                                      ? 'Đang học'
+                                      : 'Tạm khóa'}
                                   </span>
                                 </div>
-                                <p className="mt-0.5 truncate font-mono text-xs text-[#3F4947]">
-                                  {enr.email}
-                                </p>
+                                {lessons.length > 0 ? (
+                                  <p className="mt-1 text-[11px] text-[#3F4947] tabular-nums">
+                                    Bài mở: {unlockedEffectiveCount}/
+                                    {lessons.length}
+                                    {hasCustomOverride
+                                      ? ' · Có ghi đè riêng'
+                                      : ' · Theo mặc định LHP'}
+                                  </p>
+                                ) : null}
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-2">
+                              {/* Thumb-friendly Actions (min-h-[44px]) */}
+                              <div className="grid grid-cols-2 gap-2 md:flex md:shrink-0 md:items-center">
                                 <button
                                   type="button"
+                                  aria-expanded={isExpanded}
                                   onClick={() =>
-                                    setExpandedEnrollmentId(isExpanded ? null : enr.id)
+                                    setExpandedEnrollmentId(
+                                      isExpanded ? null : enr.id,
+                                    )
                                   }
-                                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] px-3 py-1.5 text-xs font-semibold text-[#191C1C] hover:bg-[#F2F4F2]"
+                                  className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                                    isExpanded
+                                      ? 'border-[#00443E] bg-[#00443E] text-white'
+                                      : 'border-[#BEC9C6] bg-white text-[#191C1C] hover:bg-[#F2F4F2]'
+                                  }`}
                                 >
-                                  <LockOpen className="h-3.5 w-3.5 text-[#00443E]" aria-hidden="true" />
-                                  Mở khóa riêng
+                                  <LockOpen
+                                    className={`h-3.5 w-3.5 shrink-0 ${
+                                      isExpanded
+                                        ? 'text-white'
+                                        : 'text-[#00443E]'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {isViewer ? 'Xem bài mở' : 'Mở khóa riêng'}
+                                  </span>
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={isViewer || busyId === `enr-status-${enr.id}`}
-                                  onClick={() => void handleToggleEnrollmentStatus(enr)}
-                                  className={`inline-flex min-h-[38px] items-center rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-55 ${
+                                  disabled={
+                                    isViewer ||
+                                    busyId === `enr-status-${enr.id}`
+                                  }
+                                  onClick={() =>
+                                    void handleToggleEnrollmentStatus(enr)
+                                  }
+                                  className={`inline-flex min-h-[44px] items-center justify-center rounded-lg border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-55 ${
                                     enr.status === 'active'
-                                      ? 'border-[#A30E0E]/30 bg-white text-[#93000A] hover:bg-[#FFDAD6]/35'
-                                      : 'border-[#00443E]/35 bg-[#CAE5E0] text-[#00443E]'
+                                      ? 'border-[#A30E0E]/40 bg-white text-[#93000A] hover:bg-[#FFDAD6]/35'
+                                      : 'border-[#00443E]/40 bg-[#CAE5E0] text-[#00443E]'
                                   }`}
                                 >
-                                  {enr.status === 'active' ? 'Tạm khóa' : 'Mở lại'}
+                                  {enr.status === 'active'
+                                    ? 'Tạm khóa'
+                                    : 'Mở lại'}
                                 </button>
                               </div>
                             </div>
 
+                            {/* Per-student lesson unlocks with 3-level hierarchy state */}
                             {isExpanded ? (
-                              <div className="mt-3 rounded-lg border border-[#ECEEED] bg-[#F8FAF8] p-3">
-                                <p className="text-[11px] font-medium text-[#3F4947]">
-                                  Ghi đè bài học mở cho riêng {enr.fullName}:
-                                </p>
-                                <div className="mt-2 flex flex-wrap gap-1.5">
+                              <div className="mt-3 rounded-lg border border-[#BEC9C6]/65 bg-white p-3 md:bg-[#F8FAF8]">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="text-xs font-semibold text-[#191C1C]">
+                                    {isViewer
+                                      ? `Trạng thái bài học của ${enr.fullName} (Chỉ xem):`
+                                      : `Mở/khóa riêng cho ${enr.fullName}:`}
+                                  </p>
+                                  {hasCustomOverride && !isViewer ? (
+                                    <button
+                                      type="button"
+                                      disabled={
+                                        busyId === `enr-reset-${enr.id}`
+                                      }
+                                      onClick={() =>
+                                        void handleResetStudentTopicUnlock(enr)
+                                      }
+                                      className="inline-flex min-h-[40px] items-center rounded-md px-2 text-xs font-semibold text-[#00443E] underline disabled:opacity-50"
+                                    >
+                                      Đặt lại theo LHP
+                                    </button>
+                                  ) : null}
+                                </div>
+
+                                <div className="mt-2.5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                                   {lessons.map((les) => {
-                                    const unlocked = activeUnlocked.includes(
-                                      les.backingTopicId,
-                                    );
+                                    const courseLocked = Boolean(les.isLocked);
+                                    const sectionAllowed =
+                                      baseSectionList.includes(
+                                        les.backingTopicId,
+                                      );
+                                    const blockedByParent =
+                                      courseLocked || !sectionAllowed;
+                                    const lockLabel = courseLocked
+                                      ? 'Khóa HP'
+                                      : !sectionAllowed
+                                        ? 'Khóa LHP'
+                                        : null;
+                                    const unlocked =
+                                      !blockedByParent &&
+                                      activeUnlocked.includes(
+                                        les.backingTopicId,
+                                      );
+                                    const isBusy =
+                                      busyId ===
+                                      `enr-topic-${enr.id}-${les.backingTopicId}`;
+
                                     return (
                                       <button
                                         key={les.id}
                                         type="button"
                                         disabled={
-                                          isViewer ||
-                                          busyId === `enr-topic-${enr.id}-${les.backingTopicId}`
+                                          isViewer || blockedByParent || isBusy
                                         }
                                         onClick={() =>
                                           void handleToggleStudentTopicUnlock(
                                             enr,
-                                            les.backingTopicId,
+                                            les,
                                           )
                                         }
-                                        className={`inline-flex min-h-[34px] items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-xs font-semibold disabled:opacity-55 ${
-                                          unlocked
-                                            ? 'border-[#00443E]/35 bg-[#CAE5E0] text-[#00443E]'
-                                            : 'border-[#BEC9C6] bg-white text-[#3F4947]'
+                                        aria-label={`${les.lessonCode} ${
+                                          blockedByParent
+                                            ? lockLabel
+                                            : unlocked
+                                              ? 'đang mở'
+                                              : 'đang khóa'
+                                        }`}
+                                        className={`flex min-h-[44px] min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors disabled:cursor-not-allowed sm:min-w-[126px] ${
+                                          blockedByParent
+                                            ? courseLocked
+                                              ? 'border-[#FFDAD6] bg-[#FFDAD6]/60 text-[#93000A]'
+                                              : 'border-[#BEC9C6] bg-[#F2F4F2] text-[#3F4947]'
+                                            : unlocked
+                                              ? 'border-[#00443E]/40 bg-[#CAE5E0] text-[#00443E] disabled:opacity-75'
+                                              : 'border-[#BEC9C6] bg-white text-[#3F4947] disabled:opacity-65'
                                         }`}
                                       >
+                                        <div className="min-w-0">
+                                          <span className="block font-mono leading-tight">
+                                            {les.lessonCode}
+                                          </span>
+                                          {lockLabel ? (
+                                            <span className="block truncate text-[10px] font-medium">
+                                              {lockLabel}
+                                            </span>
+                                          ) : (
+                                            <span className="block truncate text-[10px] font-medium opacity-80">
+                                              {unlocked ? 'Đang mở' : 'Đang khóa'}
+                                            </span>
+                                          )}
+                                        </div>
                                         {unlocked ? (
-                                          <Check className="h-3 w-3" aria-hidden="true" />
+                                          <Check
+                                            className="h-4 w-4 shrink-0"
+                                            aria-hidden="true"
+                                          />
                                         ) : (
-                                          <Lock className="h-3 w-3" aria-hidden="true" />
+                                          <Lock
+                                            className="h-4 w-4 shrink-0"
+                                            aria-hidden="true"
+                                          />
                                         )}
-                                        {les.lessonCode}
                                       </button>
                                     );
                                   })}
@@ -885,9 +1230,9 @@ export function SectionHubPage() {
 
             {/* TAB 3: PROGRESS & RESULTS */}
             {activeTab === 'progress' ? (
-              <section className="space-y-4 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex flex-wrap items-center gap-1.5">
+              <section className="min-w-0 space-y-4 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar">
                     {(
                       [
                         { id: 'practice', label: 'Ôn tập' },
@@ -902,10 +1247,10 @@ export function SectionHubPage() {
                           setMode(m.id);
                           setProgressPage(1);
                         }}
-                        className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                        className={`min-h-[40px] shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                           mode === m.id
                             ? 'bg-[#00443E] text-white'
-                            : 'border border-[#BEC9C6] bg-[#F8FAF8] text-[#3F4947]'
+                            : 'border border-[#BEC9C6] bg-[#F8FAF8] text-[#3F4947] hover:bg-[#F2F4F2]'
                         }`}
                       >
                         {m.label}
@@ -916,16 +1261,19 @@ export function SectionHubPage() {
                   <button
                     type="button"
                     onClick={() => void handleExportCsv()}
-                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#191C1C] hover:bg-[#F2F4F2]"
+                    className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#BEC9C6] bg-white px-3.5 py-2 text-xs font-semibold text-[#191C1C] transition-colors hover:bg-[#F2F4F2] sm:w-auto"
                   >
-                    <Download className="h-4 w-4 text-[#00443E]" aria-hidden="true" />
+                    <Download
+                      className="h-4 w-4 text-[#00443E]"
+                      aria-hidden="true"
+                    />
                     Xuất CSV tiến độ
                   </button>
                 </div>
 
-                {/* Status Filter & Search */}
+                {/* Status Filter Pill Rail & Search */}
                 <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                     {(
                       [
                         { id: 'all', label: 'Tất cả' },
@@ -942,7 +1290,7 @@ export function SectionHubPage() {
                           setStudentStatus(st.id);
                           setProgressPage(1);
                         }}
-                        className={`min-h-[34px] rounded-full px-3 py-1 text-xs font-semibold ${
+                        className={`min-h-[40px] shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                           studentStatus === st.id
                             ? 'bg-[#CAE5E0] text-[#00443E]'
                             : 'bg-[#F2F4F2] text-[#3F4947] hover:bg-[#ECEEED]'
@@ -971,7 +1319,7 @@ export function SectionHubPage() {
                         setProgressPage(1);
                       }}
                       placeholder="Tìm sinh viên…"
-                      className="min-h-[40px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-1.5 pr-3 pl-9 text-sm text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none"
+                      className="min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-[#F8FAF8] py-2 pr-3 pl-9 text-base text-[#191C1C] focus:border-[#00443E] focus:bg-white focus:outline-none sm:text-sm"
                     />
                   </div>
                 </div>
@@ -1034,8 +1382,10 @@ export function SectionHubPage() {
                                 <td className="py-3 pl-3 text-right">
                                   <button
                                     type="button"
-                                    onClick={() => void openStudentDetail(row.email)}
-                                    className="inline-flex min-h-[34px] items-center rounded-lg border border-[#BEC9C6] bg-white px-2.5 py-1 text-xs font-semibold text-[#00443E] hover:bg-[#CAE5E0]/50"
+                                    onClick={() =>
+                                      void openStudentDetail(row.email)
+                                    }
+                                    className="inline-flex min-h-[38px] items-center rounded-lg border border-[#BEC9C6] bg-white px-3 py-1.5 text-xs font-semibold text-[#00443E] hover:bg-[#CAE5E0]/50"
                                   >
                                     Xem bài
                                   </button>
@@ -1056,10 +1406,10 @@ export function SectionHubPage() {
                             key={row.email}
                             type="button"
                             onClick={() => void openStudentDetail(row.email)}
-                            className="w-full rounded-xl border border-[#BEC9C6]/70 bg-[#F8FAF8] p-3.5 text-left"
+                            className="w-full min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-[#F8FAF8] p-3.5 text-left transition-colors active:bg-[#F2F4F2]"
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
+                              <div className="min-w-0 flex-1">
                                 <p className="truncate text-sm font-semibold text-[#191C1C]">
                                   {row.fullName}
                                 </p>
@@ -1068,7 +1418,7 @@ export function SectionHubPage() {
                                 </p>
                               </div>
                               <span
-                                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}
+                                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${badge.cls}`}
                               >
                                 {badge.label}
                               </span>
@@ -1109,7 +1459,9 @@ export function SectionHubPage() {
                       startIndex={
                         studentsPageData.total === 0
                           ? 0
-                          : (studentsPageData.page - 1) * studentsPageData.pageSize + 1
+                          : (studentsPageData.page - 1) *
+                              studentsPageData.pageSize +
+                            1
                       }
                       endIndex={Math.min(
                         studentsPageData.total,
@@ -1125,44 +1477,47 @@ export function SectionHubPage() {
 
             {/* TAB 4: PENDING ACCESS REQUESTS */}
             {activeTab === 'requests' ? (
-              <section className="rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
+              <section className="min-w-0 rounded-xl border border-[#BEC9C6]/70 bg-white p-4 sm:p-5">
                 <h2 className="font-display text-sm font-bold text-[#191C1C]">
                   Yêu cầu truy cập chờ duyệt ({pendingRequests.length})
                 </h2>
                 {pendingRequests.length === 0 ? (
                   <p className="mt-3 text-xs text-[#3F4947]">
-                    Hiện không có yêu cầu chờ duyệt nào trong phạm vi quản lý của bạn.
+                    Hiện không có yêu cầu chờ duyệt nào trong phạm vi quản lý
+                    của bạn.
                   </p>
                 ) : (
-                  <div className="mt-3 divide-y divide-[#ECEEED]">
+                  <div className="mt-3 space-y-2.5 md:space-y-0 md:divide-y md:divide-[#ECEEED]">
                     {pendingRequests.map((req) => (
                       <div
                         key={req.id}
-                        className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex min-w-0 flex-col gap-3 rounded-xl border border-[#BEC9C6]/65 bg-[#F8FAF8] p-3.5 md:flex-row md:items-center md:justify-between md:rounded-none md:border-0 md:bg-transparent md:px-0 md:py-3.5"
                       >
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[#191C1C]">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-[#191C1C]">
                             {req.displayName}{' '}
                             {req.studentCode ? (
-                              <span className="font-mono text-xs text-[#00443E]">
+                              <span className="font-mono text-xs font-semibold text-[#00443E]">
                                 ({req.studentCode})
                               </span>
                             ) : null}
                           </p>
-                          <p className="truncate font-mono text-xs text-[#3F4947]">
+                          <p className="mt-0.5 truncate font-mono text-xs text-[#3F4947]">
                             {req.email}
                           </p>
                           {req.note ? (
-                            <p className="mt-1 text-xs text-[#3F4947]">{req.note}</p>
+                            <p className="mt-1.5 rounded-md bg-white px-2.5 py-1.5 text-xs text-[#3F4947] md:bg-[#F2F4F2]">
+                              {req.note}
+                            </p>
                           ) : null}
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="grid grid-cols-2 gap-2 md:flex md:shrink-0 md:items-center">
                           <button
                             type="button"
                             disabled={isViewer || busyId === `req-${req.id}`}
                             onClick={() => void handleApproveRequest(req)}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#00443E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-55"
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B5D56] disabled:cursor-not-allowed disabled:opacity-55 whitespace-nowrap"
                           >
                             <Check className="h-3.5 w-3.5" aria-hidden="true" />
                             Phê duyệt
@@ -1171,7 +1526,7 @@ export function SectionHubPage() {
                             type="button"
                             disabled={isViewer || busyId === `req-${req.id}`}
                             onClick={() => void handleRejectRequest(req)}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#A30E0E]/35 bg-white px-3.5 py-2 text-xs font-semibold text-[#93000A] hover:bg-[#FFDAD6]/35 disabled:opacity-55"
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#A30E0E]/45 bg-white px-3.5 py-2 text-xs font-semibold text-[#A30E0E] transition-colors hover:bg-[#FFDAD6]/35 disabled:cursor-not-allowed disabled:opacity-55 whitespace-nowrap"
                           >
                             <X className="h-3.5 w-3.5" aria-hidden="true" />
                             Từ chối
@@ -1238,12 +1593,16 @@ export function SectionHubPage() {
                 >
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-[#191C1C]">
-                      <span className="font-mono text-[#00443E]">{les.lessonCode}</span>{' '}
+                      <span className="font-mono text-[#00443E]">
+                        {les.lessonCode}
+                      </span>{' '}
                       {les.lessonName}
                     </p>
                     <p className="text-[#3F4947] tabular-nums">
                       {les.submittedAttemptsCount} lượt ·{' '}
-                      {les.lastAttemptAt ? formatDateTimeVi(les.lastAttemptAt) : 'Chưa làm'}
+                      {les.lastAttemptAt
+                        ? formatDateTimeVi(les.lastAttemptAt)
+                        : 'Chưa làm'}
                     </p>
                   </div>
                   <span className="shrink-0 font-mono font-bold tabular-nums text-[#00443E]">
