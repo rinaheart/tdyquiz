@@ -6,7 +6,9 @@ import type {
   AttemptResponse,
   AttemptResultPayload,
   Difficulty,
+  DiscardPracticeAttemptResult,
   GradedQuestionItem,
+  ImmediateAnswerFeedback,
   Question,
   QuestionOption,
   QuizConfig,
@@ -14,9 +16,14 @@ import type {
   SaveResponseResult,
   StartAttemptInput,
   StartCourseExamInput,
+  StartWrongReviewAttemptInput,
   StudentDashboardSummary,
   StudentQuestionPayload,
+  StudentWrongQuestionsSummary,
   TeacherDashboardSummary,
+  WrongQuestionFilter,
+  WrongQuestionStatItem,
+  WrongQuestionsCourseSummary,
 } from '../../shared/types';
 import {
   DEFAULT_QUIZ_CONFIG,
@@ -29,6 +36,22 @@ import {
   applyAttemptResultReviewPolicy,
   gradeAttempt,
 } from '../../shared/domain/scoring';
+import {
+  WRONG_REVIEW_ALL_TOPIC_ID,
+  WRONG_REVIEW_DEFAULT_COUNT,
+  WRONG_REVIEW_MAX_QUESTIONS,
+  buildWrongReviewBlueprint,
+  buildWrongReviewSyntheticTopicId,
+  isQuestionNeedReview,
+  isWrongQuestionMastered,
+  isWrongReviewTopicId,
+  sortWrongQuestionCandidates,
+} from '../../shared/domain/wrongReview';
+import {
+  evaluateImmediateFeedbackResponse,
+  isBookmarkedReviewTopicId,
+  resolveEffectiveImmediateFeedback,
+} from '../../shared/domain/bookmarks';
 import { ApiHttpError } from '../api/httpError';
 import type { D1DatabaseLike, D1PreparedStatement } from '../auth/d1Types';
 import type { VerifiedPrincipal } from '../middleware/authMiddleware';
@@ -50,7 +73,7 @@ import { listTopicsWithStatsForPrincipal } from './questionBankRepository';
 // SLICES 5–8: ATTEMPTS, FROZEN SNAPSHOT, MONOTONIC AUTOSAVE, SUBMIT & RESULTS
 // ============================================================================
 
-async function buildSanitizedActiveAttemptPayload(
+export async function buildSanitizedActiveAttemptPayload(
   db: D1DatabaseLike,
   attemptRow: {
     id: string;
@@ -130,14 +153,28 @@ async function buildSanitizedActiveAttemptPayload(
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy chủ đề của bài làm.');
   }
 
+  const rawConfig = JSON.parse(attemptRow.config_json) as QuizConfig;
+  const effectiveMode: AttemptMode =
+    attemptRow.mode === 'exam' ? 'exam' : 'practice';
+  const effectiveImmediateFeedback = resolveEffectiveImmediateFeedback(
+    effectiveMode,
+    rawConfig.immediateFeedback,
+  );
+  const config: QuizConfig = {
+    ...rawConfig,
+    immediateFeedback: effectiveImmediateFeedback,
+  };
+
   const questionIds: string[] = [];
   const optionOrders: Record<string, string[]> = {};
   const flaggedQuestionIds: string[] = [];
   const sanitizedQuestions: StudentQuestionPayload[] = [];
+  const snapshotByQuestionId = new Map<string, FrozenQuestionSnapshot>();
 
   for (const item of itemsRes.results ?? []) {
     const snapshot = JSON.parse(item.question_snapshot_json) as FrozenQuestionSnapshot;
     const optionOrder = JSON.parse(item.option_order_json) as string[];
+    snapshotByQuestionId.set(item.question_id, snapshot);
 
     questionIds.push(item.question_id);
     optionOrders[item.question_id] = optionOrder;
@@ -157,27 +194,45 @@ async function buildSanitizedActiveAttemptPayload(
       topicId: snapshot.topicId,
       difficulty: snapshot.difficulty,
       stem: snapshot.stem,
-      options: orderedOptions.length === snapshot.options.length ? orderedOptions : snapshot.options.map((o) => ({ id: o.id, text: o.text })),
+      options:
+        orderedOptions.length === snapshot.options.length
+          ? orderedOptions
+          : snapshot.options.map((o) => ({ id: o.id, text: o.text })),
     });
   }
 
   const responses: Record<string, AttemptResponse> = {};
+  const feedbackByQuestionId: Record<string, ImmediateAnswerFeedback> = {};
   for (const resp of responsesRes.results ?? []) {
+    let feedback: ImmediateAnswerFeedback | undefined;
+    // Security invariant: ONLY attach feedback for answered items when mode='practice' AND immediateFeedback=true
+    if (effectiveImmediateFeedback && resp.selected_option_id !== null) {
+      const snap = snapshotByQuestionId.get(resp.question_id);
+      if (snap) {
+        feedback = {
+          isCorrect: resp.selected_option_id === snap.correctOptionId,
+          correctOptionId: snap.correctOptionId,
+          explanation: snap.explanation,
+          locked: true,
+        };
+        feedbackByQuestionId[resp.question_id] = feedback;
+      }
+    }
     responses[resp.question_id] = {
       attemptId: attemptRow.id,
       questionId: resp.question_id,
       selectedOptionId: resp.selected_option_id,
       revision: resp.revision,
       savedAt: resp.saved_at,
+      ...(feedback ? { feedback } : {}),
     };
   }
 
-  const config = JSON.parse(attemptRow.config_json) as QuizConfig;
   const attempt: Attempt = {
     id: attemptRow.id,
     userId: attemptRow.user_id,
     topicId: attemptRow.topic_id,
-    mode: attemptRow.mode === 'exam' ? 'exam' : 'practice',
+    mode: effectiveMode,
     questionIds,
     optionOrders,
     flaggedQuestionIds,
@@ -201,6 +256,7 @@ async function buildSanitizedActiveAttemptPayload(
     courseTitle: topicRow.course_title,
     questions: sanitizedQuestions,
     responses,
+    ...(effectiveImmediateFeedback ? { feedbackByQuestionId } : {}),
   };
 }
 
@@ -447,11 +503,17 @@ export async function startPracticeAttempt(
     }
   }
 
+  const immediateFeedback = resolveEffectiveImmediateFeedback(
+    'practice',
+    input.immediateFeedback ?? rawConfig?.immediateFeedback,
+  );
+
   const config: QuizConfig = {
     questionCount: boundedQuestionCount,
     ratios: finalRatios,
     // Official institutional threshold comes STRICTLY from topics.default_pass_threshold_percent
     passThresholdPercent: topicRow.default_pass_threshold_percent,
+    immediateFeedback,
   };
 
   let blueprint;
@@ -789,6 +851,8 @@ export async function startCourseExamAttempt(
     questionCount: requestedCount,
     ratios: autoFeasible.ratios,
     passThresholdPercent: firstApproved.default_pass_threshold_percent || 80,
+    // Security invariant: exam mode ALWAYS disables immediateFeedback
+    immediateFeedback: false,
   };
 
   let blueprint;
@@ -882,12 +946,24 @@ async function assertAttemptCourseEntitlement(
   if (!topicRow) {
     throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy chủ đề của bài làm.');
   }
+  const isSyntheticReview =
+    isWrongReviewTopicId(topicId) || isBookmarkedReviewTopicId(topicId);
   const [accessibleCourses, resolveTopicAccess] = await Promise.all([
     resolveAccessibleCourseIds(db, principal),
-    mode === 'practice'
+    mode === 'practice' && !isSyntheticReview
       ? buildTopicAccessResolverForPrincipal(db, principal)
       : Promise.resolve(null),
   ]);
+  if (topicId === WRONG_REVIEW_ALL_TOPIC_ID) {
+    if (accessibleCourses.size === 0) {
+      throw new ApiHttpError(
+        403,
+        'FORBIDDEN',
+        'Bạn không còn quyền truy cập khóa học nào để tiếp tục ôn tập.',
+      );
+    }
+    return;
+  }
   if (!accessibleCourses.has(topicRow.course_id)) {
     throw new ApiHttpError(
       403,
@@ -895,7 +971,7 @@ async function assertAttemptCourseEntitlement(
       'Bạn không còn quyền truy cập khóa học của bài làm này.',
     );
   }
-  if (mode === 'practice' && resolveTopicAccess) {
+  if (mode === 'practice' && !isSyntheticReview && resolveTopicAccess) {
     const lessonAccess = resolveTopicAccess(topicRow.course_id, topicId);
     if (lessonAccess.isLocked) {
       throw new ApiHttpError(
@@ -987,7 +1063,7 @@ export async function saveAttemptResponseMonotonic(
 
   const attemptRow = await db
     .prepare(
-      `SELECT id, user_id, topic_id, mode, status, submission_started_at
+      `SELECT id, user_id, topic_id, mode, status, config_json, submission_started_at
        FROM attempts
        WHERE id = ?1
        LIMIT 1`,
@@ -999,6 +1075,7 @@ export async function saveAttemptResponseMonotonic(
       topic_id: string;
       mode: AttemptMode;
       status: 'in_progress' | 'submitted';
+      config_json: string;
       submission_started_at: string | null;
     }>();
 
@@ -1027,6 +1104,14 @@ export async function saveAttemptResponseMonotonic(
       'Bài làm đang được nộp hoặc đã hoàn tất, không thể thay đổi câu trả lời.',
     );
   }
+
+  const parsedConfig = JSON.parse(attemptRow.config_json) as QuizConfig;
+  const effectiveMode: AttemptMode =
+    attemptRow.mode === 'exam' ? 'exam' : 'practice';
+  const immediateFeedbackActive = resolveEffectiveImmediateFeedback(
+    effectiveMode,
+    parsedConfig.immediateFeedback,
+  );
 
   const itemRow = await db
     .prepare(
@@ -1069,10 +1154,32 @@ export async function saveAttemptResponseMonotonic(
 
   const nowIso = new Date().toISOString();
 
-  // SQL-level finalization lock gate: refuses inserts AND updates if submission_started_at IS NOT NULL or status != 'in_progress'
-  const upsertRes = await db
-    .prepare(
-      `INSERT INTO attempt_responses (
+  // SQL-level finalization lock gate AND atomic immediateFeedback first-answer lock:
+  // When immediateFeedbackActive === true, refuses overwriting an existing non-null selected_option_id.
+  const upsertSql = immediateFeedbackActive
+    ? `INSERT INTO attempt_responses (
+         attempt_id, question_id, selected_option_id, revision, saved_at
+       )
+       SELECT ?1, ?2, ?3, ?4, ?5
+       FROM attempts a
+       WHERE a.id = ?1
+         AND a.user_id = ?6
+         AND a.status = 'in_progress'
+         AND a.submission_started_at IS NULL
+       ON CONFLICT (attempt_id, question_id) DO UPDATE SET
+         selected_option_id = excluded.selected_option_id,
+         revision = excluded.revision,
+         saved_at = excluded.saved_at
+       WHERE excluded.revision > attempt_responses.revision
+         AND attempt_responses.selected_option_id IS NULL
+         AND EXISTS (
+           SELECT 1 FROM attempts a2
+           WHERE a2.id = ?1
+             AND a2.user_id = ?6
+             AND a2.status = 'in_progress'
+             AND a2.submission_started_at IS NULL
+         )`
+    : `INSERT INTO attempt_responses (
          attempt_id, question_id, selected_option_id, revision, saved_at
        )
        SELECT ?1, ?2, ?3, ?4, ?5
@@ -1092,8 +1199,10 @@ export async function saveAttemptResponseMonotonic(
              AND a2.user_id = ?6
              AND a2.status = 'in_progress'
              AND a2.submission_started_at IS NULL
-         )`,
-    )
+         )`;
+
+  const upsertRes = await db
+    .prepare(upsertSql)
     .bind(
       input.attemptId,
       input.questionId,
@@ -1139,29 +1248,67 @@ export async function saveAttemptResponseMonotonic(
       .bind(input.attemptId, input.questionId)
       .first<{ selected_option_id: string | null; revision: number; saved_at: string }>();
 
+    const storedOptionId = storedAfter?.selected_option_id ?? null;
+    if (immediateFeedbackActive && storedOptionId !== null) {
+      const decision = evaluateImmediateFeedbackResponse({
+        mode: effectiveMode,
+        immediateFeedback: true,
+        existingSelectedOptionId: storedOptionId,
+        incomingSelectedOptionId: canonicalSelectedOptionId,
+        correctOptionId: snapshot.correctOptionId,
+        explanation: snapshot.explanation,
+      });
+      return {
+        applied: false,
+        stale: !decision.lockedConflict,
+        locked: true,
+        response: {
+          attemptId: input.attemptId,
+          questionId: input.questionId,
+          selectedOptionId: storedOptionId,
+          revision: storedAfter?.revision ?? input.clientRevision,
+          savedAt: storedAfter?.saved_at ?? nowIso,
+          ...(decision.feedback ? { feedback: decision.feedback } : {}),
+        },
+        ...(decision.feedback ? { feedback: decision.feedback } : {}),
+      };
+    }
+
     return {
       applied: false,
       stale: true,
       response: {
         attemptId: input.attemptId,
         questionId: input.questionId,
-        selectedOptionId: storedAfter?.selected_option_id ?? null,
+        selectedOptionId: storedOptionId,
         revision: storedAfter?.revision ?? input.clientRevision,
         savedAt: storedAfter?.saved_at ?? nowIso,
       },
     };
   }
 
+  const firstDecision = evaluateImmediateFeedbackResponse({
+    mode: effectiveMode,
+    immediateFeedback: immediateFeedbackActive,
+    existingSelectedOptionId: null,
+    incomingSelectedOptionId: canonicalSelectedOptionId,
+    correctOptionId: snapshot.correctOptionId,
+    explanation: snapshot.explanation,
+  });
+
   return {
     applied: true,
     stale: false,
+    ...(firstDecision.feedback ? { locked: true } : {}),
     response: {
       attemptId: input.attemptId,
       questionId: input.questionId,
       selectedOptionId: canonicalSelectedOptionId,
       revision: input.clientRevision,
       savedAt: nowIso,
+      ...(firstDecision.feedback ? { feedback: firstDecision.feedback } : {}),
     },
+    ...(firstDecision.feedback ? { feedback: firstDecision.feedback } : {}),
   };
 }
 
@@ -1623,7 +1770,8 @@ export async function submitPracticeAttemptWithOptions(
   }
 
   // Conditional atomic transition guarded by submission_lease_token + status='in_progress'
-  const [finalizeRes] = await db.batch([
+  // Plus lease-guarded upsert into user_question_stats in the same D1 batch (optimal free-tier writes, zero double-count).
+  const finalizeBatch: D1PreparedStatement[] = [
     db
       .prepare(
         `UPDATE attempts
@@ -1675,7 +1823,78 @@ export async function submitPracticeAttemptWithOptions(
         submittedAt,
         acquiredLeaseToken,
       ),
-  ]);
+  ];
+
+  const seenQuestionIdsForStats = new Set<string>();
+  for (const item of graded.items) {
+    if (seenQuestionIdsForStats.has(item.questionId)) {
+      continue;
+    }
+    seenQuestionIdsForStats.add(item.questionId);
+    const isCorrectInt = item.isCorrect ? 1 : 0;
+    const isWrongInt = item.isCorrect ? 0 : 1;
+    finalizeBatch.push(
+      db
+        .prepare(
+          `INSERT INTO user_question_stats (
+             user_id,
+             question_id,
+             course_id,
+             topic_id,
+             seen_count,
+             correct_count,
+             wrong_count,
+             consecutive_correct,
+             last_is_correct,
+             last_answered_at,
+             updated_at
+           )
+           SELECT
+             ?1,
+             q.id,
+             COALESCE(q.course_id, t.course_id),
+             q.topic_id,
+             1,
+             ?5,
+             ?6,
+             ?5,
+             ?5,
+             ?7,
+             ?7
+           FROM questions q
+           INNER JOIN topics t ON t.id = q.topic_id
+           INNER JOIN attempts a ON a.id = ?2
+           WHERE q.id = ?3
+             AND a.user_id = ?1
+             AND a.status = 'submitted'
+             AND a.submission_lease_token = ?4
+           ON CONFLICT (user_id, question_id) DO UPDATE SET
+             course_id = excluded.course_id,
+             topic_id = excluded.topic_id,
+             seen_count = user_question_stats.seen_count + 1,
+             correct_count = user_question_stats.correct_count + excluded.correct_count,
+             wrong_count = user_question_stats.wrong_count + excluded.wrong_count,
+             consecutive_correct = CASE
+               WHEN excluded.last_is_correct = 1 THEN user_question_stats.consecutive_correct + 1
+               ELSE 0
+             END,
+             last_is_correct = excluded.last_is_correct,
+             last_answered_at = excluded.last_answered_at,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          principal.userId,
+          attemptId,
+          item.questionId,
+          acquiredLeaseToken,
+          isCorrectInt,
+          isWrongInt,
+          submittedAt,
+        ),
+    );
+  }
+
+  const [finalizeRes] = await db.batch(finalizeBatch);
 
   const storedResult = await readStoredAttemptResultPayload(
     db,
@@ -1843,10 +2062,56 @@ export async function getStudentDashboardForPrincipal(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
 ): Promise<StudentDashboardSummary> {
-  const [accessibleCourses, topics, historyRows] = await Promise.all([
+  const [
+    accessibleCourses,
+    resolveTopicAccess,
+    topics,
+    historyRows,
+    wrongRowsRes,
+    bookmarkRowsRes,
+  ] = await Promise.all([
     resolveAccessibleCourseIds(db, principal),
+    buildTopicAccessResolverForPrincipal(db, principal),
     listTopicsWithStatsForPrincipal(db, principal),
     listAttemptHistoryForPrincipal(db, principal),
+    db
+      .prepare(
+        `SELECT uqs.course_id, uqs.topic_id, uqs.wrong_count, uqs.consecutive_correct, uqs.last_is_correct
+         FROM user_question_stats uqs
+         INNER JOIN questions q ON q.id = uqs.question_id
+         INNER JOIN topics t ON t.id = uqs.topic_id
+         INNER JOIN courses c ON c.id = uqs.course_id
+         WHERE uqs.user_id = ?1
+           AND uqs.wrong_count > 0
+           AND (uqs.last_is_correct = 0 OR uqs.consecutive_correct < 2)
+           AND q.status = 'published'
+           AND t.is_published = 1
+           AND t.is_archived = 0
+           AND c.is_archived = 0`,
+      )
+      .bind(principal.userId)
+      .all<{
+        course_id: string;
+        topic_id: string;
+        wrong_count: number;
+        consecutive_correct: number;
+        last_is_correct: number;
+      }>(),
+    db
+      .prepare(
+        `SELECT b.course_id, b.topic_id
+         FROM user_question_bookmarks b
+         INNER JOIN questions q ON q.id = b.question_id
+         INNER JOIN topics t ON t.id = b.topic_id
+         INNER JOIN courses c ON c.id = b.course_id
+         WHERE b.user_id = ?1
+           AND q.status = 'published'
+           AND t.is_published = 1
+           AND t.is_archived = 0
+           AND c.is_archived = 0`,
+      )
+      .bind(principal.userId)
+      .all<{ course_id: string; topic_id: string }>(),
   ]);
 
   const submittedRows = historyRows.filter(
@@ -1861,6 +2126,23 @@ export async function getStudentDashboardForPrincipal(
         )
       : null;
 
+  const wrongQuestionsNeedReviewCount = (wrongRowsRes.results ?? []).filter(
+    (row) =>
+      accessibleCourses.has(row.course_id) &&
+      !resolveTopicAccess(row.course_id, row.topic_id).isLocked &&
+      isQuestionNeedReview({
+        wrongCount: Number(row.wrong_count) || 0,
+        consecutiveCorrect: Number(row.consecutive_correct) || 0,
+        lastIsCorrect: Number(row.last_is_correct) === 1,
+      }),
+  ).length;
+
+  const bookmarkedQuestionsCount = (bookmarkRowsRes.results ?? []).filter(
+    (row) =>
+      accessibleCourses.has(row.course_id) &&
+      !resolveTopicAccess(row.course_id, row.topic_id).isLocked,
+  ).length;
+
   return {
     accessibleCoursesCount: accessibleCourses.size,
     accessibleTopicsCount: topics.length,
@@ -1869,6 +2151,8 @@ export async function getStudentDashboardForPrincipal(
     inProgressAttempts,
     recentAttempts: historyRows.slice(0, 5),
     activeTopics: topics,
+    wrongQuestionsNeedReviewCount,
+    bookmarkedQuestionsCount,
   };
 }
 
@@ -2010,4 +2294,658 @@ export async function getTeacherDashboardForPrincipal(
     openFlagsCount,
   };
 }
+
+export async function discardPracticeAttempt(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  attemptId: string,
+): Promise<DiscardPracticeAttemptResult> {
+  const row = await db
+    .prepare(
+      `SELECT id, user_id, mode, status, submission_started_at
+       FROM attempts
+       WHERE id = ?1
+       LIMIT 1`,
+    )
+    .bind(attemptId)
+    .first<{
+      id: string;
+      user_id: string;
+      mode: AttemptMode;
+      status: 'in_progress' | 'submitted';
+      submission_started_at: string | null;
+    }>();
+
+  if (!row) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy lượt làm bài.');
+  }
+
+  if (row.user_id !== principal.userId) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Bạn không có quyền hủy lượt làm bài của sinh viên khác.',
+    );
+  }
+
+  if (
+    row.mode !== 'practice' ||
+    row.status !== 'in_progress' ||
+    row.submission_started_at !== null
+  ) {
+    throw new ApiHttpError(
+      409,
+      'ATTEMPT_NOT_IN_PROGRESS',
+      'Chỉ có thể hủy lượt ôn tập đang làm dở (không áp dụng cho bài kiểm tra hoặc bài đã nộp).',
+    );
+  }
+
+  // Strictly refuse deleting any attempt that has started submission or already has an immutable attempt_results row
+  const deleteRes = await db
+    .prepare(
+      `DELETE FROM attempts
+       WHERE id = ?1
+         AND user_id = ?2
+         AND mode = 'practice'
+         AND status = 'in_progress'
+         AND submission_started_at IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM attempt_results ar WHERE ar.attempt_id = attempts.id
+         )`,
+    )
+    .bind(attemptId, principal.userId)
+    .run();
+
+  if (Number(deleteRes.meta?.changes ?? 0) === 0) {
+    throw new ApiHttpError(
+      409,
+      'ATTEMPT_NOT_IN_PROGRESS',
+      'Lượt ôn tập đã bắt đầu nộp hoặc không còn ở trạng thái đang làm dở.',
+    );
+  }
+
+  return {
+    discarded: true,
+    attemptId,
+  };
+}
+
+// ============================================================================
+// WAVE S2: WRONG-QUESTION REVIEW (user_question_stats)
+// ============================================================================
+
+export async function getStudentWrongQuestionsSummary(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  params?: {
+    courseId?: string;
+    filter?: WrongQuestionFilter;
+    limit?: number;
+  },
+): Promise<StudentWrongQuestionsSummary> {
+  const selectedCourseId =
+    typeof params?.courseId === 'string' && params.courseId.trim().length > 0
+      ? params.courseId.trim()
+      : null;
+  const filter: WrongQuestionFilter =
+    params?.filter === 'mastered' || params?.filter === 'all'
+      ? params.filter
+      : 'need_review';
+  const limit = Math.min(
+    200,
+    Math.max(1, Math.floor(Number(params?.limit ?? 100) || 100)),
+  );
+
+  const [accessibleCourses, resolveTopicAccess, statsRes, inProgressRes] =
+    await Promise.all([
+      resolveAccessibleCourseIds(db, principal),
+      buildTopicAccessResolverForPrincipal(db, principal),
+      db
+        .prepare(
+          `SELECT
+             uqs.question_id,
+             uqs.course_id,
+             uqs.topic_id,
+             uqs.seen_count,
+             uqs.correct_count,
+             uqs.wrong_count,
+             uqs.consecutive_correct,
+             uqs.last_is_correct,
+             uqs.last_answered_at,
+             q.difficulty,
+             q.stem,
+             t.title AS topic_title,
+             c.code AS course_code,
+             c.title AS course_title
+           FROM user_question_stats uqs
+           INNER JOIN questions q ON q.id = uqs.question_id
+           INNER JOIN topics t ON t.id = uqs.topic_id
+           INNER JOIN courses c ON c.id = uqs.course_id
+           WHERE uqs.user_id = ?1
+             AND uqs.wrong_count > 0
+             AND q.status = 'published'
+             AND t.is_published = 1
+             AND t.is_archived = 0
+             AND c.is_archived = 0
+           ORDER BY uqs.last_is_correct ASC, uqs.wrong_count DESC, uqs.last_answered_at DESC`,
+        )
+        .bind(principal.userId)
+        .all<{
+          question_id: string;
+          course_id: string;
+          topic_id: string;
+          seen_count: number;
+          correct_count: number;
+          wrong_count: number;
+          consecutive_correct: number;
+          last_is_correct: number;
+          last_answered_at: string;
+          difficulty: Difficulty;
+          stem: string;
+          topic_title: string;
+          course_code: string;
+          course_title: string;
+        }>(),
+      db
+        .prepare(
+          `SELECT id, topic_id
+           FROM attempts
+           WHERE user_id = ?1
+             AND mode = 'practice'
+             AND status = 'in_progress'
+             AND topic_id LIKE 'topic-wrong-review-%'`,
+        )
+        .bind(principal.userId)
+        .all<{ id: string; topic_id: string }>(),
+    ]);
+
+  const inProgressByTopic = new Map<string, string>();
+  for (const row of inProgressRes.results ?? []) {
+    inProgressByTopic.set(row.topic_id, row.id);
+  }
+
+  const accessibleItems: WrongQuestionStatItem[] = [];
+  const courseAgg = new Map<string, WrongQuestionsCourseSummary>();
+
+  for (const row of statsRes.results ?? []) {
+    if (!accessibleCourses.has(row.course_id)) {
+      continue;
+    }
+    if (resolveTopicAccess(row.course_id, row.topic_id).isLocked) {
+      continue;
+    }
+
+    const wrongCount = Number(row.wrong_count) || 0;
+    const correctCount = Number(row.correct_count) || 0;
+    const seenCount = Number(row.seen_count) || 0;
+    const consecutiveCorrect = Number(row.consecutive_correct) || 0;
+    const lastIsCorrect = Number(row.last_is_correct) === 1;
+    const isMastered = isWrongQuestionMastered({
+      wrongCount,
+      consecutiveCorrect,
+      lastIsCorrect,
+    });
+    const needReview = isQuestionNeedReview({
+      wrongCount,
+      consecutiveCorrect,
+      lastIsCorrect,
+    });
+
+    const existingCourse = courseAgg.get(row.course_id) ?? {
+      courseId: row.course_id,
+      courseCode: row.course_code,
+      courseTitle: row.course_title,
+      needReviewCount: 0,
+      lastWrongCount: 0,
+      masteredCount: 0,
+      inProgressAttemptId:
+        inProgressByTopic.get(buildWrongReviewSyntheticTopicId(row.course_id)) ??
+        null,
+    };
+
+    if (needReview) {
+      existingCourse.needReviewCount += 1;
+      if (!lastIsCorrect) {
+        existingCourse.lastWrongCount += 1;
+      }
+    } else if (isMastered) {
+      existingCourse.masteredCount += 1;
+    }
+    courseAgg.set(row.course_id, existingCourse);
+
+    accessibleItems.push({
+      questionId: row.question_id,
+      courseId: row.course_id,
+      courseCode: row.course_code,
+      courseTitle: row.course_title,
+      topicId: row.topic_id,
+      topicTitle: row.topic_title,
+      difficulty: row.difficulty,
+      stemPreview: row.stem.slice(0, 220),
+      seenCount,
+      correctCount,
+      wrongCount,
+      consecutiveCorrect,
+      lastIsCorrect,
+      isMastered,
+      lastAnsweredAt: row.last_answered_at,
+    });
+  }
+
+  const courses = Array.from(courseAgg.values()).sort((a, b) =>
+    a.courseCode.localeCompare(b.courseCode, 'vi', { sensitivity: 'base' }),
+  );
+
+  const scopedItems = selectedCourseId
+    ? accessibleItems.filter((item) => item.courseId === selectedCourseId)
+    : accessibleItems;
+
+  const totalNeedReviewCount = scopedItems.filter((i) => !i.isMastered).length;
+  const lastWrongCount = scopedItems.filter(
+    (i) => !i.isMastered && !i.lastIsCorrect,
+  ).length;
+  const masteredCount = scopedItems.filter((i) => i.isMastered).length;
+
+  const filteredItems = scopedItems.filter((item) => {
+    if (filter === 'need_review') return !item.isMastered;
+    if (filter === 'mastered') return item.isMastered;
+    return true;
+  });
+
+  const sortedItems = sortWrongQuestionCandidates(filteredItems).slice(0, limit);
+  const scopeSyntheticTopicId = buildWrongReviewSyntheticTopicId(selectedCourseId);
+
+  return {
+    totalNeedReviewCount,
+    lastWrongCount,
+    masteredCount,
+    inProgressAttemptId: inProgressByTopic.get(scopeSyntheticTopicId) ?? null,
+    courses,
+    items: sortedItems,
+  };
+}
+
+export async function startWrongQuestionsPracticeAttempt(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  input?: StartWrongReviewAttemptInput,
+): Promise<ActiveAttemptPayload> {
+  const courseId =
+    typeof input?.courseId === 'string' && input.courseId.trim().length > 0
+      ? input.courseId.trim()
+      : null;
+  if (courseId && courseId.length > 128) {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      'Mã học phần (courseId) không hợp lệ.',
+    );
+  }
+
+  let requestedCount = WRONG_REVIEW_DEFAULT_COUNT;
+  if (input?.questionCount !== undefined) {
+    const rawCount = input.questionCount;
+    if (
+      typeof rawCount !== 'number' ||
+      !Number.isFinite(rawCount) ||
+      !Number.isInteger(rawCount) ||
+      rawCount < 1 ||
+      rawCount > WRONG_REVIEW_MAX_QUESTIONS
+    ) {
+      throw new ApiHttpError(
+        400,
+        'VALIDATION_ERROR',
+        `Số lượng câu ôn tập phải là số nguyên từ 1 đến ${WRONG_REVIEW_MAX_QUESTIONS}.`,
+      );
+    }
+    requestedCount = rawCount;
+  }
+
+  const [accessibleCourses, resolveTopicAccess] = await Promise.all([
+    resolveAccessibleCourseIds(db, principal),
+    buildTopicAccessResolverForPrincipal(db, principal),
+  ]);
+
+  let targetCourseTitle = 'Tổng hợp';
+  if (courseId) {
+    const courseRow = await db
+      .prepare(`SELECT id, title, is_archived FROM courses WHERE id = ?1 LIMIT 1`)
+      .bind(courseId)
+      .first<{ id: string; title: string; is_archived: number }>();
+    if (!courseRow || courseRow.is_archived === 1) {
+      throw new ApiHttpError(404, 'NOT_FOUND', 'Không tìm thấy học phần.');
+    }
+    if (!accessibleCourses.has(courseId)) {
+      throw new ApiHttpError(
+        403,
+        'FORBIDDEN',
+        'Bạn chưa được cấp quyền truy cập học phần này.',
+      );
+    }
+    targetCourseTitle = courseRow.title;
+  }
+
+  const syntheticTopicId = buildWrongReviewSyntheticTopicId(courseId);
+
+  const existingInProgress = await db
+    .prepare(
+      `SELECT id, user_id, topic_id, mode, status, config_json, started_at, submitted_at
+       FROM attempts
+       WHERE user_id = ?1
+         AND topic_id = ?2
+         AND mode = 'practice'
+         AND status = 'in_progress'
+       LIMIT 1`,
+    )
+    .bind(principal.userId, syntheticTopicId)
+    .first<{
+      id: string;
+      user_id: string;
+      topic_id: string;
+      mode: AttemptMode;
+      status: 'in_progress' | 'submitted';
+      config_json: string;
+      started_at: string;
+      submitted_at: string | null;
+    }>();
+
+  if (existingInProgress && !input?.forceNew) {
+    return buildSanitizedActiveAttemptPayload(db, existingInProgress);
+  }
+
+  const statsQuery = courseId
+    ? db
+        .prepare(
+          `SELECT
+             uqs.question_id,
+             uqs.course_id,
+             uqs.topic_id,
+             uqs.wrong_count,
+             uqs.consecutive_correct,
+             uqs.last_is_correct,
+             uqs.last_answered_at,
+             q.difficulty,
+             q.stem,
+             q.correct_option_id,
+             q.explanation,
+             q.version,
+             t.chapter_id,
+             t.lesson_id,
+             t.default_pass_threshold_percent
+           FROM user_question_stats uqs
+           INNER JOIN questions q ON q.id = uqs.question_id
+           INNER JOIN topics t ON t.id = uqs.topic_id
+           INNER JOIN courses c ON c.id = uqs.course_id
+           WHERE uqs.user_id = ?1
+             AND uqs.course_id = ?2
+             AND uqs.wrong_count > 0
+             AND (uqs.last_is_correct = 0 OR uqs.consecutive_correct < 2)
+             AND q.status = 'published'
+             AND t.is_published = 1
+             AND t.is_archived = 0
+             AND c.is_archived = 0
+           ORDER BY uqs.last_is_correct ASC, uqs.wrong_count DESC, uqs.last_answered_at DESC`,
+        )
+        .bind(principal.userId, courseId)
+    : db
+        .prepare(
+          `SELECT
+             uqs.question_id,
+             uqs.course_id,
+             uqs.topic_id,
+             uqs.wrong_count,
+             uqs.consecutive_correct,
+             uqs.last_is_correct,
+             uqs.last_answered_at,
+             q.difficulty,
+             q.stem,
+             q.correct_option_id,
+             q.explanation,
+             q.version,
+             t.chapter_id,
+             t.lesson_id,
+             t.default_pass_threshold_percent
+           FROM user_question_stats uqs
+           INNER JOIN questions q ON q.id = uqs.question_id
+           INNER JOIN topics t ON t.id = uqs.topic_id
+           INNER JOIN courses c ON c.id = uqs.course_id
+           WHERE uqs.user_id = ?1
+             AND uqs.wrong_count > 0
+             AND (uqs.last_is_correct = 0 OR uqs.consecutive_correct < 2)
+             AND q.status = 'published'
+             AND t.is_published = 1
+             AND t.is_archived = 0
+             AND c.is_archived = 0
+           ORDER BY uqs.last_is_correct ASC, uqs.wrong_count DESC, uqs.last_answered_at DESC`,
+        )
+        .bind(principal.userId);
+
+  const candidatesRes = await statsQuery.all<{
+    question_id: string;
+    course_id: string;
+    topic_id: string;
+    wrong_count: number;
+    consecutive_correct: number;
+    last_is_correct: number;
+    last_answered_at: string;
+    difficulty: Difficulty;
+    stem: string;
+    correct_option_id: string;
+    explanation: string;
+    version: number;
+    chapter_id: string;
+    lesson_id: string;
+    default_pass_threshold_percent: number;
+  }>();
+
+  const eligibleRows = (candidatesRes.results ?? []).filter(
+    (row) =>
+      accessibleCourses.has(row.course_id) &&
+      !resolveTopicAccess(row.course_id, row.topic_id).isLocked &&
+      isQuestionNeedReview({
+        wrongCount: Number(row.wrong_count) || 0,
+        consecutiveCorrect: Number(row.consecutive_correct) || 0,
+        lastIsCorrect: Number(row.last_is_correct) === 1,
+      }),
+  );
+
+  if (eligibleRows.length === 0) {
+    throw new ApiHttpError(
+      409,
+      'INSUFFICIENT_QUESTIONS',
+      'Hiện tại bạn chưa có câu hỏi sai nào cần ôn lại trong phạm vi đã chọn.',
+    );
+  }
+
+  const prioritizedRows = sortWrongQuestionCandidates(
+    eligibleRows.map((row) => ({
+      ...row,
+      questionId: row.question_id,
+      wrongCount: Number(row.wrong_count) || 0,
+      lastIsCorrect: Number(row.last_is_correct) === 1,
+      lastAnsweredAt: row.last_answered_at,
+    })),
+  );
+
+  const selectedCandidates = prioritizedRows.slice(
+    0,
+    Math.min(requestedCount, prioritizedRows.length),
+  );
+  const candidateIds = selectedCandidates.map((r) => r.question_id);
+  const placeholders = candidateIds.map((_, idx) => `?${idx + 1}`).join(', ');
+
+  const optionsRes = await db
+    .prepare(
+      `SELECT question_id, option_id, option_text
+       FROM question_options
+       WHERE question_id IN (${placeholders})
+       ORDER BY sort_order ASC`,
+    )
+    .bind(...candidateIds)
+    .all<{ question_id: string; option_id: string; option_text: string }>();
+
+  const optionsByQuestion = new Map<string, QuestionOption[]>();
+  for (const opt of optionsRes.results ?? []) {
+    const arr = optionsByQuestion.get(opt.question_id) ?? [];
+    arr.push({ id: opt.option_id, text: opt.option_text });
+    optionsByQuestion.set(opt.question_id, arr);
+  }
+
+  const questionPool: Array<Question & { version: number }> = selectedCandidates.map(
+    (row) => ({
+      id: row.question_id,
+      topicId: row.topic_id,
+      difficulty: row.difficulty,
+      stem: row.stem,
+      options: optionsByQuestion.get(row.question_id) ?? [],
+      correctOptionId: row.correct_option_id,
+      explanation: row.explanation,
+      version: row.version,
+    }),
+  );
+
+  const blueprint = buildWrongReviewBlueprint(questionPool, requestedCount);
+  const anchor = selectedCandidates[0];
+  const backingCourseId = courseId ?? anchor.course_id;
+  const syntheticTitle = courseId
+    ? `Ôn tập câu hay sai · ${targetCourseTitle}`
+    : 'Ôn tập câu hay sai · Tổng hợp';
+  const nowIso = new Date().toISOString();
+
+  await db
+    .prepare(
+      `INSERT INTO topics (
+         id, course_id, chapter_id, lesson_id, title, description, estimated_minutes,
+         default_question_count, default_easy_ratio, default_medium_ratio, default_hard_ratio,
+         default_pass_threshold_percent, sort_order, is_published, is_archived, created_at, updated_at
+       )
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 30, 50, 20, ?9, 998, 0, 0, ?10, ?10)
+       ON CONFLICT(id) DO UPDATE SET
+         title = excluded.title,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(
+      syntheticTopicId,
+      backingCourseId,
+      anchor.chapter_id,
+      anchor.lesson_id,
+      syntheticTitle,
+      'Luyện tập tập trung các câu hỏi bạn đã làm sai để củng cố kiến thức.',
+      Math.max(5, Math.min(45, blueprint.questionIds.length)),
+      Math.max(1, Math.min(50, blueprint.questionIds.length)),
+      anchor.default_pass_threshold_percent || 80,
+      nowIso,
+    )
+    .run();
+
+  if (existingInProgress && input?.forceNew) {
+    // Discard previous in-progress wrong-review attempt cleanly without fabricating wrong stats
+    await discardPracticeAttempt(db, principal, existingInProgress.id);
+  }
+
+  const config: QuizConfig = {
+    questionCount: blueprint.questionIds.length,
+    ratios: blueprint.ratios,
+    passThresholdPercent: anchor.default_pass_threshold_percent || 80,
+    immediateFeedback: resolveEffectiveImmediateFeedback(
+      'practice',
+      input?.immediateFeedback,
+    ),
+    reviewType: 'wrong_review',
+  };
+  const configJson = JSON.stringify(config);
+  const poolById = new Map(questionPool.map((q) => [q.id, q]));
+  const attemptId = `att-wrong-${crypto.randomUUID()}`;
+
+  const batchStmts: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `INSERT INTO attempts (
+           id, user_id, topic_id, exam_session_id, mode, status, config_json, started_at, expires_at, submitted_at
+         )
+         VALUES (?1, ?2, ?3, NULL, 'practice', 'in_progress', ?4, ?5, NULL, NULL)`,
+      )
+      .bind(attemptId, principal.userId, syntheticTopicId, configJson, nowIso),
+  ];
+
+  blueprint.questionIds.forEach((qid, index) => {
+    const q = poolById.get(qid)!;
+    const frozenSnapshot: FrozenQuestionSnapshot = {
+      id: q.id,
+      topicId: q.topicId,
+      version: q.version,
+      difficulty: q.difficulty,
+      stem: q.stem,
+      options: q.options,
+      correctOptionId: q.correctOptionId,
+      explanation: q.explanation,
+    };
+    const optionOrder = blueprint.optionOrders[qid] ?? q.options.map((o) => o.id);
+
+    batchStmts.push(
+      db
+        .prepare(
+          `INSERT INTO attempt_items (
+             attempt_id, question_id, display_order, question_version, option_order_json, is_flagged, question_snapshot_json
+           )
+           VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)`,
+        )
+        .bind(
+          attemptId,
+          qid,
+          index + 1,
+          q.version,
+          JSON.stringify(optionOrder),
+          JSON.stringify(frozenSnapshot),
+        ),
+    );
+  });
+
+  try {
+    await db.batch(batchStmts);
+  } catch {
+    const racedRow = await db
+      .prepare(
+        `SELECT id, user_id, topic_id, mode, status, config_json, started_at, submitted_at
+         FROM attempts
+         WHERE user_id = ?1
+           AND topic_id = ?2
+           AND mode = 'practice'
+           AND status = 'in_progress'
+         LIMIT 1`,
+      )
+      .bind(principal.userId, syntheticTopicId)
+      .first<{
+        id: string;
+        user_id: string;
+        topic_id: string;
+        mode: AttemptMode;
+        status: 'in_progress' | 'submitted';
+        config_json: string;
+        started_at: string;
+        submitted_at: string | null;
+      }>();
+    if (racedRow) {
+      return buildSanitizedActiveAttemptPayload(db, racedRow);
+    }
+    throw new ApiHttpError(
+      500,
+      'INTERNAL_ERROR',
+      'Không thể khởi tạo lượt ôn tập câu hay sai.',
+    );
+  }
+
+  return buildSanitizedActiveAttemptPayload(db, {
+    id: attemptId,
+    user_id: principal.userId,
+    topic_id: syntheticTopicId,
+    mode: 'practice',
+    status: 'in_progress',
+    config_json: configJson,
+    started_at: nowIso,
+    submitted_at: null,
+  });
+}
+
+
 

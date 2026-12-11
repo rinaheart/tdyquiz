@@ -90,6 +90,10 @@ export interface QuestionFlagRecord {
   questionId: string;
   courseId: string;
   courseCode?: string;
+  courseTitle?: string;
+  lessonCode?: string | null;
+  topicId?: string;
+  topicTitle?: string;
   sectionId: string | null;
   reportedByUserId: string;
   reporterEmail?: string;
@@ -100,6 +104,7 @@ export interface QuestionFlagRecord {
   status: QuestionFlagStatus;
   resolvedByUserId: string | null;
   resolvedByEmail?: string | null;
+  resolvedByName?: string | null;
   resolutionNote: string | null;
   createdAt: string;
   resolvedAt: string | null;
@@ -132,6 +137,11 @@ export interface QuestionFlagPageResponse {
   page: number;
   pageSize: number;
   openCount: number;
+}
+
+export interface StudentQuestionFlagPageResponse extends QuestionFlagPageResponse {
+  resolvedCount: number;
+  dismissedCount: number;
 }
 
 export interface QuestionImportPreviewRow {

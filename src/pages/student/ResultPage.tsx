@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
+  Bookmark,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -19,30 +20,18 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { isBookmarkedReviewTopicId } from '../../../shared/domain/bookmarks';
+import { isWrongReviewTopicId } from '../../../shared/domain/wrongReview';
 import { useAppServices } from '../../app/providers';
 import { MarkdownContent } from '../../components/common/MarkdownContent';
-import { ModalDialog } from '../../components/common/ModalDialog';
 import { ErrorState, LoadingState } from '../../components/common/StateViews';
 import { AppShell } from '../../components/layout/AppShell';
-import type {
-  AttemptResultPayload,
-  QuestionFlagReasonCode,
-} from '../../types/domain';
+import { ReportQuestionFlagModal } from '../../components/student/ReportQuestionFlagModal';
+import type { AttemptResultPayload } from '../../types/domain';
 import { formatDateTimeVi } from '../../utils/format';
 import { DIFFICULTY_LABELS } from '../../utils/quiz';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
-
-const STUDENT_FLAG_REASONS: Array<{
-  value: QuestionFlagReasonCode;
-  label: string;
-}> = [
-  { value: 'wrong_answer', label: 'Đáp án đúng có thể chưa chính xác' },
-  { value: 'ambiguous_stem', label: 'Câu hỏi chưa rõ nghĩa / gây nhầm lẫn' },
-  { value: 'typo_formatting', label: 'Lỗi chính tả / hiển thị công thức' },
-  { value: 'outdated_content', label: 'Nội dung chưa cập nhật' },
-  { value: 'other', label: 'Lý do khác' },
-];
 
 type ReviewFilter = 'all' | 'incorrect' | 'unanswered' | 'correct';
 
@@ -64,15 +53,15 @@ export function ResultPage() {
     questionId: string;
     index: number;
   } | null>(null);
-  const [flagReason, setFlagReason] =
-    useState<QuestionFlagReasonCode>('wrong_answer');
-  const [flagNote, setFlagNote] = useState('');
-  const [flagSubmitting, setFlagSubmitting] = useState(false);
-  const [flagError, setFlagError] = useState<string | null>(null);
   const [flaggedQuestionIds, setFlaggedQuestionIds] = useState<Set<string>>(
     () => new Set(),
   );
   const [flagNotice, setFlagNotice] = useState<string | null>(null);
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [bookmarkBusyId, setBookmarkBusyId] = useState<string | null>(null);
+  const [bookmarkError, setBookmarkError] = useState<string | null>(null);
 
   const jumpSheetRef = useRef<HTMLDivElement | null>(null);
   const jumpSheetPrevFocusRef = useRef<HTMLElement | null>(null);
@@ -82,11 +71,18 @@ export function ResultPage() {
     let active = true;
     setLoading(true);
     setError(null);
-    dataService
-      .getAttemptResult(attemptId)
-      .then((data) => {
+    Promise.all([
+      dataService.getAttemptResult(attemptId),
+      dataService.listStudentBookmarks().catch(() => null),
+    ])
+      .then(([data, bookmarksSummary]) => {
         if (!active) return;
         setResult(data);
+        if (bookmarksSummary) {
+          setBookmarkedIds(
+            new Set(bookmarksSummary.items.map((item) => item.questionId)),
+          );
+        }
         setFilter('all');
         setActiveIndex(0);
         const isExam =
@@ -265,37 +261,45 @@ export function ResultPage() {
 
   const openFlagModal = (questionId: string, index: number) => {
     setFlagTarget({ questionId, index });
-    setFlagReason('wrong_answer');
-    setFlagNote('');
-    setFlagError(null);
   };
 
-  const handleSubmitFlag = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!flagTarget) return;
-    setFlagSubmitting(true);
-    setFlagError(null);
-    setFlagNotice(null);
+  const handleToggleBookmark = async (questionId: string) => {
+    if (bookmarkBusyId === questionId) return;
+    setBookmarkError(null);
+    setBookmarkBusyId(questionId);
+    const wasBookmarked = bookmarkedIds.has(questionId);
+    setBookmarkedIds((prev) => {
+      const next = new Set(prev);
+      if (wasBookmarked) {
+        next.delete(questionId);
+      } else {
+        next.add(questionId);
+      }
+      return next;
+    });
     try {
-      await dataService.createQuestionFlag(flagTarget.questionId, {
-        reasonCode: flagReason,
-        note: flagNote.trim() || undefined,
-      });
-      setFlaggedQuestionIds((prev) => {
+      if (wasBookmarked) {
+        await dataService.removeStudentBookmark(questionId);
+      } else {
+        await dataService.upsertStudentBookmark(questionId);
+      }
+    } catch (err) {
+      setBookmarkedIds((prev) => {
         const next = new Set(prev);
-        next.add(flagTarget.questionId);
+        if (wasBookmarked) {
+          next.add(questionId);
+        } else {
+          next.delete(questionId);
+        }
         return next;
       });
-      setFlagNotice(
-        `Đã gửi báo lỗi cho Câu ${flagTarget.index}. Giảng viên phụ trách ngân hàng câu hỏi sẽ kiểm tra và phản hồi.`,
-      );
-      setFlagTarget(null);
-    } catch (err) {
-      setFlagError(
-        err instanceof Error ? err.message : 'Không thể gửi báo lỗi câu hỏi.',
+      setBookmarkError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể cập nhật trạng thái lưu câu hỏi.',
       );
     } finally {
-      setFlagSubmitting(false);
+      setBookmarkBusyId(null);
     }
   };
 
@@ -563,7 +567,11 @@ export function ResultPage() {
                             to={
                               isExamMode
                                 ? '/catalog?mode=exam'
-                                : `/topic/${result.topicId}`
+                                : isWrongReviewTopicId(result.topicId)
+                                  ? '/wrong-questions'
+                                  : isBookmarkedReviewTopicId(result.topicId)
+                                    ? '/bookmarks'
+                                    : `/topic/${result.topicId}`
                             }
                             className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#00443E] px-4 py-2 text-xs font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] sm:flex-initial sm:text-sm"
                           >
@@ -581,9 +589,28 @@ export function ResultPage() {
                             <span>
                               {isExamMode
                                 ? 'Tạo đề mới'
-                                : 'Luyện tập lại'}
+                                : isWrongReviewTopicId(result.topicId)
+                                  ? 'Ôn tiếp câu hay sai'
+                                  : isBookmarkedReviewTopicId(result.topicId)
+                                    ? 'Về sổ tay câu đã lưu'
+                                    : 'Luyện tập lại'}
                             </span>
                           </Link>
+
+                          {!isExamSummaryOnly &&
+                          !isWrongReviewTopicId(result.topicId) &&
+                          result.incorrectCount + result.unansweredCount > 0 ? (
+                            <Link
+                              to="/wrong-questions"
+                              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#602E19]/35 bg-[#FFF3EE] px-4 py-2 text-xs font-semibold text-[#602E19] transition-colors duration-100 hover:bg-[#FFF3EE]/80 sm:flex-initial sm:text-sm"
+                            >
+                              <span>Ôn câu hay sai</span>
+                              <ArrowRight
+                                className="h-3.5 w-3.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                            </Link>
+                          ) : null}
 
                           <Link
                             to={
@@ -692,16 +719,33 @@ export function ResultPage() {
                     ) : null}
                   </div>
 
+                  {bookmarkError ? (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6]/45 px-3.5 py-2 text-xs text-[#93000A]"
+                    >
+                      {bookmarkError}
+                    </div>
+                  ) : null}
+
                   {flagNotice ? (
                     <div
                       role="status"
-                      className="flex items-center gap-2 rounded-lg border border-[#BEC9C6] bg-[#CAE5E0] px-3.5 py-2.5 text-xs font-medium text-[#00443E]"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#BEC9C6] bg-[#CAE5E0] px-3.5 py-2.5 text-xs font-medium text-[#00443E]"
                     >
-                      <CheckCircle2
-                        className="h-4 w-4 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>{flagNotice}</span>
+                      <span className="flex items-center gap-2">
+                        <CheckCircle2
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>{flagNotice}</span>
+                      </span>
+                      <Link
+                        to="/account#question-flags"
+                        className="inline-flex min-h-[36px] items-center font-semibold underline hover:text-[#0B5D56]"
+                      >
+                        Theo dõi phản hồi
+                      </Link>
                     </div>
                   ) : null}
 
@@ -887,9 +931,46 @@ export function ResultPage() {
                             </div>
                           ) : null}
 
-                          {/* Card Footer: Subtle Flag Button + Desktop Prev/Next */}
+                          {/* Card Footer: Bookmark + Flag Button + Desktop Prev/Next */}
                           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#ECEEED] pt-3.5">
-                            <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {!isExamSummaryOnly ? (
+                                <button
+                                  type="button"
+                                  disabled={
+                                    bookmarkBusyId === activeItem.questionId
+                                  }
+                                  onClick={() =>
+                                    void handleToggleBookmark(
+                                      activeItem.questionId,
+                                    )
+                                  }
+                                  aria-pressed={bookmarkedIds.has(
+                                    activeItem.questionId,
+                                  )}
+                                  data-testid="result-bookmark-btn"
+                                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#00443E] ${
+                                    bookmarkedIds.has(activeItem.questionId)
+                                      ? 'border-[#00443E]/40 bg-[#CAE5E0]/75 text-[#00443E]'
+                                      : 'border-[#BEC9C6]/80 bg-white text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
+                                  }`}
+                                >
+                                  <Bookmark
+                                    className={`h-3.5 w-3.5 ${
+                                      bookmarkedIds.has(activeItem.questionId)
+                                        ? 'fill-[#00443E]'
+                                        : ''
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {bookmarkedIds.has(activeItem.questionId)
+                                      ? 'Đã lưu'
+                                      : 'Lưu câu hỏi'}
+                                  </span>
+                                </button>
+                              ) : null}
+
                               {!isExamSummaryOnly ? (
                                 flaggedQuestionIds.has(
                                   activeItem.questionId,
@@ -1232,96 +1313,23 @@ export function ResultPage() {
           : null}
       </div>
 
-      <ModalDialog
+      <ReportQuestionFlagModal
         open={Boolean(flagTarget)}
-        title={
-          flagTarget ? `Báo lỗi Câu ${flagTarget.index}` : 'Báo lỗi câu hỏi'
-        }
+        questionId={flagTarget?.questionId ?? null}
+        questionIndex={flagTarget?.index ?? 1}
         onClose={() => setFlagTarget(null)}
-        busy={flagSubmitting}
-        maxWidthClass="max-w-md"
-        closeLabel="Đóng hộp thoại báo lỗi câu hỏi"
-      >
-        <form onSubmit={(e) => void handleSubmitFlag(e)} className="space-y-4">
-          <p className="text-xs leading-relaxed text-[#3F4947]">
-            Nếu bạn phát hiện đáp án, câu dẫn hoặc lời giải có điểm chưa hợp lý,
-            hãy chọn lý do và gửi về cho giảng viên phụ trách ngân hàng câu hỏi
-            rà soát.
-          </p>
-
-          <div>
-            <label
-              htmlFor="student-flag-reason"
-              className="block text-xs font-medium text-[#191C1C]"
-            >
-              Lý do báo lỗi *
-            </label>
-            <select
-              id="student-flag-reason"
-              value={flagReason}
-              onChange={(e) =>
-                setFlagReason(e.target.value as QuestionFlagReasonCode)
-              }
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-[#BEC9C6] bg-white px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E]"
-            >
-              {STUDENT_FLAG_REASONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="student-flag-note"
-              className="block text-xs font-medium text-[#191C1C]"
-            >
-              Ghi chú thêm (tùy chọn)
-            </label>
-            <textarea
-              id="student-flag-note"
-              rows={3}
-              maxLength={1000}
-              value={flagNote}
-              onChange={(e) => setFlagNote(e.target.value)}
-              placeholder="VD: Theo giáo trình trang 42, phương án B mới chính xác..."
-              className="mt-1 w-full rounded-lg border border-[#BEC9C6] px-3 py-2 text-sm focus:border-[#00443E] focus-visible:outline-2 focus-visible:outline-[#00443E]"
-            />
-          </div>
-
-          {flagError ? (
-            <div
-              className="flex items-start gap-2 rounded-lg border border-[#A30E0E] bg-[#FFDAD6] px-3 py-2 text-xs text-[#93000A]"
-              role="alert"
-            >
-              <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <span>{flagError}</span>
-            </div>
-          ) : null}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setFlagTarget(null)}
-              className="inline-flex min-h-[44px] items-center rounded-lg border border-[#BEC9C6] px-4 py-2 text-sm font-medium text-[#191C1C] hover:bg-[#F8FAF8]"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              disabled={flagSubmitting}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#602E19] px-4 py-2 text-sm font-semibold text-white hover:bg-[#602E19]/90 disabled:opacity-60"
-            >
-              <Flag className="h-4 w-4" aria-hidden="true" />
-              {flagSubmitting ? 'Đang gửi…' : 'Gửi báo lỗi'}
-            </button>
-          </div>
-        </form>
-      </ModalDialog>
+        onSubmitted={() => {
+          if (!flagTarget) return;
+          setFlaggedQuestionIds((prev) => {
+            const next = new Set(prev);
+            next.add(flagTarget.questionId);
+            return next;
+          });
+          setFlagNotice(
+            `Đã gửi báo lỗi cho Câu ${flagTarget.index}. Giảng viên phụ trách ngân hàng câu hỏi sẽ kiểm tra và phản hồi.`,
+          );
+        }}
+      />
     </AppShell>
   );
 }

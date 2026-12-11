@@ -13,21 +13,28 @@ import type {
   CourseBankPermissionInput,
   CourseSectionInput,
   CourseSetupInput,
+  CreateProfileChangeRequestInput,
   CreateQuestionFlagInput,
   Difficulty,
   EnrollFromClassInput,
   LessonSetupInput,
+  ProfileChangeRequestStatus,
   QuestionFlagStatus,
   QuestionInput,
   QuestionStatus,
   ResolveQuestionFlagInput,
+  ReviewProfileChangeRequestInput,
   SectionTeacherAssignmentInput,
   StartAttemptInput,
+  StartBookmarkedReviewInput,
   StartCourseExamInput,
+  StartWrongReviewAttemptInput,
   StudentClassInput,
   StudentClassMemberInput,
   TopicSetupInput,
+  UpsertBookmarkInput,
   UserRole,
+  WrongQuestionFilter,
 } from '../../shared/types';
 import type {
   NormalizedTokenIdentity,
@@ -47,6 +54,7 @@ import {
   archiveClassRecord,
   archiveQuestionRecord,
   approveAccessRequestRecord,
+  approveProfileChangeRequest,
   assignTeacherAccount,
   bulkAddAllowlistRecords,
   checkDatabaseReadiness,
@@ -55,11 +63,14 @@ import {
   createClassRecord,
   createCourseRecord,
   createLessonRecord,
+  createProfileChangeRequest,
   createQuestionFlagRecord,
   createQuestionRecord,
   createStudentAccessRequest,
   createTopicRecord,
   deleteQuestionRecord,
+  deleteStudentBookmark,
+  discardPracticeAttempt,
   EXPECTED_SCHEMA_TABLES,
   EXPECTED_SCHEMA_TRIGGERS,
   getActiveAttemptForPrincipal,
@@ -67,6 +78,7 @@ import {
   getCatalogForPrincipal,
   getQuestionForTeacher,
   getStudentDashboardForPrincipal,
+  getStudentWrongQuestionsSummary,
   getTeacherDashboardForPrincipal,
   getTopicDetailForPrincipal,
   listAllowlistEntries,
@@ -74,27 +86,35 @@ import {
   listAuditLogRecords,
   listClassesForPrincipal,
   listMyAccessRequestRecords,
+  listMyProfileChangeRequests,
+  listMyQuestionFlagRecords,
   listQuestionFlagRecords,
   listQuestionsForTeacher,
+  listStudentBookmarks,
   listTeacherAccessRequestRecords,
   listTeacherAccounts,
+  listTeacherProfileChangeRequests,
   listTopicsWithStatsForPrincipal,
   previewQuestionsImport,
   publishQuestionRecord,
   rejectAccessRequestRecord,
+  rejectProfileChangeRequest,
   removeAllowlistEntryRecord,
   resolveQuestionFlagRecord,
   revokeUserSessions,
   saveAttemptResponseMonotonic,
   setCourseClassMappings,
   setUserGlobalBlockStatus,
+  startBookmarkedQuestionsPracticeAttempt,
   startCourseExamAttempt,
   startPracticeAttempt,
+  startWrongQuestionsPracticeAttempt,
   submitPracticeAttempt,
   toggleAttemptQuestionFlag,
   updateAllowlistEntryRecord,
   updateClassRecord,
   updateQuestionRecord,
+  upsertStudentBookmark,
 } from '../repositories/businessRepository';
 import {
   acceptAllPendingStudentClassMembers,
@@ -289,6 +309,9 @@ export async function dispatchBusinessApiRoute(
               schema0007: false,
               schema0008: false,
               schema0009: false,
+              schema0010: false,
+              schema0011: false,
+              schema0012: false,
               firebaseProjectId: hasProjectId,
               initialOwnerEmail: hasOwnerEmail,
               ownerBootstrapped: false,
@@ -327,6 +350,9 @@ export async function dispatchBusinessApiRoute(
             schema0007: readiness.schema0007Ready,
             schema0008: readiness.schema0008Ready,
             schema0009: readiness.schema0009Ready,
+            schema0010: readiness.schema0010Ready,
+            schema0011: readiness.schema0011Ready,
+            schema0012: readiness.schema0012Ready,
             firebaseProjectId: hasProjectId,
             initialOwnerEmail: hasOwnerEmail,
             ownerBootstrapped: readiness.ownerBootstrapped,
@@ -1284,15 +1310,21 @@ export async function dispatchBusinessApiRoute(
         ctx.rateLimits?.RL_TEACHER_ADMIN,
         `teacher-admin:user:${principal.userId}`,
       );
-      const body = await readJsonBody<{ classId?: string; reviewNote?: string }>(
-        request,
-      );
+      const body = await readJsonBody<{
+        classId?: string;
+        reviewNote?: string;
+        replaceEmailForCode?: boolean;
+      }>(request);
       const entry = await approveAccessRequestRecord(
         db,
         principal,
         safeDecodePathParam(approveReqMatch[1]),
         body.classId,
         body.reviewNote,
+        {
+          replaceEmailForCode: body.replaceEmailForCode === true,
+          reviewNote: body.reviewNote,
+        },
       );
       return jsonApiResponse({ entry }, 200);
     }
@@ -1388,6 +1420,101 @@ export async function dispatchBusinessApiRoute(
     }
 
     // ------------------------------------------------------------------
+    // 5B. Student Profile Change Requests (Wave S1)
+    // ------------------------------------------------------------------
+    if (pathname === '/api/student/profile-change-requests/me') {
+      if (method !== 'GET') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
+      const requests = await listMyProfileChangeRequests(db, principal);
+      return jsonApiResponse({ requests }, 200);
+    }
+
+    if (pathname === '/api/student/profile-change-requests') {
+      if (method !== 'POST') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ACCESS_REQUESTS,
+        `profile-change:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<CreateProfileChangeRequestInput>(request);
+      const created = await createProfileChangeRequest(db, principal, body);
+      return jsonApiResponse({ request: created }, 201);
+    }
+
+    const approveProfileChangeMatch =
+      /^\/api\/teacher\/profile-change-requests\/([^/]+)\/approve$/.exec(pathname);
+    if (approveProfileChangeMatch) {
+      if (method !== 'POST') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<ReviewProfileChangeRequestInput>(request);
+      const updated = await approveProfileChangeRequest(
+        db,
+        principal,
+        safeDecodePathParam(approveProfileChangeMatch[1]),
+        body.reviewNote,
+      );
+      return jsonApiResponse({ request: updated }, 200);
+    }
+
+    const rejectProfileChangeMatch =
+      /^\/api\/teacher\/profile-change-requests\/([^/]+)\/reject$/.exec(pathname);
+    if (rejectProfileChangeMatch) {
+      if (method !== 'POST') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<ReviewProfileChangeRequestInput>(request);
+      const updated = await rejectProfileChangeRequest(
+        db,
+        principal,
+        safeDecodePathParam(rejectProfileChangeMatch[1]),
+        body.reviewNote,
+      );
+      return jsonApiResponse({ request: updated }, 200);
+    }
+
+    if (pathname === '/api/teacher/profile-change-requests') {
+      if (method !== 'GET') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed');
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_TEACHER_ADMIN,
+        `teacher-admin:user:${principal.userId}`,
+      );
+      const rawStatus = searchParams.get('status')?.trim();
+      const status: ProfileChangeRequestStatus | undefined =
+        rawStatus === 'pending' || rawStatus === 'approved' || rawStatus === 'rejected'
+          ? rawStatus
+          : undefined;
+      const requests = await listTeacherProfileChangeRequests(db, principal, status);
+      return jsonApiResponse({ requests }, 200);
+    }
+
+    // ------------------------------------------------------------------
     // 6. Catalog, Topics & Dashboards (Slice 3 & 8)
     // ------------------------------------------------------------------
     if (pathname === '/api/catalog') {
@@ -1457,6 +1584,74 @@ export async function dispatchBusinessApiRoute(
       );
       const summary = await getStudentDashboardForPrincipal(db, principal);
       return jsonApiResponse(summary, 200);
+    }
+
+    if (pathname === '/api/student/wrong-questions') {
+      if (method !== 'GET') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed', {
+          headers: { allow: 'GET' },
+        });
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
+      const rawFilter = searchParams.get('filter')?.trim();
+      const filter: WrongQuestionFilter =
+        rawFilter === 'mastered' || rawFilter === 'all'
+          ? rawFilter
+          : 'need_review';
+      const limit = Number(searchParams.get('limit') ?? '100');
+      const summary = await getStudentWrongQuestionsSummary(db, principal, {
+        courseId: searchParams.get('courseId')?.trim() || undefined,
+        filter,
+        limit: Number.isFinite(limit) ? limit : 100,
+      });
+      return jsonApiResponse(summary, 200);
+    }
+
+    if (pathname === '/api/student/bookmarks') {
+      if (method !== 'GET') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed', {
+          headers: { allow: 'GET' },
+        });
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
+      const summary = await listStudentBookmarks(db, principal, {
+        courseId: searchParams.get('courseId')?.trim() || undefined,
+      });
+      return jsonApiResponse(summary, 200);
+    }
+
+    const studentBookmarkItemMatch =
+      /^\/api\/student\/bookmarks\/([^/]+)$/.exec(pathname);
+    if (studentBookmarkItemMatch) {
+      if (method !== 'PUT' && method !== 'DELETE') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed', {
+          headers: { allow: 'PUT, DELETE' },
+        });
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `bookmark:user:${principal.userId}`,
+      );
+      const questionId = safeDecodePathParam(studentBookmarkItemMatch[1]);
+      if (method === 'PUT') {
+        const body = await readJsonBody<UpsertBookmarkInput>(request);
+        const result = await upsertStudentBookmark(db, principal, questionId, body);
+        return jsonApiResponse(result, 200);
+      }
+      const result = await deleteStudentBookmark(db, principal, questionId);
+      return jsonApiResponse(result, 200);
     }
 
     if (
@@ -1749,8 +1944,41 @@ export async function dispatchBusinessApiRoute(
     }
 
     // ------------------------------------------------------------------
-    // 7B. Question Flags (ADR-002 AD-5)
+    // 7B. Question Flags (ADR-002 AD-5 & Wave S2 Student Feedback Tracking)
     // ------------------------------------------------------------------
+    if (
+      pathname === '/api/student/question-flags/me' ||
+      pathname === '/api/question-flags/me'
+    ) {
+      if (method !== 'GET') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed', {
+          headers: { allow: 'GET' },
+        });
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `read:user:${principal.userId}`,
+      );
+      const rawStatus = searchParams.get('status')?.trim();
+      const status: QuestionFlagStatus | 'all' | undefined =
+        rawStatus === 'open' ||
+        rawStatus === 'resolved' ||
+        rawStatus === 'dismissed' ||
+        rawStatus === 'all'
+          ? rawStatus
+          : undefined;
+      const page = Number(searchParams.get('page') ?? '1');
+      const pageSize = Number(searchParams.get('pageSize') ?? '20');
+      const result = await listMyQuestionFlagRecords(db, principal, {
+        status,
+        page: Number.isFinite(page) ? page : 1,
+        pageSize: Number.isFinite(pageSize) ? pageSize : 20,
+      });
+      return jsonApiResponse(result, 200);
+    }
+
     const createQuestionFlagMatch = /^\/api\/questions\/([^/]+)\/flags$/.exec(pathname);
     if (createQuestionFlagMatch) {
       if (method !== 'POST') {
@@ -1879,6 +2107,52 @@ export async function dispatchBusinessApiRoute(
       );
       const body = await readJsonBody<StartCourseExamInput>(request);
       const payload = await startCourseExamAttempt(db, principal, body);
+      return jsonApiResponse(payload, 201);
+    }
+
+    if (pathname === '/api/attempts/start-wrong-review') {
+      if (method !== 'POST') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed', {
+          headers: { allow: 'POST' },
+        });
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `attempt:user:${principal.userId}`,
+      );
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ACCESS_REQUESTS,
+        `attempt-start:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<StartWrongReviewAttemptInput>(request);
+      const payload = await startWrongQuestionsPracticeAttempt(db, principal, body);
+      return jsonApiResponse(payload, 201);
+    }
+
+    if (pathname === '/api/attempts/start-bookmarked-review') {
+      if (method !== 'POST') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed', {
+          headers: { allow: 'POST' },
+        });
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `attempt:user:${principal.userId}`,
+      );
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ACCESS_REQUESTS,
+        `attempt-start:user:${principal.userId}`,
+      );
+      const body = await readJsonBody<StartBookmarkedReviewInput>(request);
+      const payload = await startBookmarkedQuestionsPracticeAttempt(
+        db,
+        principal,
+        body,
+      );
       return jsonApiResponse(payload, 201);
     }
 
@@ -2014,6 +2288,29 @@ export async function dispatchBusinessApiRoute(
         attemptResultMatch[1] ?? attemptResultMatch[2] ?? '',
       );
       const result = await getAttemptResultForPrincipal(db, principal, attemptId);
+      return jsonApiResponse(result, 200);
+    }
+
+    const attemptDiscardMatch = /^\/api\/attempts\/([^/]+)\/discard$/.exec(
+      pathname,
+    );
+    if (attemptDiscardMatch) {
+      if (method !== 'DELETE') {
+        throw new ApiHttpError(405, 'METHOD_NOT_ALLOWED', 'Method Not Allowed', {
+          headers: { allow: 'DELETE' },
+        });
+      }
+      const db = requireConfiguredDb(ctx.db);
+      const principal = await authenticateWithRateLimit(request, db, tokenVerifier, ctx.rateLimits);
+      await enforceRateLimit(
+        ctx.rateLimits?.RL_ATTEMPTS,
+        `attempt:user:${principal.userId}`,
+      );
+      const result = await discardPracticeAttempt(
+        db,
+        principal,
+        safeDecodePathParam(attemptDiscardMatch[1]),
+      );
       return jsonApiResponse(result, 200);
     }
 

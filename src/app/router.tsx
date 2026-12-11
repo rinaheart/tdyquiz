@@ -48,6 +48,14 @@ const AccountPage = lazyNamed(
   () => import('../pages/student/AccountPage'),
   'AccountPage',
 );
+const WrongQuestionsPage = lazyNamed(
+  () => import('../pages/student/WrongQuestionsPage'),
+  'WrongQuestionsPage',
+);
+const BookmarksPage = lazyNamed(
+  () => import('../pages/student/BookmarksPage'),
+  'BookmarksPage',
+);
 
 const OwnerDashboardPage = lazyNamed(
   () => import('../pages/teacher/OwnerDashboardPage'),
@@ -253,6 +261,22 @@ function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={['student', 'teacher', 'owner']}>
                 <HistoryPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/wrong-questions"
+            element={
+              <ProtectedRoute allowedRoles={['student', 'teacher', 'owner']}>
+                <WrongQuestionsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/bookmarks"
+            element={
+              <ProtectedRoute allowedRoles={['student', 'teacher', 'owner']}>
+                <BookmarksPage />
               </ProtectedRoute>
             }
           />

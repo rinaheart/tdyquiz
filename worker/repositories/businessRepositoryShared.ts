@@ -119,6 +119,9 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
   schema0007Ready: boolean;
   schema0008Ready: boolean;
   schema0009Ready: boolean;
+  schema0010Ready: boolean;
+  schema0011Ready: boolean;
+  schema0012Ready: boolean;
   ownerBootstrapped: boolean;
 }> {
   try {
@@ -245,6 +248,15 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       presentSet.has('course_bank_permissions') &&
       presentSet.has('question_flags');
 
+    const schema0010Ready =
+      schema0009Ready && presentSet.has('profile_change_requests');
+
+    const schema0011Ready =
+      schema0010Ready && presentSet.has('user_question_stats');
+
+    const schema0012Ready =
+      schema0011Ready && presentSet.has('user_question_bookmarks');
+
     const ownerBootstrapped =
       Number(bootstrapRow?.has_marker ?? 0) === 1 ||
       Number(bootstrapRow?.has_owner ?? 0) === 1;
@@ -257,7 +269,10 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       schema0006Ready &&
       schema0007Ready &&
       schema0008Ready &&
-      schema0009Ready;
+      schema0009Ready &&
+      schema0010Ready &&
+      schema0011Ready &&
+      schema0012Ready;
 
     return {
       ready,
@@ -273,6 +288,9 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       schema0007Ready,
       schema0008Ready,
       schema0009Ready,
+      schema0010Ready,
+      schema0011Ready,
+      schema0012Ready,
       ownerBootstrapped,
     };
   } catch {
@@ -290,6 +308,9 @@ export async function checkDatabaseReadiness(db: D1DatabaseLike): Promise<{
       schema0007Ready: false,
       schema0008Ready: false,
       schema0009Ready: false,
+      schema0010Ready: false,
+      schema0011Ready: false,
+      schema0012Ready: false,
       ownerBootstrapped: false,
     };
   }

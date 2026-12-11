@@ -43,6 +43,9 @@ const MIGRATION_0006_PATH = path.resolve(process.cwd(), 'migrations', '0006_acad
 const MIGRATION_0007_PATH = path.resolve(process.cwd(), 'migrations', '0007_student_roster_import_sync.sql');
 const MIGRATION_0008_PATH = path.resolve(process.cwd(), 'migrations', '0008_section_teachers_and_analytics_indexes.sql');
 const MIGRATION_0009_PATH = path.resolve(process.cwd(), 'migrations', '0009_section_rbac_v2_and_question_flags.sql');
+const MIGRATION_0010_PATH = path.resolve(process.cwd(), 'migrations', '0010_student_profile_change_requests.sql');
+const MIGRATION_0011_PATH = path.resolve(process.cwd(), 'migrations', '0011_user_question_stats_and_flag_indexes.sql');
+const MIGRATION_0012_PATH = path.resolve(process.cwd(), 'migrations', '0012_user_question_bookmarks.sql');
 
 async function applySqlFile(db: D1DatabaseLike, filePath: string): Promise<void> {
   const raw = fs.readFileSync(filePath, 'utf8');
@@ -91,6 +94,9 @@ async function createGl43Harness() {
     await applySqlFile(db, MIGRATION_0007_PATH);
     await applySqlFile(db, MIGRATION_0008_PATH);
     await applySqlFile(db, MIGRATION_0009_PATH);
+    await applySqlFile(db, MIGRATION_0010_PATH);
+    await applySqlFile(db, MIGRATION_0011_PATH);
+    await applySqlFile(db, MIGRATION_0012_PATH);
 
     const tokens = new Map<string, VerifiedTokenIdentity>();
     let verifyCallCount = 0;

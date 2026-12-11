@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -11,12 +11,16 @@ import {
   FileCheck2,
   Lock,
   Play,
+  RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
+import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { ErrorState, LoadingState } from '../../components/common/StateViews';
 import { AppShell } from '../../components/layout/AppShell';
+import { PracticeModeToggle } from '../../components/student/PracticeModeToggle';
+import { clearAttemptPendingResponses } from '../../utils/autosaveQueue';
 import type {
   AttemptHistoryRow,
   Course,
@@ -40,7 +44,7 @@ interface TopicNeighbor {
 
 export function TopicPage() {
   const { topicId } = useParams<{ topicId: string }>();
-  const { dataService } = useAppServices();
+  const { user, dataService } = useAppServices();
   const navigate = useNavigate();
 
   const [topic, setTopic] = useState<TopicWithStats | null>(null);
@@ -58,69 +62,68 @@ export function TopicPage() {
   const [hasCustomRatios, setHasCustomRatios] = useState(false);
   const [showConfigEditor, setShowConfigEditor] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
+  const [immediateFeedback, setImmediateFeedback] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [discardError, setDiscardError] = useState<string | null>(null);
+
+  const loadTopic = useCallback(async () => {
     if (!topicId) return;
-    let active = true;
     setLoading(true);
     setError(null);
     setStartError(null);
 
-    Promise.all([
-      dataService.getTopicById(topicId),
-      dataService.listCatalog().catch(() => [] as Course[]),
-      dataService.listMyAttempts().catch(() => [] as AttemptHistoryRow[]),
-    ])
-      .then(([found, courseList, attemptRows]) => {
-        if (!active) return;
-        if (!found) {
-          setError('Không tìm thấy chủ đề này trong danh mục.');
-        } else {
-          setTopic(found);
-          setCatalog(courseList);
-          setTopicAttempts(
-            attemptRows
-              .filter(
-                (row) => row.topicId === found.id && row.status === 'submitted',
-              )
-              .slice(0, 3),
-          );
-          const feasible = resolveFeasibleQuizConfig({
-            availableCounts: found.questionCounts,
-            preferredQuestionCount:
-              found.defaultQuestionCount ?? DEFAULT_QUIZ_CONFIG.questionCount,
-            preferredRatios: {
-              easy:
-                found.defaultRatios?.easy ?? DEFAULT_QUIZ_CONFIG.ratios.easy,
-              medium:
-                found.defaultRatios?.medium ??
-                DEFAULT_QUIZ_CONFIG.ratios.medium,
-              hard:
-                found.defaultRatios?.hard ?? DEFAULT_QUIZ_CONFIG.ratios.hard,
-            },
-          });
-          setQuestionCount(feasible.questionCount);
-          setRatios(feasible.ratios);
-          setHasCustomRatios(false);
-        }
-      })
-      .catch((err) => {
-        if (active) {
-          setError(
-            err instanceof Error ? err.message : 'Không thể tải chủ đề.',
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
+    try {
+      const [found, courseList, attemptRows] = await Promise.all([
+        dataService.getTopicById(topicId),
+        dataService.listCatalog().catch(() => [] as Course[]),
+        dataService.listMyAttempts().catch(() => [] as AttemptHistoryRow[]),
+      ]);
+      if (!found) {
+        setError('Không tìm thấy chủ đề này trong danh mục.');
+      } else {
+        setTopic(found);
+        setCatalog(courseList);
+        setTopicAttempts(
+          attemptRows
+            .filter(
+              (row) => row.topicId === found.id && row.status === 'submitted',
+            )
+            .slice(0, 3),
+        );
+        const feasible = resolveFeasibleQuizConfig({
+          availableCounts: found.questionCounts,
+          preferredQuestionCount:
+            found.defaultQuestionCount ?? DEFAULT_QUIZ_CONFIG.questionCount,
+          preferredRatios: {
+            easy:
+              found.defaultRatios?.easy ?? DEFAULT_QUIZ_CONFIG.ratios.easy,
+            medium:
+              found.defaultRatios?.medium ??
+              DEFAULT_QUIZ_CONFIG.ratios.medium,
+            hard:
+              found.defaultRatios?.hard ?? DEFAULT_QUIZ_CONFIG.ratios.hard,
+          },
+        });
+        setQuestionCount(feasible.questionCount);
+        setRatios(feasible.ratios);
+        setHasCustomRatios(false);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Không thể tải chủ đề.',
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [topicId, dataService]);
+
+  useEffect(() => {
+    void loadTopic();
+  }, [loadTopic]);
 
   const { lessonSummary, prevTopic, nextTopic } = useMemo(() => {
     if (!topic || catalog.length === 0) {
@@ -266,10 +269,12 @@ export function TopicPage() {
       const config: StartAttemptConfigInput = {
         questionCount,
         ratios,
+        immediateFeedback,
       };
       const payload = await dataService.startAttempt({
         topicId: topic.id,
         config,
+        immediateFeedback,
         forceNew,
       });
       navigate(`/attempt/${payload.attempt.id}`);
@@ -279,6 +284,29 @@ export function TopicPage() {
       );
     } finally {
       setStarting(false);
+    }
+  };
+
+  const handleConfirmDiscard = async () => {
+    if (!topic?.inProgressAttemptId || discarding) return;
+    setDiscarding(true);
+    setDiscardError(null);
+    const targetAttemptId = topic.inProgressAttemptId;
+    try {
+      await dataService.discardPracticeAttempt(targetAttemptId);
+      if (user?.id) {
+        await clearAttemptPendingResponses(user.id, targetAttemptId);
+      }
+      setDiscardOpen(false);
+      await loadTopic();
+    } catch (err) {
+      setDiscardError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể hủy lượt ôn tập đang làm dở.',
+      );
+    } finally {
+      setDiscarding(false);
     }
   };
 
@@ -429,16 +457,31 @@ export function TopicPage() {
                     Bạn có bài ôn tập đang làm dở
                   </h2>
                   <p className="mt-0.5 text-xs text-[#3F4947]">
-                    Tiếp tục để khôi phục các câu trả lời đã lưu trước đó.
+                    Tiếp tục để khôi phục các câu trả lời đã lưu trước đó, hoặc
+                    hủy lượt này để làm lại từ đầu.
                   </p>
                 </div>
-                <Link
-                  to={`/attempt/${topic.inProgressAttemptId}`}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#0B5D56] whitespace-nowrap"
-                >
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Tiếp tục bài đang làm</span>
-                </Link>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Link
+                    to={`/attempt/${topic.inProgressAttemptId}`}
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#00443E] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#0B5D56] whitespace-nowrap"
+                  >
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Tiếp tục bài đang làm</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiscardError(null);
+                      setDiscardOpen(true);
+                    }}
+                    data-testid="topic-discard-practice-btn"
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#A30E0E]/45 bg-white px-3.5 text-xs font-semibold text-[#A30E0E] transition-colors hover:bg-[#FFDAD6]/45 whitespace-nowrap"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Làm lại từ đầu</span>
+                  </button>
+                </div>
               </section>
             ) : null}
 
@@ -513,6 +556,16 @@ export function TopicPage() {
                     </div>
                   </div>
                 ) : null}
+
+                {/* Practice Answer Feedback Mode Toggle */}
+                <div className="mt-4 border-t border-[#ECEEED] pt-3.5">
+                  <PracticeModeToggle
+                    immediateFeedback={immediateFeedback}
+                    onChange={setImmediateFeedback}
+                    disabled={starting || Boolean(topic.isLocked)}
+                    testIdPrefix="topic-mode"
+                  />
+                </div>
 
                 {showConfigEditor ? (
                   <div className="mt-3.5 space-y-3 rounded-lg border border-[#BEC9C6]/70 bg-[#F8FAF8] p-3.5">
@@ -855,6 +908,32 @@ export function TopicPage() {
                 )}
               </div>
             </div>
+
+            <ConfirmDialog
+              open={discardOpen}
+              title="Hủy bài ôn tập đang làm dở?"
+              description="Các câu trả lời tạm của lượt ôn tập này sẽ bị xóa vĩnh viễn để bạn bắt đầu lại từ đầu. Dữ liệu các lần đã nộp trước đó không bị ảnh hưởng."
+              confirmLabel="Xác nhận hủy lượt"
+              cancelLabel="Giữ lại bài cũ"
+              tone="danger"
+              busy={discarding}
+              onConfirm={() => void handleConfirmDiscard()}
+              onCancel={() => {
+                if (!discarding) {
+                  setDiscardOpen(false);
+                  setDiscardError(null);
+                }
+              }}
+            >
+              {discardError ? (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6]/50 p-3 text-xs text-[#93000A]"
+                >
+                  {discardError}
+                </div>
+              ) : null}
+            </ConfirmDialog>
           </>
         ) : null}
       </div>

@@ -3,6 +3,7 @@ import type {
   AccessStatus,
   AllowlistEntry,
   AllowlistInput,
+  ApproveAccessRequestOptions,
   AppUser,
   AssignTeacherInput,
   AuditLogPageResponse,
@@ -12,7 +13,11 @@ import type {
   BulkAddAllowlistResult,
   ClassInput,
   CreateAccessRequestInput,
+  ExistingStudentCodeActivity,
+  ExistingStudentCodeProfile,
+  ExistingStudentCodeSection,
   ManagedClass,
+  StudentCodeConflictDetails,
   TeacherAccountSummary,
   UserRole,
 } from '../../shared/types';
@@ -2033,12 +2038,186 @@ export async function listTeacherAccessRequestRecords(
     });
 }
 
+async function loadExistingStudentCodeProfile(
+  db: D1DatabaseLike,
+  conflictRow: {
+    member_id: string;
+    student_class_id: string;
+    student_class_name: string;
+    student_code: string;
+    full_name: string;
+    email: string;
+    member_status: AccessStatus;
+    member_created_at: string;
+  },
+): Promise<ExistingStudentCodeProfile> {
+  const [userRow, sectionsRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, account_status, last_login_at, created_at
+         FROM app_users
+         WHERE lower(email) = lower(?1)
+         LIMIT 1`,
+      )
+      .bind(conflictRow.email)
+      .first<{
+        id: string;
+        account_status: AccessStatus;
+        last_login_at: string | null;
+        created_at: string;
+      }>(),
+    db
+      .prepare(
+        `SELECT
+           cs.id AS section_id,
+           cs.code AS section_code,
+           cs.name AS section_name,
+           c.title AS course_title,
+           se.status AS enrollment_status
+         FROM section_enrollments se
+         INNER JOIN course_sections cs ON cs.id = se.section_id
+         INNER JOIN courses c ON c.id = cs.course_id
+         WHERE lower(se.email) = lower(?1)
+         ORDER BY cs.code ASC`,
+      )
+      .bind(conflictRow.email)
+      .all<{
+        section_id: string;
+        section_code: string;
+        section_name: string;
+        course_title: string;
+        enrollment_status: AccessStatus;
+      }>(),
+  ]);
+
+  const enrolledSections: ExistingStudentCodeSection[] = (sectionsRes.results ?? []).map(
+    (row) => ({
+      sectionId: row.section_id,
+      sectionCode: row.section_code,
+      sectionName: row.section_name,
+      courseTitle: row.course_title,
+      enrollmentStatus: row.enrollment_status,
+    }),
+  );
+
+  let practiceAttemptsCount = 0;
+  let examAttemptsCount = 0;
+  let inProgressAttemptsCount = 0;
+  let avgExamScorePercent: number | null = null;
+  let lastActivityAt: string | null = null;
+  let recentActivities: ExistingStudentCodeActivity[] = [];
+
+  if (userRow?.id) {
+    const [statsRow, recentRes] = await Promise.all([
+      db
+        .prepare(
+          `SELECT
+             SUM(CASE WHEN a.mode = 'practice' AND a.status = 'submitted' THEN 1 ELSE 0 END) AS practice_cnt,
+             SUM(CASE WHEN a.mode = 'exam' AND a.status = 'submitted' THEN 1 ELSE 0 END) AS exam_cnt,
+             SUM(CASE WHEN a.status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress_cnt,
+             AVG(CASE WHEN a.mode = 'exam' AND a.status = 'submitted' THEN ar.score_percent ELSE NULL END) AS avg_exam_score,
+             MAX(COALESCE(a.submitted_at, a.started_at)) AS last_activity_at
+           FROM attempts a
+           LEFT JOIN attempt_results ar ON ar.attempt_id = a.id
+           WHERE a.user_id = ?1`,
+        )
+        .bind(userRow.id)
+        .first<{
+          practice_cnt: number | null;
+          exam_cnt: number | null;
+          in_progress_cnt: number | null;
+          avg_exam_score: number | null;
+          last_activity_at: string | null;
+        }>(),
+      db
+        .prepare(
+          `SELECT
+             a.id AS attempt_id,
+             a.mode,
+             t.title AS topic_title,
+             a.status,
+             ar.score_percent,
+             a.started_at,
+             a.submitted_at
+           FROM attempts a
+           INNER JOIN topics t ON t.id = a.topic_id
+           LEFT JOIN attempt_results ar ON ar.attempt_id = a.id
+           WHERE a.user_id = ?1
+           ORDER BY COALESCE(a.submitted_at, a.started_at) DESC
+           LIMIT 3`,
+        )
+        .bind(userRow.id)
+        .all<{
+          attempt_id: string;
+          mode: 'practice' | 'exam';
+          topic_title: string;
+          status: 'in_progress' | 'submitted';
+          score_percent: number | null;
+          started_at: string;
+          submitted_at: string | null;
+        }>(),
+    ]);
+
+    practiceAttemptsCount = Number(statsRow?.practice_cnt ?? 0);
+    examAttemptsCount = Number(statsRow?.exam_cnt ?? 0);
+    inProgressAttemptsCount = Number(statsRow?.in_progress_cnt ?? 0);
+    if (
+      statsRow?.avg_exam_score !== null &&
+      statsRow?.avg_exam_score !== undefined &&
+      Number.isFinite(Number(statsRow.avg_exam_score))
+    ) {
+      avgExamScorePercent = Math.round(Number(statsRow.avg_exam_score) * 10) / 10;
+    }
+    lastActivityAt = statsRow?.last_activity_at ?? null;
+
+    recentActivities = (recentRes.results ?? []).map((row) => ({
+      attemptId: row.attempt_id,
+      mode: row.mode === 'exam' ? 'exam' : 'practice',
+      topicTitle: row.topic_title,
+      status: row.status,
+      scorePercent:
+        row.score_percent !== null && row.score_percent !== undefined
+          ? Number(row.score_percent)
+          : null,
+      startedAt: row.started_at,
+      submittedAt: row.submitted_at,
+    }));
+  }
+
+  const hasLearningHistory =
+    practiceAttemptsCount > 0 || examAttemptsCount > 0 || inProgressAttemptsCount > 0;
+
+  return {
+    memberId: conflictRow.member_id,
+    studentClassId: conflictRow.student_class_id,
+    studentClassName: conflictRow.student_class_name,
+    studentCode: conflictRow.student_code,
+    fullName: conflictRow.full_name,
+    email: conflictRow.email,
+    memberStatus: conflictRow.member_status,
+    memberCreatedAt: conflictRow.member_created_at,
+    userId: userRow?.id ?? null,
+    accountStatus: userRow?.account_status ?? null,
+    lastLoginAt: userRow?.last_login_at ?? null,
+    accountCreatedAt: userRow?.created_at ?? null,
+    enrolledSections,
+    practiceAttemptsCount,
+    examAttemptsCount,
+    inProgressAttemptsCount,
+    avgExamScorePercent,
+    lastActivityAt,
+    recentActivities,
+    hasLearningHistory,
+  };
+}
+
 export async function approveAccessRequestRecord(
   db: D1DatabaseLike,
   principal: VerifiedPrincipal,
   requestId: string,
   overrideClassId?: string,
   reviewNote?: string,
+  options?: ApproveAccessRequestOptions,
 ): Promise<AllowlistEntry> {
   assertTeacherOrOwner(principal);
 
@@ -2112,13 +2291,417 @@ export async function approveAccessRequestRecord(
     fullName: reqRow.display_name,
   });
   const finalDisplayName = resolvedName.fullName || reqRow.display_name;
+  const normalizedStudentCode = (reqRow.student_code ?? '').trim();
 
-  const fallbackRosterCode =
-    reqRow.student_code?.trim() || `SV-${reqRow.user_id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase()}`;
+  // Check duplicate student_code with a different email in student_classes linked to targetClassId
+  let conflictRow: {
+    member_id: string;
+    student_class_id: string;
+    student_class_name: string;
+    student_code: string;
+    full_name: string;
+    email: string;
+    member_status: AccessStatus;
+    member_created_at: string;
+  } | null = null;
+
+  if (normalizedStudentCode.length > 0) {
+    conflictRow = await db
+      .prepare(
+        `SELECT
+           scm.id AS member_id,
+           scm.student_class_id,
+           sc.name AS student_class_name,
+           scm.student_code,
+           scm.full_name,
+           scm.email,
+           scm.status AS member_status,
+           scm.created_at AS member_created_at
+         FROM student_class_members scm
+         INNER JOIN student_classes sc ON sc.id = scm.student_class_id
+         WHERE sc.linked_class_id = ?1
+           AND lower(trim(scm.student_code)) = lower(?2)
+           AND lower(trim(scm.email)) != lower(?3)
+         LIMIT 1`,
+      )
+      .bind(targetClassId, normalizedStudentCode, reqRow.email)
+      .first<{
+        member_id: string;
+        student_class_id: string;
+        student_class_name: string;
+        student_code: string;
+        full_name: string;
+        email: string;
+        member_status: AccessStatus;
+        member_created_at: string;
+      }>();
+  }
 
   const nowIso = new Date().toISOString();
   const allowlistId = crypto.randomUUID();
   const decisionNonce = crypto.randomUUID();
+
+  if (conflictRow) {
+    const existingProfile = await loadExistingStudentCodeProfile(db, conflictRow);
+
+    if (options?.replaceEmailForCode !== true) {
+      const conflictDetails: StudentCodeConflictDetails = {
+        existingProfile,
+        incomingRequest: {
+          requestId: reqRow.id,
+          email: reqRow.email,
+          displayName: finalDisplayName,
+          studentCode: normalizedStudentCode,
+          requestedClassId: reqRow.requested_class_id,
+          targetClassId,
+          createdAt: reqRow.created_at,
+        },
+      };
+      throw new ApiHttpError(
+        409,
+        'STUDENT_CODE_CONFLICT',
+        `Mã sinh viên "${normalizedStudentCode}" đã tồn tại với email ${conflictRow.email}. Vui lòng đối chiếu hồ sơ cũ trước khi xác nhận thay thế.`,
+        { details: conflictDetails },
+      );
+    }
+
+    const replaceAuditMetadataJson = JSON.stringify({
+      userId: reqRow.user_id,
+      oldEmail: conflictRow.email,
+      newEmail: reqRow.email,
+      studentCode: normalizedStudentCode,
+      studentClassId: conflictRow.student_class_id,
+      requestedClassId: reqRow.requested_class_id,
+      classId: targetClassId,
+      transferred: targetClassId !== reqRow.requested_class_id,
+      oldUserId: existingProfile.userId,
+      oldHasLearningHistory: existingProfile.hasLearningHistory,
+    });
+
+    const replaceStmts: D1PreparedStatement[] = [
+      // 1. Atomic single-winner claim on access_requests
+      db
+        .prepare(
+          `UPDATE access_requests
+           SET status = 'approved',
+               requested_class_id = ?2,
+               review_note = ?3,
+               reviewed_by_user_id = ?4,
+               reviewed_at = ?5,
+               decision_nonce = ?6
+           WHERE id = ?1
+             AND status = 'pending'
+           RETURNING id`,
+        )
+        .bind(
+          requestId,
+          targetClassId,
+          reviewNote?.trim() ?? null,
+          principal.userId,
+          nowIso,
+          decisionNonce,
+        ),
+      // 2. Remove any duplicate student_class_members row already holding the new email in the same student class
+      db
+        .prepare(
+          `DELETE FROM student_class_members
+           WHERE student_class_id = ?1
+             AND lower(email) = lower(?2)
+             AND id != ?3
+             AND EXISTS (
+               SELECT 1 FROM access_requests ar
+               WHERE ar.id = ?4
+                 AND ar.status = 'approved'
+                 AND ar.decision_nonce = ?5
+             )`,
+        )
+        .bind(
+          conflictRow.student_class_id,
+          reqRow.email,
+          conflictRow.member_id,
+          requestId,
+          decisionNonce,
+        ),
+      // 3. Replace email & profile on the existing student_class_members row
+      db
+        .prepare(
+          `UPDATE student_class_members
+           SET email = ?2,
+               last_name = ?3,
+               first_name = ?4,
+               full_name = ?5,
+               status = 'active',
+               updated_at = ?6
+           WHERE id = ?1
+             AND EXISTS (
+               SELECT 1 FROM access_requests ar
+               WHERE ar.id = ?7
+                 AND ar.status = 'approved'
+                 AND ar.decision_nonce = ?8
+             )`,
+        )
+        .bind(
+          conflictRow.member_id,
+          reqRow.email,
+          resolvedName.lastName,
+          resolvedName.firstName,
+          finalDisplayName,
+          nowIso,
+          requestId,
+          decisionNonce,
+        ),
+      // 4. Deduplicate section_enrollments where new email is already enrolled in the same section
+      db
+        .prepare(
+          `DELETE FROM section_enrollments
+           WHERE lower(email) = lower(?1)
+             AND section_id IN (
+               SELECT section_id FROM section_enrollments WHERE lower(email) = lower(?2)
+             )
+             AND EXISTS (
+               SELECT 1 FROM access_requests ar
+               WHERE ar.id = ?3
+                 AND ar.status = 'approved'
+                 AND ar.decision_nonce = ?4
+             )`,
+        )
+        .bind(conflictRow.email, reqRow.email, requestId, decisionNonce),
+      // 5. Transfer remaining section_enrollments from old email to new email
+      db
+        .prepare(
+          `UPDATE section_enrollments
+           SET email = ?2,
+               student_member_id = ?3,
+               last_name = ?4,
+               first_name = ?5,
+               full_name = ?6,
+               student_code = ?7,
+               status = 'active',
+               updated_at = ?8
+           WHERE lower(email) = lower(?1)
+             AND EXISTS (
+               SELECT 1 FROM access_requests ar
+               WHERE ar.id = ?9
+                 AND ar.status = 'approved'
+                 AND ar.decision_nonce = ?10
+             )`,
+        )
+        .bind(
+          conflictRow.email,
+          reqRow.email,
+          conflictRow.member_id,
+          resolvedName.lastName,
+          resolvedName.firstName,
+          finalDisplayName,
+          normalizedStudentCode,
+          nowIso,
+          requestId,
+          decisionNonce,
+        ),
+      // 6. Block old email in email_allowlist for targetClassId
+      db
+        .prepare(
+          `UPDATE email_allowlist
+           SET status = 'blocked',
+               updated_at = ?3
+           WHERE lower(email) = lower(?1)
+             AND class_id = ?2
+             AND EXISTS (
+               SELECT 1 FROM access_requests ar
+               WHERE ar.id = ?4
+                 AND ar.status = 'approved'
+                 AND ar.decision_nonce = ?5
+             )`,
+        )
+        .bind(conflictRow.email, targetClassId, nowIso, requestId, decisionNonce),
+    ];
+
+    // 7. Suspend old user's class_memberships (never touching attempts/attempt_results)
+    if (existingProfile.userId) {
+      replaceStmts.push(
+        db
+          .prepare(
+            `UPDATE class_memberships
+             SET membership_status = 'suspended',
+                 updated_at = ?3
+             WHERE user_id = ?1
+               AND class_id = ?2
+               AND EXISTS (
+                 SELECT 1 FROM access_requests ar
+                 WHERE ar.id = ?4
+                   AND ar.status = 'approved'
+                   AND ar.decision_nonce = ?5
+               )`,
+          )
+          .bind(existingProfile.userId, targetClassId, nowIso, requestId, decisionNonce),
+      );
+    }
+
+    // 8. Activate new user's class_memberships, email_allowlist, app_users, and write audit log
+    replaceStmts.push(
+      db
+        .prepare(
+          `INSERT INTO class_memberships (
+             id, user_id, class_id, membership_role, membership_status, source, joined_at, updated_at, approved_by_user_id
+           )
+           SELECT ?1, ?2, ?3, 'student', 'active', 'request_approved', ?4, ?4, ?5
+           FROM access_requests ar
+           WHERE ar.id = ?6
+             AND ar.status = 'approved'
+             AND ar.decision_nonce = ?7
+           ON CONFLICT (user_id, class_id) DO UPDATE SET
+             membership_status = 'active',
+             source = 'request_approved',
+             updated_at = excluded.updated_at,
+             approved_by_user_id = excluded.approved_by_user_id
+           WHERE EXISTS (
+             SELECT 1 FROM access_requests ar2
+             WHERE ar2.id = ?6
+               AND ar2.status = 'approved'
+               AND ar2.decision_nonce = ?7
+           )`,
+        )
+        .bind(
+          crypto.randomUUID(),
+          reqRow.user_id,
+          targetClassId,
+          nowIso,
+          principal.userId,
+          requestId,
+          decisionNonce,
+        ),
+      db
+        .prepare(
+          `INSERT INTO email_allowlist (
+             id, email, last_name, first_name, display_name, student_code, class_id, status, created_at, updated_at, approved_at, added_by_user_id
+           )
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'active', ?8, ?8, ?8, ?9
+           FROM access_requests ar
+           WHERE ar.id = ?10
+             AND ar.status = 'approved'
+             AND ar.decision_nonce = ?11
+           ON CONFLICT (email, class_id) DO UPDATE SET
+             last_name = excluded.last_name,
+             first_name = excluded.first_name,
+             display_name = excluded.display_name,
+             student_code = COALESCE(excluded.student_code, email_allowlist.student_code),
+             status = 'active',
+             updated_at = excluded.updated_at,
+             approved_at = excluded.approved_at,
+             added_by_user_id = excluded.added_by_user_id
+           WHERE EXISTS (
+             SELECT 1 FROM access_requests ar2
+             WHERE ar2.id = ?10
+               AND ar2.status = 'approved'
+               AND ar2.decision_nonce = ?11
+           )`,
+        )
+        .bind(
+          allowlistId,
+          reqRow.email,
+          resolvedName.lastName,
+          resolvedName.firstName,
+          finalDisplayName,
+          normalizedStudentCode,
+          targetClassId,
+          nowIso,
+          principal.userId,
+          requestId,
+          decisionNonce,
+        ),
+      db
+        .prepare(
+          `UPDATE app_users
+           SET account_status = 'active',
+               block_scope = NULL,
+               last_name = ?2,
+               first_name = ?3,
+               display_name = ?4,
+               student_code = COALESCE(?5, student_code),
+               updated_at = ?6
+           WHERE id = ?1
+             AND (
+               account_status = 'pending'
+               OR (account_status = 'blocked' AND block_scope = 'allowlist')
+             )
+             AND EXISTS (
+               SELECT 1 FROM access_requests ar
+               WHERE ar.id = ?7
+                 AND ar.status = 'approved'
+                 AND ar.decision_nonce = ?8
+             )`,
+        )
+        .bind(
+          reqRow.user_id,
+          resolvedName.lastName,
+          resolvedName.firstName,
+          finalDisplayName,
+          normalizedStudentCode,
+          nowIso,
+          requestId,
+          decisionNonce,
+        ),
+      db
+        .prepare(
+          `INSERT INTO audit_logs (
+             id, actor_user_id, actor_email, action, target_type, target_id, metadata_json, created_at
+           )
+           SELECT ?1, ?2, ?3, 'ACCESS_REQUEST_APPROVED_CODE_REPLACED', 'access_request', ?4, ?5, ?6
+           FROM access_requests ar
+           WHERE ar.id = ?4
+             AND ar.status = 'approved'
+             AND ar.decision_nonce = ?7`,
+        )
+        .bind(
+          crypto.randomUUID(),
+          principal.userId,
+          principal.email,
+          requestId,
+          replaceAuditMetadataJson,
+          nowIso,
+          decisionNonce,
+        ),
+    );
+
+    const [replaceUpdateRes] = await db.batch(replaceStmts);
+    if (!replaceUpdateRes.results || replaceUpdateRes.results.length === 0) {
+      throw new ApiHttpError(
+        409,
+        'REQUEST_ALREADY_REVIEWED',
+        'Yêu cầu truy cập này vừa được xử lý bởi một yêu cầu đồng thời khác.',
+      );
+    }
+
+    const finalAllowRow = await db
+      .prepare(
+        `SELECT id, created_at, approved_at
+         FROM email_allowlist
+         WHERE email = ?1 AND class_id = ?2
+         LIMIT 1`,
+      )
+      .bind(reqRow.email, targetClassId)
+      .first<{ id: string; created_at: string; approved_at: string | null }>();
+
+    return {
+      id: finalAllowRow?.id ?? allowlistId,
+      email: reqRow.email,
+      ...(resolvedName.lastName ? { lastName: resolvedName.lastName } : {}),
+      ...(resolvedName.firstName ? { firstName: resolvedName.firstName } : {}),
+      displayName: finalDisplayName,
+      studentCode: normalizedStudentCode,
+      classId: targetClassId,
+      role: 'student',
+      status: 'active',
+      createdAt: finalAllowRow?.created_at ?? reqRow.created_at,
+      approvedAt: finalAllowRow?.approved_at ?? nowIso,
+      approvedBy: principal.email,
+    };
+  }
+
+  const fallbackRosterCode =
+    normalizedStudentCode ||
+    `SV-${reqRow.user_id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase()}`;
+
   const auditMetadataJson = JSON.stringify({
     userId: reqRow.user_id,
     email: reqRow.email,
@@ -2291,7 +2874,7 @@ export async function approveAccessRequestRecord(
         requestId,
         targetClassId,
         decisionNonce,
-        reqRow.student_code?.trim() ?? '',
+        normalizedStudentCode,
       ),
     db
       .prepare(

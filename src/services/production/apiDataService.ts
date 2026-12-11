@@ -6,6 +6,7 @@ import type {
   AllowlistInput,
   AnalyticsFilterParams,
   AnalyticsStudentQueryParams,
+  ApproveAccessRequestOptions,
   AssignTeacherInput,
   AttemptHistoryRow,
   AttemptResultPayload,
@@ -25,34 +26,46 @@ import type {
   CourseSectionInput,
   CourseSetupInput,
   CreateAccessRequestInput,
+  CreateProfileChangeRequestInput,
   CreateQuestionFlagInput,
   DemoClass,
+  DiscardPracticeAttemptResult,
   EnrollFromClassInput,
   EnrollFromClassResult,
   ImportLessonStat,
   LessonSetupInput,
   ManagedClass,
   ManagedQuestion,
+  ProfileChangeRequest,
+  ProfileChangeRequestStatus,
   QuestionFlagPageResponse,
   QuestionFlagQueryParams,
   QuestionFlagRecord,
+  QuestionFlagStatus,
   QuestionImportCommitInput,
   QuestionImportCommitResult,
   QuestionImportPreview,
   QuestionInput,
+  RemoveBookmarkResult,
   ResolveQuestionFlagInput,
+  ReviewProfileChangeRequestInput,
   SaveResponseInput,
   SaveResponseResult,
   SectionEnrollment,
   SectionTeacherAssignment,
   SectionTeacherAssignmentInput,
   StartAttemptInput,
+  StartBookmarkedReviewInput,
   StartCourseExamInput,
+  StartWrongReviewAttemptInput,
+  StudentBookmarksSummary,
   StudentClass,
   StudentClassInput,
   StudentClassMember,
   StudentClassMemberInput,
   StudentDashboardSummary,
+  StudentQuestionFlagPageResponse,
+  StudentWrongQuestionsSummary,
   TeacherAccountSummary,
   TeacherAnalyticsLessonsResponse,
   TeacherAnalyticsOverviewResponse,
@@ -62,6 +75,9 @@ import type {
   Topic,
   TopicSetupInput,
   TopicWithStats,
+  UpsertBookmarkInput,
+  UpsertBookmarkResult,
+  WrongQuestionFilter,
 } from '../../types/domain';
 import type {
   BulkAddAllowlistResult,
@@ -168,6 +184,44 @@ export class ApiDataService implements IDataService {
     return this.client.get<StudentDashboardSummary>('/api/student/dashboard');
   }
 
+  public getStudentWrongQuestions(params?: {
+    courseId?: string;
+    filter?: WrongQuestionFilter;
+    limit?: number;
+  }): Promise<StudentWrongQuestionsSummary> {
+    const qs = new URLSearchParams();
+    if (params?.courseId) qs.set('courseId', params.courseId);
+    if (params?.filter) qs.set('filter', params.filter);
+    if (params?.limit !== undefined) qs.set('limit', String(params.limit));
+    const encoded = qs.toString();
+    return this.client.get<StudentWrongQuestionsSummary>(
+      `/api/student/wrong-questions${encoded ? `?${encoded}` : ''}`,
+    );
+  }
+
+  public listStudentBookmarks(courseId?: string): Promise<StudentBookmarksSummary> {
+    const query = courseId?.trim()
+      ? `?courseId=${encodeURIComponent(courseId.trim())}`
+      : '';
+    return this.client.get<StudentBookmarksSummary>(`/api/student/bookmarks${query}`);
+  }
+
+  public upsertStudentBookmark(
+    questionId: string,
+    input?: UpsertBookmarkInput,
+  ): Promise<UpsertBookmarkResult> {
+    return this.client.put<UpsertBookmarkResult>(
+      `/api/student/bookmarks/${encodeURIComponent(questionId)}`,
+      input ?? {},
+    );
+  }
+
+  public removeStudentBookmark(questionId: string): Promise<RemoveBookmarkResult> {
+    return this.client.delete<RemoveBookmarkResult>(
+      `/api/student/bookmarks/${encodeURIComponent(questionId)}`,
+    );
+  }
+
   public startAttempt(input: StartAttemptInput): Promise<ActiveAttemptPayload> {
     return this.client.post<ActiveAttemptPayload>('/api/attempts/start', input);
   }
@@ -177,6 +231,24 @@ export class ApiDataService implements IDataService {
   ): Promise<ActiveAttemptPayload> {
     return this.client.post<ActiveAttemptPayload>(
       '/api/attempts/start-course-exam',
+      input,
+    );
+  }
+
+  public startWrongQuestionsReview(
+    input?: StartWrongReviewAttemptInput,
+  ): Promise<ActiveAttemptPayload> {
+    return this.client.post<ActiveAttemptPayload>(
+      '/api/attempts/start-wrong-review',
+      input ?? {},
+    );
+  }
+
+  public startBookmarkedQuestionsReview(
+    input: StartBookmarkedReviewInput,
+  ): Promise<ActiveAttemptPayload> {
+    return this.client.post<ActiveAttemptPayload>(
+      '/api/attempts/start-bookmarked-review',
       input,
     );
   }
@@ -216,6 +288,14 @@ export class ApiDataService implements IDataService {
     );
   }
 
+  public discardPracticeAttempt(
+    attemptId: string,
+  ): Promise<DiscardPracticeAttemptResult> {
+    return this.client.delete<DiscardPracticeAttemptResult>(
+      `/api/attempts/${encodeURIComponent(attemptId)}/discard`,
+    );
+  }
+
   public getAttemptResult(attemptId: string): Promise<AttemptResultPayload> {
     return this.client.get<AttemptResultPayload>(
       `/api/attempts/${encodeURIComponent(attemptId)}/result`,
@@ -247,6 +327,55 @@ export class ApiDataService implements IDataService {
       requests?: AccessRequest[];
     }>('/api/access-requests/me');
     return res.request ?? res.requests?.[0] ?? null;
+  }
+
+  public async listMyProfileChangeRequests(): Promise<ProfileChangeRequest[]> {
+    const res = await this.client.get<{ requests: ProfileChangeRequest[] }>(
+      '/api/student/profile-change-requests/me',
+    );
+    return res.requests;
+  }
+
+  public async createProfileChangeRequest(
+    input: CreateProfileChangeRequestInput,
+  ): Promise<ProfileChangeRequest> {
+    const res = await this.client.post<{ request: ProfileChangeRequest }>(
+      '/api/student/profile-change-requests',
+      input,
+    );
+    return res.request;
+  }
+
+  public async listTeacherProfileChangeRequests(
+    status?: ProfileChangeRequestStatus,
+  ): Promise<ProfileChangeRequest[]> {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    const res = await this.client.get<{ requests: ProfileChangeRequest[] }>(
+      `/api/teacher/profile-change-requests${qs}`,
+    );
+    return res.requests;
+  }
+
+  public async approveProfileChangeRequest(
+    id: string,
+    input?: ReviewProfileChangeRequestInput,
+  ): Promise<ProfileChangeRequest> {
+    const res = await this.client.post<{ request: ProfileChangeRequest }>(
+      `/api/teacher/profile-change-requests/${encodeURIComponent(id)}/approve`,
+      input ?? {},
+    );
+    return res.request;
+  }
+
+  public async rejectProfileChangeRequest(
+    id: string,
+    input?: ReviewProfileChangeRequestInput,
+  ): Promise<ProfileChangeRequest> {
+    const res = await this.client.post<{ request: ProfileChangeRequest }>(
+      `/api/teacher/profile-change-requests/${encodeURIComponent(id)}/reject`,
+      input ?? {},
+    );
+    return res.request;
   }
 
   public getTeacherDashboard(): Promise<TeacherDashboardSummary> {
@@ -315,10 +444,15 @@ export class ApiDataService implements IDataService {
   public async approveRequest(
     id: string,
     classId: string,
+    options?: ApproveAccessRequestOptions,
   ): Promise<AllowlistEntry> {
     const res = await this.client.post<{ entry: AllowlistEntry }>(
       `/api/teacher/access-requests/${encodeURIComponent(id)}/approve`,
-      { classId },
+      {
+        classId,
+        ...(options?.reviewNote !== undefined ? { reviewNote: options.reviewNote } : {}),
+        ...(options?.replaceEmailForCode === true ? { replaceEmailForCode: true } : {}),
+      },
     );
     return res.entry;
   }
@@ -912,6 +1046,21 @@ export class ApiDataService implements IDataService {
       input,
     );
     return res.flag;
+  }
+
+  public async listMyQuestionFlags(params?: {
+    status?: QuestionFlagStatus | 'all';
+    page?: number;
+    pageSize?: number;
+  }): Promise<StudentQuestionFlagPageResponse> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.page !== undefined) qs.set('page', String(params.page));
+    if (params?.pageSize !== undefined) qs.set('pageSize', String(params.pageSize));
+    const encoded = qs.toString();
+    return this.client.get<StudentQuestionFlagPageResponse>(
+      `/api/student/question-flags/me${encoded ? `?${encoded}` : ''}`,
+    );
   }
 
   public async listQuestionFlags(

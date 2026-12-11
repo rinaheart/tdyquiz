@@ -10,6 +10,7 @@ import type {
   AnalyticsFilterParams,
   AnalyticsModeFilter,
   AnalyticsStudentQueryParams,
+  ApproveAccessRequestOptions,
   AppUser,
   AssignTeacherInput,
   Attempt,
@@ -36,21 +37,29 @@ import type {
   CourseSectionInput,
   CourseSetupInput,
   CreateAccessRequestInput,
+  CreateProfileChangeRequestInput,
   CreateQuestionFlagInput,
   DemoClass,
   Difficulty,
+  DiscardPracticeAttemptResult,
   EnrollFromClassInput,
   EnrollFromClassResult,
+  ExistingStudentCodeActivity,
+  ExistingStudentCodeProfile,
+  ImmediateAnswerFeedback,
   ImportLessonStat,
   LessonAnalyticsRow,
   LessonSetupInput,
   ManagedClass,
   ManagedQuestion,
   MissingImportLessonError,
+  ProfileChangeRequest,
+  ProfileChangeRequestStatus,
   Question,
   QuestionFlagPageResponse,
   QuestionFlagQueryParams,
   QuestionFlagRecord,
+  QuestionFlagStatus,
   QuestionImportCommitInput,
   QuestionImportCommitResult,
   QuestionImportPreview,
@@ -58,7 +67,9 @@ import type {
   QuestionInput,
   QuestionStatus,
   QuizConfig,
+  RemoveBookmarkResult,
   ResolveQuestionFlagInput,
+  ReviewProfileChangeRequestInput,
   RosterImportInitialStatus,
   SaveResponseInput,
   SaveResponseResult,
@@ -68,16 +79,24 @@ import type {
   SectionTeacherAssignmentInput,
   SectionTeacherRole,
   StartAttemptInput,
+  StartBookmarkedReviewInput,
   StartCourseExamInput,
+  StartWrongReviewAttemptInput,
   StudentAnalyticsRow,
+  StudentBookmarkItem,
+  StudentBookmarksCourseSummary,
+  StudentBookmarksSummary,
   StudentClass,
   StudentClassAnalyticsRow,
   StudentClassInput,
   StudentClassMember,
   StudentClassMemberInput,
+  StudentCodeConflictDetails,
   StudentDashboardSummary,
   StudentLessonProgressItem,
   StudentMemberStatus,
+  StudentQuestionFlagPageResponse,
+  StudentWrongQuestionsSummary,
   TeacherAccountSummary,
   TeacherAnalyticsLessonsResponse,
   TeacherAnalyticsOverviewResponse,
@@ -87,6 +106,11 @@ import type {
   Topic,
   TopicSetupInput,
   TopicWithStats,
+  UpsertBookmarkInput,
+  UpsertBookmarkResult,
+  WrongQuestionFilter,
+  WrongQuestionStatItem,
+  WrongQuestionsCourseSummary,
 } from '../../types/domain';
 import {
   classifyStudentStatusBucket,
@@ -94,6 +118,25 @@ import {
   computeWeightedAccuracy,
   roundPercent1,
 } from '../../../shared/domain/analytics';
+import {
+  buildBookmarkedReviewBlueprint,
+  buildBookmarkedReviewSyntheticTopicId,
+  evaluateImmediateFeedbackResponse,
+  extractBookmarkedReviewCourseId,
+  isBookmarkedReviewTopicId,
+  normalizeAndValidateBookmarkNote,
+  resolveEffectiveImmediateFeedback,
+} from '../../../shared/domain/bookmarks';
+import {
+  buildWrongReviewBlueprint,
+  buildWrongReviewSyntheticTopicId,
+  computeUpdatedQuestionStat,
+  isQuestionNeedReview,
+  isWrongQuestionMastered,
+  isWrongReviewTopicId,
+  sortWrongQuestionCandidates,
+  WRONG_REVIEW_TOPIC_PREFIX,
+} from '../../../shared/domain/wrongReview';
 import {
   normalizeEscapedNewlines,
   parseCsvMatrix,
@@ -131,6 +174,7 @@ import type {
   IDataService,
   QuestionListFilter,
 } from '../interfaces/dataService';
+import { ApiClientError } from '../production/apiClient';
 import type { MockDemoStore } from './mockStore';
 
 function createId(prefix: string): string {
@@ -161,8 +205,36 @@ export class MockDataService implements IDataService {
   private demoCourseBankPermissions = new Map<string, CourseBankPermissionAssignment[]>();
   private demoQuestionFlags: QuestionFlagRecord[] = [];
   private demoAuditLogs: AuditLogRecord[] = [];
+  private demoProfileChangeRequests: ProfileChangeRequest[] = [];
   private demoCourseLockedTopicIds: Record<string, string[]> = {};
   private demoSyntheticExamTopics = new Map<string, TopicLookup>();
+  private demoUserQuestionStats = new Map<
+    string,
+    {
+      userId: string;
+      questionId: string;
+      courseId: string;
+      topicId: string;
+      seenCount: number;
+      correctCount: number;
+      wrongCount: number;
+      consecutiveCorrect: number;
+      lastIsCorrect: boolean;
+      lastAnsweredAt: string;
+    }
+  >();
+  private demoUserQuestionBookmarks = new Map<
+    string,
+    {
+      userId: string;
+      questionId: string;
+      courseId: string;
+      topicId: string;
+      note: string;
+      createdAt: string;
+      updatedAt: string;
+    }
+  >();
 
   constructor(
     store: MockDemoStore,
@@ -213,6 +285,36 @@ export class MockDataService implements IDataService {
           updatedAt: nowIso,
         };
       });
+    this.demoProfileChangeRequests = [];
+    const sampleStudent = this.demoStudentMembers[0];
+    if (sampleStudent) {
+      const cls = this.demoClasses.find(
+        (c) => `sc-${c.id}` === sampleStudent.studentClassId,
+      );
+      this.demoProfileChangeRequests = [
+        {
+          id: 'pcr-demo-01',
+          userId: 'usr-student-01',
+          userEmail: sampleStudent.email,
+          currentFullName: sampleStudent.fullName,
+          currentStudentCode: sampleStudent.studentCode,
+          currentClassId: cls?.id ?? null,
+          currentClassCode: cls?.code ?? null,
+          currentClassName: cls?.name ?? null,
+          requestedFullName: `${sampleStudent.fullName} (Đính chính dấu)`,
+          requestedStudentCode: null,
+          requestedClassId: null,
+          requestedClassCode: null,
+          requestedClassName: null,
+          reason: 'Cập nhật lại họ tên đúng theo thẻ sinh viên.',
+          status: 'pending',
+          reviewNote: null,
+          reviewedByEmail: null,
+          createdAt: new Date(Date.now() - 3600_000).toISOString(),
+          reviewedAt: null,
+        },
+      ];
+    }
     this.demoCourseLessons = [];
     for (const c of this.demoCourses) {
       let order = 1;
@@ -317,14 +419,22 @@ export class MockDataService implements IDataService {
 
     const firstQ = this.demoQuestions[0];
     const secondQ = this.demoQuestions[1];
+    const thirdQ = this.demoQuestions[2];
     this.demoQuestionFlags = [];
     if (firstQ) {
       const lookup = this.findTopicLookup(firstQ.topicId);
+      const lessonMeta = this.demoCourseLessons.find(
+        (l) => l.backingTopicId === firstQ.topicId,
+      );
       this.demoQuestionFlags.push({
         id: 'qf-demo-01',
         questionId: firstQ.id,
         courseId: lookup?.course.id ?? this.demoCourses[0]?.id ?? 'course-research',
         courseCode: lookup?.course.code ?? this.demoCourses[0]?.code ?? undefined,
+        courseTitle: lookup?.course.title ?? this.demoCourses[0]?.title ?? undefined,
+        lessonCode: lessonMeta?.lessonCode ?? null,
+        topicId: firstQ.topicId,
+        topicTitle: lookup?.topic.title ?? undefined,
         sectionId: null,
         reportedByUserId: 'al-sv-01',
         reporterEmail: 'sv01@example.test',
@@ -335,6 +445,7 @@ export class MockDataService implements IDataService {
         status: 'open',
         resolvedByUserId: null,
         resolvedByEmail: null,
+        resolvedByName: null,
         resolutionNote: null,
         createdAt: '2026-12-06T09:15:00.000Z',
         resolvedAt: null,
@@ -344,11 +455,18 @@ export class MockDataService implements IDataService {
     }
     if (secondQ) {
       const lookup = this.findTopicLookup(secondQ.topicId);
+      const lessonMeta = this.demoCourseLessons.find(
+        (l) => l.backingTopicId === secondQ.topicId,
+      );
       this.demoQuestionFlags.push({
         id: 'qf-demo-02',
         questionId: secondQ.id,
         courseId: lookup?.course.id ?? this.demoCourses[0]?.id ?? 'course-research',
         courseCode: lookup?.course.code ?? this.demoCourses[0]?.code ?? undefined,
+        courseTitle: lookup?.course.title ?? this.demoCourses[0]?.title ?? undefined,
+        lessonCode: lessonMeta?.lessonCode ?? null,
+        topicId: secondQ.topicId,
+        topicTitle: lookup?.topic.title ?? undefined,
         sectionId: null,
         reportedByUserId: 'al-teacher-01',
         reporterEmail: 'teacher@example.test',
@@ -359,11 +477,158 @@ export class MockDataService implements IDataService {
         status: 'open',
         resolvedByUserId: null,
         resolvedByEmail: null,
+        resolvedByName: null,
         resolutionNote: null,
         createdAt: '2026-12-07T14:20:00.000Z',
         resolvedAt: null,
         questionStemPreview: secondQ.stem.slice(0, 180),
         questionExternalCode: secondQ.externalCode ?? null,
+      });
+    }
+    if (thirdQ) {
+      const lookup = this.findTopicLookup(thirdQ.topicId);
+      const lessonMeta = this.demoCourseLessons.find(
+        (l) => l.backingTopicId === thirdQ.topicId,
+      );
+      this.demoQuestionFlags.push({
+        id: 'qf-demo-03',
+        questionId: thirdQ.id,
+        courseId: lookup?.course.id ?? this.demoCourses[0]?.id ?? 'course-research',
+        courseCode: lookup?.course.code ?? this.demoCourses[0]?.code ?? undefined,
+        courseTitle: lookup?.course.title ?? this.demoCourses[0]?.title ?? undefined,
+        lessonCode: lessonMeta?.lessonCode ?? null,
+        topicId: thirdQ.topicId,
+        topicTitle: lookup?.topic.title ?? undefined,
+        sectionId: null,
+        reportedByUserId: 'al-sv-01',
+        reporterEmail: 'sv01@example.test',
+        reporterName: 'Nguyễn Thảo Linh',
+        reporterRole: 'student',
+        reasonCode: 'ambiguous_stem',
+        note: 'Câu dẫn chưa ghi rõ bối cảnh nghiên cứu cắt ngang hay bệnh chứng.',
+        status: 'resolved',
+        resolvedByUserId: 'al-teacher-01',
+        resolvedByEmail: 'teacher@example.test',
+        resolvedByName: 'TS. Trần Minh Quân',
+        resolutionNote: 'Cảm ơn em đã góp ý. Giảng viên đã bổ sung rõ bối cảnh thiết kế nghiên cứu trong câu dẫn và cập nhật giải thích.',
+        createdAt: '2026-12-04T08:10:00.000Z',
+        resolvedAt: '2026-12-05T15:30:00.000Z',
+        questionStemPreview: thirdQ.stem.slice(0, 180),
+        questionExternalCode: thirdQ.externalCode ?? null,
+      });
+    }
+
+    this.demoUserQuestionStats.clear();
+    const demoSeedWrongDefs: Array<{
+      index: number;
+      seenCount: number;
+      correctCount: number;
+      wrongCount: number;
+      consecutiveCorrect: number;
+      lastIsCorrect: boolean;
+      lastAnsweredAt: string;
+    }> = [
+      {
+        index: 0,
+        seenCount: 3,
+        correctCount: 0,
+        wrongCount: 3,
+        consecutiveCorrect: 0,
+        lastIsCorrect: false,
+        lastAnsweredAt: '2026-12-08T09:15:00.000Z',
+      },
+      {
+        index: 1,
+        seenCount: 2,
+        correctCount: 0,
+        wrongCount: 2,
+        consecutiveCorrect: 0,
+        lastIsCorrect: false,
+        lastAnsweredAt: '2026-12-08T08:40:00.000Z',
+      },
+      {
+        index: 4,
+        seenCount: 2,
+        correctCount: 1,
+        wrongCount: 1,
+        consecutiveCorrect: 1,
+        lastIsCorrect: true,
+        lastAnsweredAt: '2026-12-07T16:10:00.000Z',
+      },
+      {
+        index: 12,
+        seenCount: 2,
+        correctCount: 0,
+        wrongCount: 2,
+        consecutiveCorrect: 0,
+        lastIsCorrect: false,
+        lastAnsweredAt: '2026-12-07T14:20:00.000Z',
+      },
+      {
+        index: 2,
+        seenCount: 3,
+        correctCount: 2,
+        wrongCount: 1,
+        consecutiveCorrect: 2,
+        lastIsCorrect: true,
+        lastAnsweredAt: '2026-12-06T11:00:00.000Z',
+      },
+    ];
+    for (const def of demoSeedWrongDefs) {
+      const q = this.demoQuestions[def.index];
+      if (!q) continue;
+      const lookup = this.findTopicLookup(q.topicId);
+      const cid = lookup?.course.id ?? q.courseId ?? this.demoCourses[0]?.id ?? 'course-research';
+      this.demoUserQuestionStats.set(`al-sv-01::${q.id}`, {
+        userId: 'al-sv-01',
+        questionId: q.id,
+        courseId: cid,
+        topicId: q.topicId,
+        seenCount: def.seenCount,
+        correctCount: def.correctCount,
+        wrongCount: def.wrongCount,
+        consecutiveCorrect: def.consecutiveCorrect,
+        lastIsCorrect: def.lastIsCorrect,
+        lastAnsweredAt: def.lastAnsweredAt,
+      });
+    }
+
+    this.demoUserQuestionBookmarks.clear();
+    const demoSeedBookmarkDefs: Array<{
+      index: number;
+      note: string;
+      createdAt: string;
+    }> = [
+      {
+        index: 0,
+        note: 'Cần nhớ kỹ tiêu chí phân biệt thiết kế nghiên cứu cắt ngang và bệnh chứng.',
+        createdAt: '2026-12-08T09:20:00.000Z',
+      },
+      {
+        index: 3,
+        note: 'Hay nhầm giữa sai số hệ thống và yếu tố gây nhiễu.',
+        createdAt: '2026-12-07T15:10:00.000Z',
+      },
+      {
+        index: 12,
+        note: 'Ôn lại trước buổi kiểm tra cuối kỳ.',
+        createdAt: '2026-12-06T19:45:00.000Z',
+      },
+    ];
+    for (const def of demoSeedBookmarkDefs) {
+      const q = this.demoQuestions[def.index];
+      if (!q) continue;
+      const lookup = this.findTopicLookup(q.topicId);
+      const cid =
+        lookup?.course.id ?? q.courseId ?? this.demoCourses[0]?.id ?? 'course-research';
+      this.demoUserQuestionBookmarks.set(`al-sv-01::${q.id}`, {
+        userId: 'al-sv-01',
+        questionId: q.id,
+        courseId: cid,
+        topicId: q.topicId,
+        note: def.note,
+        createdAt: def.createdAt,
+        updatedAt: def.createdAt,
       });
     }
 
@@ -502,10 +767,96 @@ export class MockDataService implements IDataService {
     return list;
   }
 
+  private buildSyntheticWrongReviewLookup(topicId: string): TopicLookup | undefined {
+    if (!isWrongReviewTopicId(topicId)) {
+      return undefined;
+    }
+    const suffix = topicId.slice(WRONG_REVIEW_TOPIC_PREFIX.length);
+    const matchedCourse =
+      suffix !== 'all'
+        ? this.demoCourses.find((c) => c.id === suffix)
+        : undefined;
+    const baseCourse = matchedCourse ?? this.demoCourses[0];
+    if (!baseCourse) return undefined;
+    const title = matchedCourse
+      ? `Ôn tập câu hay sai · ${matchedCourse.title}`
+      : 'Ôn tập câu hay sai · Tất cả học phần';
+    return {
+      course: matchedCourse
+        ? matchedCourse
+        : {
+            ...baseCourse,
+            id: 'all',
+            code: 'ALL',
+            title: 'Tổng hợp học phần',
+          },
+      chapterTitle: 'Ôn tập chuyên sâu',
+      lessonTitle: 'Luyện lại các câu đã làm sai',
+      topic: {
+        id: topicId,
+        courseId: matchedCourse?.id ?? baseCourse.id,
+        chapterId: baseCourse.chapters[0]?.id ?? `ch-${baseCourse.id}`,
+        lessonId: baseCourse.chapters[0]?.lessons[0]?.id ?? `les-${baseCourse.id}`,
+        title,
+        description:
+          'Luyện tập lại các câu hỏi bạn từng trả lời sai hoặc bỏ trống để củng cố kiến thức.',
+        estimatedMinutes: 15,
+        defaultQuestionCount: 15,
+        defaultPassThresholdPercent: 80,
+        defaultRatios: DEFAULT_QUIZ_CONFIG.ratios,
+      },
+    };
+  }
+
+  private buildSyntheticBookmarkedReviewLookup(
+    topicId: string,
+  ): TopicLookup | undefined {
+    const courseId = extractBookmarkedReviewCourseId(topicId);
+    if (!courseId) {
+      return undefined;
+    }
+    const matchedCourse = this.demoCourses.find((c) => c.id === courseId);
+    if (!matchedCourse) {
+      return undefined;
+    }
+    return {
+      course: matchedCourse,
+      chapterTitle: 'Sổ tay lưu câu hỏi',
+      lessonTitle: 'Ôn tập câu đã lưu',
+      topic: {
+        id: topicId,
+        courseId: matchedCourse.id,
+        chapterId: matchedCourse.chapters[0]?.id ?? `ch-${matchedCourse.id}`,
+        lessonId:
+          matchedCourse.chapters[0]?.lessons[0]?.id ?? `les-${matchedCourse.id}`,
+        title: `Ôn tập câu đã lưu · ${matchedCourse.title}`,
+        description: `Ôn tập lại các câu hỏi bạn đã lưu trong học phần ${matchedCourse.title}.`,
+        estimatedMinutes: 15,
+        defaultQuestionCount: 20,
+        defaultPassThresholdPercent: 80,
+        defaultRatios: DEFAULT_QUIZ_CONFIG.ratios,
+      },
+    };
+  }
+
   private findTopicLookup(topicId: string): TopicLookup | undefined {
     const synthetic = this.demoSyntheticExamTopics.get(topicId);
     if (synthetic) {
       return synthetic;
+    }
+    if (isWrongReviewTopicId(topicId)) {
+      const rebuilt = this.buildSyntheticWrongReviewLookup(topicId);
+      if (rebuilt) {
+        this.demoSyntheticExamTopics.set(topicId, rebuilt);
+        return rebuilt;
+      }
+    }
+    if (isBookmarkedReviewTopicId(topicId)) {
+      const rebuilt = this.buildSyntheticBookmarkedReviewLookup(topicId);
+      if (rebuilt) {
+        this.demoSyntheticExamTopics.set(topicId, rebuilt);
+        return rebuilt;
+      }
     }
     return this.getAllTopicLookups().find((item) => item.topic.id === topicId);
   }
@@ -566,6 +917,21 @@ export class MockDataService implements IDataService {
     const accessibleCourseIds = new Set(
       this.getAccessibleCoursesForUser(user).map((c) => c.id),
     );
+    if (isWrongReviewTopicId(attempt.topicId)) {
+      if (lookup.course.id !== 'all' && !accessibleCourseIds.has(lookup.course.id)) {
+        throw new Error('Bạn không còn quyền truy cập khóa học của bài làm này.');
+      }
+      if (accessibleCourseIds.size === 0) {
+        throw new Error('Bạn chưa có quyền truy cập học phần nào.');
+      }
+      return;
+    }
+    if (isBookmarkedReviewTopicId(attempt.topicId)) {
+      if (!accessibleCourseIds.has(lookup.course.id)) {
+        throw new Error('Bạn không còn quyền truy cập khóa học của bài làm này.');
+      }
+      return;
+    }
     if (!accessibleCourseIds.has(lookup.course.id)) {
       throw new Error('Bạn không còn quyền truy cập khóa học của bài làm này.');
     }
@@ -659,6 +1025,11 @@ export class MockDataService implements IDataService {
     attempt: Attempt,
     lookup: TopicLookup
   ): ActiveAttemptPayload {
+    const effectiveMode = attempt.mode === 'exam' ? 'exam' : 'practice';
+    const effectiveImmediateFeedback = resolveEffectiveImmediateFeedback(
+      effectiveMode,
+      attempt.config.immediateFeedback,
+    );
     const questionMap = new Map(this.demoQuestions.map((q) => [q.id, q]));
     const questions = attempt.questionIds
       .map((qid) => {
@@ -674,16 +1045,54 @@ export class MockDataService implements IDataService {
       .getResponses()
       .filter((r) => r.attemptId === attempt.id);
     const responses: Record<string, AttemptResponse> = {};
+    const feedbackByQuestionId: Record<string, ImmediateAnswerFeedback> = {};
+
     for (const resp of responseRecords) {
-      responses[resp.questionId] = resp;
+      let feedback: ImmediateAnswerFeedback | undefined;
+      if (effectiveImmediateFeedback && resp.selectedOptionId !== null) {
+        const question = questionMap.get(resp.questionId);
+        if (question) {
+          const decision = evaluateImmediateFeedbackResponse({
+            mode: effectiveMode,
+            immediateFeedback: effectiveImmediateFeedback,
+            existingSelectedOptionId: null,
+            incomingSelectedOptionId: resp.selectedOptionId,
+            correctOptionId: question.correctOptionId,
+            explanation: question.explanation,
+          });
+          feedback = decision.feedback;
+          if (feedback) {
+            feedbackByQuestionId[resp.questionId] = feedback;
+          }
+        }
+      }
+      responses[resp.questionId] = feedback
+        ? { ...resp, feedback }
+        : {
+            attemptId: resp.attemptId,
+            questionId: resp.questionId,
+            selectedOptionId: resp.selectedOptionId,
+            revision: resp.revision,
+            savedAt: resp.savedAt,
+          };
     }
 
+    const sanitizedAttempt: Attempt = {
+      ...attempt,
+      mode: effectiveMode,
+      config: {
+        ...attempt.config,
+        immediateFeedback: effectiveImmediateFeedback,
+      },
+    };
+
     return {
-      attempt,
+      attempt: sanitizedAttempt,
       topic: lookup.topic,
       courseTitle: lookup.course.title,
       questions,
       responses,
+      ...(effectiveImmediateFeedback ? { feedbackByQuestionId } : {}),
     };
   }
 
@@ -834,6 +1243,12 @@ export class MockDataService implements IDataService {
           )
         : null;
 
+    const wrongItems = this.collectAccessibleWrongQuestionStats(user);
+    const wrongQuestionsNeedReviewCount = wrongItems.filter((item) =>
+      isQuestionNeedReview(item),
+    ).length;
+    const bookmarkedQuestionsCount = this.collectAccessibleBookmarks(user).length;
+
     return {
       accessibleCoursesCount: courses.length,
       accessibleTopicsCount: topics.length,
@@ -842,7 +1257,582 @@ export class MockDataService implements IDataService {
       inProgressAttempts,
       recentAttempts: historyRows.slice(0, 5),
       activeTopics: topics,
+      wrongQuestionsNeedReviewCount,
+      bookmarkedQuestionsCount,
     };
+  }
+
+  private collectAccessibleWrongQuestionStats(
+    user: AppUser,
+    courseIdFilter?: string,
+  ): WrongQuestionStatItem[] {
+    const accessibleCourses = this.getAccessibleCoursesForUser(user);
+    const accessibleCourseMap = new Map(accessibleCourses.map((c) => [c.id, c]));
+    const questionMap = new Map(this.demoQuestions.map((q) => [q.id, q]));
+    const items: WrongQuestionStatItem[] = [];
+
+    for (const stat of this.demoUserQuestionStats.values()) {
+      if (stat.userId !== user.id || stat.wrongCount <= 0) continue;
+      const q = questionMap.get(stat.questionId);
+      if (!q || q.status !== 'published') continue;
+      const lookup = this.findTopicLookup(q.topicId);
+      const cid = lookup?.course.id ?? stat.courseId;
+      const course = accessibleCourseMap.get(cid);
+      if (!course) continue;
+      if (courseIdFilter && cid !== courseIdFilter) continue;
+      const access = this.resolveTopicAccessForUser(user, course, q.topicId);
+      if (access.isLocked) continue;
+
+      items.push({
+        questionId: q.id,
+        courseId: course.id,
+        courseCode: course.code,
+        courseTitle: course.title,
+        topicId: q.topicId,
+        topicTitle: lookup?.topic.title ?? 'Chủ đề',
+        stemPreview: q.stem.slice(0, 200),
+        difficulty: q.difficulty,
+        seenCount: stat.seenCount,
+        correctCount: stat.correctCount,
+        wrongCount: stat.wrongCount,
+        consecutiveCorrect: stat.consecutiveCorrect,
+        lastIsCorrect: stat.lastIsCorrect,
+        isMastered: isWrongQuestionMastered(stat),
+        lastAnsweredAt: stat.lastAnsweredAt,
+      });
+    }
+
+    return sortWrongQuestionCandidates(items);
+  }
+
+  public async getStudentWrongQuestions(params?: {
+    courseId?: string;
+    filter?: WrongQuestionFilter;
+    limit?: number;
+  }): Promise<StudentWrongQuestionsSummary> {
+    const user = await this.requireActiveUser();
+    const courseIdFilter = params?.courseId?.trim() || undefined;
+    const filter: WrongQuestionFilter =
+      params?.filter === 'mastered' || params?.filter === 'all'
+        ? params.filter
+        : 'need_review';
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(params?.limit) || 100)));
+
+    const accessibleCourses = this.getAccessibleCoursesForUser(user);
+    if (
+      courseIdFilter &&
+      !accessibleCourses.some((c) => c.id === courseIdFilter)
+    ) {
+      throw new ApiClientError(
+        403,
+        'FORBIDDEN',
+        'Bạn chưa có quyền truy cập học phần này.',
+      );
+    }
+
+    const historyRows = this.buildHistoryRowsForUser(user.id);
+    const inProgressByTopic = new Map<string, string>();
+    for (const row of historyRows) {
+      if (
+        row.status === 'in_progress' &&
+        row.mode === 'practice' &&
+        isWrongReviewTopicId(row.topicId) &&
+        !inProgressByTopic.has(row.topicId)
+      ) {
+        inProgressByTopic.set(row.topicId, row.attemptId);
+      }
+    }
+
+    const allAccessible = this.collectAccessibleWrongQuestionStats(user);
+    const byCourseMap = new Map<string, WrongQuestionsCourseSummary>();
+    for (const item of allAccessible) {
+      const existing = byCourseMap.get(item.courseId) ?? {
+        courseId: item.courseId,
+        courseCode: item.courseCode,
+        courseTitle: item.courseTitle,
+        needReviewCount: 0,
+        lastWrongCount: 0,
+        masteredCount: 0,
+        inProgressAttemptId:
+          inProgressByTopic.get(buildWrongReviewSyntheticTopicId(item.courseId)) ??
+          null,
+      };
+      if (item.isMastered) {
+        existing.masteredCount += 1;
+      } else {
+        existing.needReviewCount += 1;
+        if (!item.lastIsCorrect) {
+          existing.lastWrongCount += 1;
+        }
+      }
+      byCourseMap.set(item.courseId, existing);
+    }
+
+    const scopedItems = courseIdFilter
+      ? allAccessible.filter((item) => item.courseId === courseIdFilter)
+      : allAccessible;
+    const totalNeedReviewCount = scopedItems.filter((item) => !item.isMastered).length;
+    const masteredCount = scopedItems.filter((item) => item.isMastered).length;
+    const lastWrongCount = scopedItems.filter(
+      (item) => !item.isMastered && !item.lastIsCorrect,
+    ).length;
+
+    const filteredItems =
+      filter === 'need_review'
+        ? scopedItems.filter((item) => !item.isMastered)
+        : filter === 'mastered'
+          ? scopedItems.filter((item) => item.isMastered)
+          : scopedItems;
+
+    const syntheticTopicId = buildWrongReviewSyntheticTopicId(courseIdFilter);
+    const inProgressAttemptId =
+      inProgressByTopic.get(syntheticTopicId) ??
+      (!courseIdFilter
+        ? (historyRows.find(
+            (row) =>
+              row.status === 'in_progress' &&
+              row.mode === 'practice' &&
+              isWrongReviewTopicId(row.topicId),
+          )?.attemptId ?? null)
+        : null);
+
+    return {
+      totalNeedReviewCount,
+      lastWrongCount,
+      masteredCount,
+      inProgressAttemptId,
+      courses: Array.from(byCourseMap.values()).sort((a, b) =>
+        a.courseTitle.localeCompare(b.courseTitle, 'vi', { sensitivity: 'base' }),
+      ),
+      items: filteredItems.slice(0, limit),
+    };
+  }
+
+  public async startWrongQuestionsReview(
+    input?: StartWrongReviewAttemptInput,
+  ): Promise<ActiveAttemptPayload> {
+    const user = await this.requireActiveUser();
+    const courseIdFilter = input?.courseId?.trim() || undefined;
+    const accessibleCourses = this.getAccessibleCoursesForUser(user);
+    const matchedCourse = courseIdFilter
+      ? accessibleCourses.find((c) => c.id === courseIdFilter)
+      : undefined;
+    if (courseIdFilter && !matchedCourse) {
+      throw new ApiClientError(
+        403,
+        'FORBIDDEN',
+        'Bạn chưa có quyền truy cập học phần này.',
+      );
+    }
+
+    const syntheticTopicId = buildWrongReviewSyntheticTopicId(courseIdFilter);
+    const syntheticLookup = this.buildSyntheticWrongReviewLookup(syntheticTopicId);
+    if (!syntheticLookup) {
+      throw new ApiClientError(
+        400,
+        'NO_ACCESSIBLE_COURSE',
+        'Hiện chưa có học phần khả dụng để tạo phiên ôn tập.',
+      );
+    }
+    this.demoSyntheticExamTopics.set(syntheticTopicId, syntheticLookup);
+
+    const existingAttempts = this.store.getAttempts();
+    const existingInProgress = existingAttempts
+      .filter(
+        (a) =>
+          a.userId === user.id &&
+          a.topicId === syntheticTopicId &&
+          a.status === 'in_progress',
+      )
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+
+    if (existingInProgress && !input?.forceNew) {
+      return this.buildActivePayload(existingInProgress, syntheticLookup);
+    }
+    if (existingInProgress && input?.forceNew) {
+      await this.discardPracticeAttempt(existingInProgress.id);
+    }
+
+    const needReviewItems = this.collectAccessibleWrongQuestionStats(
+      user,
+      courseIdFilter,
+    ).filter((item) => !item.isMastered);
+
+    if (needReviewItems.length === 0) {
+      throw new ApiClientError(
+        400,
+        'NO_WRONG_QUESTIONS',
+        'Bạn hiện không còn câu hay sai nào cần ôn tập trong phạm vi đã chọn.',
+      );
+    }
+
+    const requestedCount =
+      input?.questionCount !== undefined
+        ? Math.floor(Number(input.questionCount))
+        : Math.min(20, needReviewItems.length);
+    if (!Number.isInteger(requestedCount) || requestedCount < 1 || requestedCount > 50) {
+      throw new ApiClientError(
+        400,
+        'INVALID_QUESTION_COUNT',
+        'Số câu ôn tập phải là số nguyên từ 1 đến 50.',
+      );
+    }
+
+    const questionMap = new Map(this.demoQuestions.map((q) => [q.id, q]));
+    const candidateQuestions = needReviewItems
+      .map((item) => questionMap.get(item.questionId))
+      .filter((q): q is ManagedQuestion => Boolean(q));
+
+    const blueprint = buildWrongReviewBlueprint(
+      candidateQuestions,
+      Math.min(requestedCount, candidateQuestions.length),
+      this.rng,
+    );
+
+    const selectedQuestions = blueprint.questionIds
+      .map((id) => questionMap.get(id))
+      .filter((q): q is ManagedQuestion => Boolean(q));
+    const totalSelected = selectedQuestions.length;
+    const easyPct = Math.round(
+      (selectedQuestions.filter((q) => q.difficulty === 'easy').length / totalSelected) * 100,
+    );
+    const mediumPct = Math.round(
+      (selectedQuestions.filter((q) => q.difficulty === 'medium').length / totalSelected) * 100,
+    );
+    const hardPct = Math.max(0, 100 - easyPct - mediumPct);
+    const immediateFeedback = resolveEffectiveImmediateFeedback(
+      'practice',
+      input?.immediateFeedback,
+    );
+    const config: QuizConfig = {
+      questionCount: totalSelected,
+      ratios: {
+        easy: easyPct,
+        medium: mediumPct,
+        hard: hardPct,
+      },
+      passThresholdPercent: 80,
+      immediateFeedback,
+      reviewType: 'wrong_review',
+    };
+
+    const newAttempt: Attempt = {
+      id: createId('att-wrong'),
+      userId: user.id,
+      topicId: syntheticTopicId,
+      mode: 'practice',
+      questionIds: blueprint.questionIds,
+      optionOrders: blueprint.optionOrders,
+      flaggedQuestionIds: [],
+      config,
+      status: 'in_progress',
+      startedAt: new Date().toISOString(),
+      submittedAt: null,
+    };
+
+    this.store.saveAttempts([newAttempt, ...this.store.getAttempts()]);
+    return this.buildActivePayload(newAttempt, syntheticLookup);
+  }
+
+  private collectAccessibleBookmarks(
+    user: AppUser,
+    courseIdFilter?: string,
+  ): StudentBookmarkItem[] {
+    const accessibleCourses = this.getAccessibleCoursesForUser(user);
+    const accessibleCourseMap = new Map(accessibleCourses.map((c) => [c.id, c]));
+    const questionMap = new Map(this.demoQuestions.map((q) => [q.id, q]));
+    const items: StudentBookmarkItem[] = [];
+
+    for (const bm of this.demoUserQuestionBookmarks.values()) {
+      if (bm.userId !== user.id) continue;
+      const q = questionMap.get(bm.questionId);
+      if (!q || q.status !== 'published') continue;
+      const lookup = this.findTopicLookup(q.topicId);
+      const cid = lookup?.course.id ?? bm.courseId;
+      const course = accessibleCourseMap.get(cid);
+      if (!course) continue;
+      if (courseIdFilter && cid !== courseIdFilter) continue;
+      const access = this.resolveTopicAccessForUser(user, course, q.topicId);
+      if (access.isLocked) continue;
+
+      items.push({
+        questionId: q.id,
+        courseId: course.id,
+        courseCode: course.code,
+        courseTitle: course.title,
+        topicId: q.topicId,
+        topicTitle: lookup?.topic.title ?? 'Chủ đề',
+        difficulty: q.difficulty,
+        stemPreview: q.stem.slice(0, 220),
+        note: bm.note,
+        createdAt: bm.createdAt,
+        updatedAt: bm.updatedAt,
+      });
+    }
+
+    return items.sort(
+      (a, b) =>
+        b.createdAt.localeCompare(a.createdAt) ||
+        a.questionId.localeCompare(b.questionId),
+    );
+  }
+
+  public async listStudentBookmarks(
+    courseId?: string,
+  ): Promise<StudentBookmarksSummary> {
+    const user = await this.requireActiveUser();
+    const courseIdFilter = courseId?.trim() || undefined;
+    const accessibleCourses = this.getAccessibleCoursesForUser(user);
+    if (
+      courseIdFilter &&
+      !accessibleCourses.some((c) => c.id === courseIdFilter)
+    ) {
+      throw new ApiClientError(
+        403,
+        'FORBIDDEN',
+        'Bạn chưa có quyền truy cập học phần này.',
+      );
+    }
+
+    const allAccessible = this.collectAccessibleBookmarks(user);
+    const byCourseMap = new Map<string, StudentBookmarksCourseSummary>();
+    for (const item of allAccessible) {
+      const existing = byCourseMap.get(item.courseId) ?? {
+        courseId: item.courseId,
+        courseCode: item.courseCode,
+        courseTitle: item.courseTitle,
+        count: 0,
+      };
+      existing.count += 1;
+      byCourseMap.set(item.courseId, existing);
+    }
+
+    const items = courseIdFilter
+      ? allAccessible.filter((item) => item.courseId === courseIdFilter)
+      : allAccessible;
+
+    return {
+      totalCount: items.length,
+      byCourse: Array.from(byCourseMap.values()).sort((a, b) =>
+        a.courseTitle.localeCompare(b.courseTitle, 'vi', { sensitivity: 'base' }),
+      ),
+      items,
+    };
+  }
+
+  public async upsertStudentBookmark(
+    questionId: string,
+    input?: UpsertBookmarkInput,
+  ): Promise<UpsertBookmarkResult> {
+    const user = await this.requireActiveUser();
+    const qId = questionId.trim();
+    const question = this.demoQuestions.find(
+      (q) => q.id === qId && q.status === 'published',
+    );
+    if (!question) {
+      throw new ApiClientError(
+        404,
+        'NOT_FOUND',
+        'Không tìm thấy câu hỏi khả dụng để lưu.',
+      );
+    }
+    const lookup = this.findTopicLookup(question.topicId);
+    const accessibleCourses = this.getAccessibleCoursesForUser(user);
+    const course = accessibleCourses.find(
+      (c) => c.id === (lookup?.course.id ?? question.courseId),
+    );
+    if (!course) {
+      throw new ApiClientError(
+        403,
+        'FORBIDDEN',
+        'Bạn chưa có quyền truy cập học phần chứa câu hỏi này.',
+      );
+    }
+    const access = this.resolveTopicAccessForUser(user, course, question.topicId);
+    if (access.isLocked) {
+      throw new ApiClientError(
+        403,
+        'TOPIC_LOCKED',
+        access.lockReason ?? 'Bài học chứa câu hỏi này hiện đang bị khóa.',
+      );
+    }
+
+    const key = `${user.id}::${question.id}`;
+    const existing = this.demoUserQuestionBookmarks.get(key);
+    let note = existing?.note ?? '';
+    if (input && input.note !== undefined) {
+      const normalized = normalizeAndValidateBookmarkNote(input.note);
+      if (!normalized.ok) {
+        throw new ApiClientError(400, 'VALIDATION_ERROR', normalized.error);
+      }
+      note = normalized.note;
+    }
+
+    const nowIso = new Date().toISOString();
+    this.demoUserQuestionBookmarks.set(key, {
+      userId: user.id,
+      questionId: question.id,
+      courseId: course.id,
+      topicId: question.topicId,
+      note,
+      createdAt: existing?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+    });
+
+    return {
+      bookmarked: true,
+      questionId: question.id,
+      note,
+      updatedAt: nowIso,
+    };
+  }
+
+  public async removeStudentBookmark(
+    questionId: string,
+  ): Promise<RemoveBookmarkResult> {
+    const user = await this.requireActiveUser();
+    const qId = questionId.trim();
+    this.demoUserQuestionBookmarks.delete(`${user.id}::${qId}`);
+    return {
+      bookmarked: false,
+      questionId: qId,
+    };
+  }
+
+  public async startBookmarkedQuestionsReview(
+    input: StartBookmarkedReviewInput,
+  ): Promise<ActiveAttemptPayload> {
+    const user = await this.requireActiveUser();
+    const courseId = String(input.courseId ?? '').trim();
+    if (!courseId) {
+      throw new ApiClientError(
+        400,
+        'VALIDATION_ERROR',
+        'Vui lòng chọn học phần để ôn tập các câu đã lưu.',
+      );
+    }
+    const accessibleCourses = this.getAccessibleCoursesForUser(user);
+    const course = accessibleCourses.find((c) => c.id === courseId);
+    if (!course) {
+      throw new ApiClientError(
+        403,
+        'FORBIDDEN',
+        'Bạn chưa có quyền truy cập học phần này.',
+      );
+    }
+
+    const syntheticTopicId = buildBookmarkedReviewSyntheticTopicId(course.id);
+    const syntheticLookup =
+      this.buildSyntheticBookmarkedReviewLookup(syntheticTopicId);
+    if (!syntheticLookup) {
+      throw new ApiClientError(
+        404,
+        'NOT_FOUND',
+        'Không tìm thấy học phần yêu cầu.',
+      );
+    }
+    this.demoSyntheticExamTopics.set(syntheticTopicId, syntheticLookup);
+
+    const existingAttempts = this.store.getAttempts();
+    const existingInProgress = existingAttempts
+      .filter(
+        (a) =>
+          a.userId === user.id &&
+          a.topicId === syntheticTopicId &&
+          a.status === 'in_progress',
+      )
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+
+    if (existingInProgress && !input.forceNew) {
+      return this.buildActivePayload(existingInProgress, syntheticLookup);
+    }
+    if (existingInProgress && input.forceNew) {
+      await this.discardPracticeAttempt(existingInProgress.id);
+    }
+
+    const bookmarkedItems = this.collectAccessibleBookmarks(user, course.id);
+    if (bookmarkedItems.length === 0) {
+      throw new ApiClientError(
+        409,
+        'INSUFFICIENT_QUESTIONS',
+        'Bạn chưa lưu câu hỏi nào trong học phần này.',
+      );
+    }
+
+    const requestedCount =
+      input.questionCount !== undefined
+        ? Math.floor(Number(input.questionCount))
+        : Math.min(20, bookmarkedItems.length);
+    if (
+      !Number.isInteger(requestedCount) ||
+      requestedCount < 1 ||
+      requestedCount > 50
+    ) {
+      throw new ApiClientError(
+        400,
+        'INVALID_QUESTION_COUNT',
+        'Số câu ôn tập phải là số nguyên từ 1 đến 50.',
+      );
+    }
+
+    const questionMap = new Map(this.demoQuestions.map((q) => [q.id, q]));
+    const candidateQuestions = bookmarkedItems
+      .map((item) => questionMap.get(item.questionId))
+      .filter((q): q is ManagedQuestion => Boolean(q));
+
+    const blueprint = buildBookmarkedReviewBlueprint(
+      candidateQuestions,
+      Math.min(requestedCount, candidateQuestions.length),
+      this.rng,
+    );
+    const selectedQuestions = blueprint.questionIds
+      .map((id) => questionMap.get(id))
+      .filter((q): q is ManagedQuestion => Boolean(q));
+    const totalSelected = selectedQuestions.length;
+    const easyPct = Math.round(
+      (selectedQuestions.filter((q) => q.difficulty === 'easy').length /
+        totalSelected) *
+        100,
+    );
+    const mediumPct = Math.round(
+      (selectedQuestions.filter((q) => q.difficulty === 'medium').length /
+        totalSelected) *
+        100,
+    );
+    const hardPct = Math.max(0, 100 - easyPct - mediumPct);
+    const immediateFeedback = resolveEffectiveImmediateFeedback(
+      'practice',
+      input.immediateFeedback,
+    );
+
+    const config: QuizConfig = {
+      questionCount: totalSelected,
+      ratios: {
+        easy: easyPct,
+        medium: mediumPct,
+        hard: hardPct,
+      },
+      passThresholdPercent: 80,
+      immediateFeedback,
+      reviewType: 'bookmarked_review',
+    };
+
+    const newAttempt: Attempt = {
+      id: createId('att-bm'),
+      userId: user.id,
+      topicId: syntheticTopicId,
+      mode: 'practice',
+      questionIds: blueprint.questionIds,
+      optionOrders: blueprint.optionOrders,
+      flaggedQuestionIds: [],
+      config,
+      status: 'in_progress',
+      startedAt: new Date().toISOString(),
+      submittedAt: null,
+    };
+
+    this.store.saveAttempts([newAttempt, ...this.store.getAttempts()]);
+    return this.buildActivePayload(newAttempt, syntheticLookup);
   }
 
   public async startAttempt(
@@ -943,12 +1933,17 @@ export class MockDataService implements IDataService {
       );
     }
 
+    const immediateFeedback = resolveEffectiveImmediateFeedback(
+      'practice',
+      input.immediateFeedback ?? input.config?.immediateFeedback,
+    );
     const config: QuizConfig = {
       questionCount,
       ratios,
       passThresholdPercent:
         lookup.topic.defaultPassThresholdPercent ??
         DEFAULT_QUIZ_CONFIG.passThresholdPercent,
+      immediateFeedback,
     };
 
     const blueprint = generateAttemptBlueprint(topicQuestions, config, this.rng);
@@ -1072,6 +2067,7 @@ export class MockDataService implements IDataService {
       questionCount: requestedQuestionCount,
       ratios: feasible.ratios,
       passThresholdPercent: firstUnlockedThreshold,
+      immediateFeedback: false,
     };
 
     const blueprint = generateCourseExamBlueprint(
@@ -1166,6 +2162,32 @@ export class MockDataService implements IDataService {
     );
     const existing = existingIndex >= 0 ? allResponses[existingIndex] : undefined;
 
+    const effectiveMode = attempt.mode === 'exam' ? 'exam' : 'practice';
+    const immediateFeedbackActive = resolveEffectiveImmediateFeedback(
+      effectiveMode,
+      attempt.config.immediateFeedback,
+    );
+
+    if (immediateFeedbackActive && existing && existing.selectedOptionId !== null) {
+      const decision = evaluateImmediateFeedbackResponse({
+        mode: effectiveMode,
+        immediateFeedback: true,
+        existingSelectedOptionId: existing.selectedOptionId,
+        incomingSelectedOptionId: input.selectedOptionId,
+        correctOptionId: question.correctOptionId,
+        explanation: question.explanation,
+      });
+      return {
+        applied: false,
+        stale: false,
+        locked: true,
+        response: decision.feedback
+          ? { ...existing, feedback: decision.feedback }
+          : existing,
+        feedback: decision.feedback,
+      };
+    }
+
     const result = applyResponseRevision(existing, {
       attemptId: input.attemptId,
       questionId: input.questionId,
@@ -1181,6 +2203,25 @@ export class MockDataService implements IDataService {
         allResponses.push(result.response);
       }
       this.store.saveResponses(allResponses);
+    }
+
+    if (immediateFeedbackActive && result.response.selectedOptionId !== null) {
+      const decision = evaluateImmediateFeedbackResponse({
+        mode: effectiveMode,
+        immediateFeedback: true,
+        existingSelectedOptionId: null,
+        incomingSelectedOptionId: result.response.selectedOptionId,
+        correctOptionId: question.correctOptionId,
+        explanation: question.explanation,
+      });
+      return {
+        ...result,
+        locked: true,
+        response: decision.feedback
+          ? { ...result.response, feedback: decision.feedback }
+          : result.response,
+        feedback: decision.feedback,
+      };
     }
 
     return result;
@@ -1288,6 +2329,32 @@ export class MockDataService implements IDataService {
       (r) => r.attemptId !== attemptId
     );
     this.store.saveHistoryResults([graded, ...dedupedResults]);
+
+    // Update Demo Mode user_question_stats atomically on first submit
+    const questionMap = new Map(this.demoQuestions.map((q) => [q.id, q]));
+    for (const reviewItem of graded.items) {
+      const q = questionMap.get(reviewItem.questionId);
+      if (!q) continue;
+      const qLookup = this.findTopicLookup(q.topicId);
+      const courseId =
+        qLookup?.course.id ??
+        q.courseId ??
+        this.demoCourses[0]?.id ??
+        'course-research';
+      const key = `${user.id}::${q.id}`;
+      const prev = this.demoUserQuestionStats.get(key) ?? null;
+      const next = computeUpdatedQuestionStat(prev, {
+        questionId: q.id,
+        courseId,
+        topicId: q.topicId,
+        isCorrect: reviewItem.isCorrect,
+        answeredAt: submittedAt,
+      });
+      this.demoUserQuestionStats.set(key, {
+        userId: user.id,
+        ...next,
+      });
+    }
 
     return applyAttemptResultReviewPolicy(graded, effectiveMode, user.role);
   }
@@ -1755,7 +2822,8 @@ export class MockDataService implements IDataService {
 
   public async approveRequest(
     id: string,
-    classId: string
+    classId: string,
+    options?: ApproveAccessRequestOptions,
   ): Promise<AllowlistEntry> {
     const teacher = await this.requireTeacher();
     this.requireValidClassId(classId);
@@ -1784,6 +2852,188 @@ export class MockDataService implements IDataService {
       throw new Error(
         'Tài khoản này đang bị khóa trong Accept List. Hãy kích hoạt lại trực tiếp tại mục Accept List nếu cần.'
       );
+    }
+
+    const linkedStudentClasses = this.demoStudentClasses.filter(
+      (sc) => sc.linkedClassId === classId || sc.id === `sc-${classId}`,
+    );
+    const linkedStudentClassIds = new Set(linkedStudentClasses.map((sc) => sc.id));
+    const normalizedStudentCode = (request.studentCode ?? '').trim();
+
+    // Detect duplicate studentCode with a different email in linked student_classes
+    const conflictingMember =
+      normalizedStudentCode.length > 0
+        ? this.demoStudentMembers.find(
+            (m) =>
+              linkedStudentClassIds.has(m.studentClassId) &&
+              m.studentCode.trim().toLowerCase() === normalizedStudentCode.toLowerCase() &&
+              normalizeEmail(m.email) !== normalizedEmail,
+          )
+        : undefined;
+
+    if (conflictingMember) {
+      const sc = this.demoStudentClasses.find(
+        (item) => item.id === conflictingMember.studentClassId,
+      );
+      const oldEmailNorm = normalizeEmail(conflictingMember.email);
+      const oldAllowEntry = allowlist.find((e) => normalizeEmail(e.email) === oldEmailNorm);
+      const oldUserId = oldAllowEntry ? `usr-${oldAllowEntry.id}` : null;
+      const oldAttempts = this.store
+        .getAttempts()
+        .filter((a) => a.userId === oldUserId || a.userId === oldEmailNorm);
+      const oldResults = this.store
+        .getHistoryResults()
+        .filter((r) => r.userId === oldUserId || r.userId === oldEmailNorm);
+      const practiceAttemptsCount = oldAttempts.filter(
+        (a) => (a.mode ?? 'practice') === 'practice' && a.status === 'submitted',
+      ).length;
+      const examAttemptsCount = oldAttempts.filter(
+        (a) => a.mode === 'exam' && a.status === 'submitted',
+      ).length;
+      const inProgressAttemptsCount = oldAttempts.filter(
+        (a) => a.status === 'in_progress',
+      ).length;
+      const examResults = oldResults.filter((r) => r.attemptMode === 'exam');
+      const avgExamScorePercent =
+        examResults.length > 0
+          ? Math.round(
+              (examResults.reduce((sum, r) => sum + r.scorePercent, 0) /
+                examResults.length) *
+                10,
+            ) / 10
+          : null;
+      const recentActivities: ExistingStudentCodeActivity[] = oldAttempts
+        .slice()
+        .sort((a, b) =>
+          (b.submittedAt ?? b.startedAt).localeCompare(a.submittedAt ?? a.startedAt),
+        )
+        .slice(0, 3)
+        .map((a) => {
+          const res = oldResults.find((r) => r.attemptId === a.id);
+          const lookup = this.findTopicLookup(a.topicId);
+          return {
+            attemptId: a.id,
+            mode: a.mode === 'exam' ? 'exam' : 'practice',
+            topicTitle: lookup?.topic.title ?? a.topicId,
+            status: a.status,
+            scorePercent: res ? res.scorePercent : null,
+            startedAt: a.startedAt,
+            submittedAt: a.submittedAt,
+          };
+        });
+      const enrolledSections = this.demoSectionEnrollments
+        .filter((se) => normalizeEmail(se.email) === oldEmailNorm)
+        .map((se) => {
+          const sec = this.demoSections.find((s) => s.id === se.sectionId);
+          return {
+            sectionId: se.sectionId,
+            sectionCode: sec?.code ?? se.sectionId,
+            sectionName: sec?.name ?? 'Lớp học phần',
+            courseTitle: sec?.courseTitle ?? 'Học phần',
+            enrollmentStatus: se.status,
+          };
+        });
+      const existingProfile: ExistingStudentCodeProfile = {
+        memberId: conflictingMember.id,
+        studentClassId: conflictingMember.studentClassId,
+        studentClassName: sc?.name ?? conflictingMember.studentClassId,
+        studentCode: conflictingMember.studentCode,
+        fullName: conflictingMember.fullName,
+        email: conflictingMember.email,
+        memberStatus: conflictingMember.status,
+        memberCreatedAt: conflictingMember.createdAt,
+        userId: oldUserId,
+        accountStatus: oldAllowEntry?.status ?? null,
+        lastLoginAt: oldAttempts[0]?.startedAt ?? null,
+        accountCreatedAt: oldAllowEntry?.createdAt ?? null,
+        enrolledSections,
+        practiceAttemptsCount,
+        examAttemptsCount,
+        inProgressAttemptsCount,
+        avgExamScorePercent,
+        lastActivityAt: recentActivities[0]?.submittedAt ?? recentActivities[0]?.startedAt ?? null,
+        recentActivities,
+        hasLearningHistory:
+          practiceAttemptsCount > 0 ||
+          examAttemptsCount > 0 ||
+          inProgressAttemptsCount > 0,
+      };
+
+      if (options?.replaceEmailForCode !== true) {
+        const details: StudentCodeConflictDetails = {
+          existingProfile,
+          incomingRequest: {
+            requestId: request.id,
+            email: normalizedEmail,
+            displayName: request.displayName,
+            studentCode: normalizedStudentCode,
+            requestedClassId: request.requestedClassId,
+            targetClassId: classId,
+            createdAt: request.createdAt,
+          },
+        };
+        throw new ApiClientError(
+          409,
+          'STUDENT_CODE_CONFLICT',
+          `Mã sinh viên "${normalizedStudentCode}" đã tồn tại với email ${conflictingMember.email}. Vui lòng đối chiếu hồ sơ cũ trước khi xác nhận thay thế.`,
+          details,
+        );
+      }
+
+      // Confirmed replacement in Demo Mode
+      const nowReplace = new Date().toISOString();
+      const reqNameParts = resolveVietnameseNameParts({
+        lastName: request.lastName,
+        firstName: request.firstName,
+        fullName: request.displayName,
+      });
+      const finalName = reqNameParts.fullName || request.displayName;
+      conflictingMember.email = normalizedEmail;
+      conflictingMember.lastName = reqNameParts.lastName;
+      conflictingMember.firstName = reqNameParts.firstName;
+      conflictingMember.fullName = finalName;
+      conflictingMember.status = 'active';
+      conflictingMember.updatedAt = nowReplace;
+
+      // Transfer section enrollments & deduplicate
+      const existingNewEmailSections = new Set(
+        this.demoSectionEnrollments
+          .filter((se) => normalizeEmail(se.email) === normalizedEmail)
+          .map((se) => se.sectionId),
+      );
+      this.demoSectionEnrollments = this.demoSectionEnrollments
+        .filter(
+          (se) =>
+            !(
+              normalizeEmail(se.email) === oldEmailNorm &&
+              existingNewEmailSections.has(se.sectionId)
+            ),
+        )
+        .map((se) =>
+          normalizeEmail(se.email) === oldEmailNorm
+            ? {
+                ...se,
+                email: normalizedEmail,
+                studentMemberId: conflictingMember.id,
+                lastName: reqNameParts.lastName,
+                firstName: reqNameParts.firstName,
+                fullName: finalName,
+                studentCode: normalizedStudentCode,
+                status: 'active',
+                updatedAt: nowReplace,
+              }
+            : se,
+        );
+
+      // Block old email in allowlist
+      for (let i = 0; i < allowlist.length; i += 1) {
+        if (
+          normalizeEmail(allowlist[i].email) === oldEmailNorm &&
+          allowlist[i].classId === classId
+        ) {
+          allowlist[i] = { ...allowlist[i], status: 'blocked' };
+        }
+      }
     }
 
     const now = new Date().toISOString();
@@ -1836,11 +3086,6 @@ export class MockDataService implements IDataService {
     }
 
     this.store.saveRequests(requests);
-    const linkedStudentClassIds = new Set(
-      this.demoStudentClasses
-        .filter((sc) => sc.linkedClassId === classId || sc.id === `sc-${classId}`)
-        .map((sc) => sc.id),
-    );
     if (linkedStudentClassIds.size > 0) {
       for (const scId of linkedStudentClassIds) {
         const existingIdx = this.demoStudentMembers.findIndex(
@@ -3765,11 +5010,18 @@ export class MockDataService implements IDataService {
       throw new Error('Không tìm thấy câu hỏi cần báo lỗi.');
     }
     const lookup = this.findTopicLookup(q.topicId);
+    const lessonMeta = this.demoCourseLessons.find(
+      (l) => l.backingTopicId === q.topicId,
+    );
     const created: QuestionFlagRecord = {
       id: createId('qf'),
       questionId: q.id,
       courseId: lookup?.course.id ?? q.courseId ?? this.demoCourses[0]?.id ?? 'course-research',
       courseCode: lookup?.course.code ?? undefined,
+      courseTitle: lookup?.course.title ?? undefined,
+      lessonCode: lessonMeta?.lessonCode ?? null,
+      topicId: q.topicId,
+      topicTitle: lookup?.topic.title ?? undefined,
       sectionId: input.sectionId ?? null,
       reportedByUserId: actor.id,
       reporterEmail: actor.email,
@@ -3780,6 +5032,7 @@ export class MockDataService implements IDataService {
       status: 'open',
       resolvedByUserId: null,
       resolvedByEmail: null,
+      resolvedByName: null,
       resolutionNote: null,
       createdAt: new Date().toISOString(),
       resolvedAt: null,
@@ -3793,6 +5046,46 @@ export class MockDataService implements IDataService {
       reporterRole: actor.role,
     });
     return created;
+  }
+
+  public async listMyQuestionFlags(params?: {
+    status?: QuestionFlagStatus | 'all';
+    page?: number;
+    pageSize?: number;
+  }): Promise<StudentQuestionFlagPageResponse> {
+    const actor = await this.requireActiveUser();
+    const normActorEmail = normalizeEmail(actor.email);
+    const ownFlags = this.demoQuestionFlags
+      .filter(
+        (f) =>
+          f.reportedByUserId === actor.id ||
+          normalizeEmail(f.reporterEmail ?? '') === normActorEmail,
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    const openCount = ownFlags.filter((f) => f.status === 'open').length;
+    const resolvedCount = ownFlags.filter((f) => f.status === 'resolved').length;
+    const dismissedCount = ownFlags.filter((f) => f.status === 'dismissed').length;
+
+    const filtered =
+      params?.status && params.status !== 'all'
+        ? ownFlags.filter((f) => f.status === params.status)
+        : ownFlags;
+
+    const pageSize = Math.min(50, Math.max(1, Math.floor(Number(params?.pageSize) || 20)));
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(totalPages, Math.max(1, Math.floor(Number(params?.page) || 1)));
+
+    return {
+      items: filtered.slice((page - 1) * pageSize, page * pageSize),
+      total,
+      openCount,
+      resolvedCount,
+      dismissedCount,
+      page,
+      pageSize,
+    };
   }
 
   public async listQuestionFlags(
@@ -3853,6 +5146,7 @@ export class MockDataService implements IDataService {
       status: input.status,
       resolvedByUserId: actor.id,
       resolvedByEmail: actor.email,
+      resolvedByName: actor.displayName,
       resolutionNote: input.resolutionNote?.trim() || null,
       resolvedAt: nowIso,
     };
@@ -4486,6 +5780,276 @@ export class MockDataService implements IDataService {
         };
       });
     return { student: studentRow, lessons };
+  }
+
+  public async discardPracticeAttempt(
+    attemptId: string,
+  ): Promise<DiscardPracticeAttemptResult> {
+    const user = await this.requireActiveUser();
+    const attempts = this.store.getAttempts();
+    const target = attempts.find((a) => a.id === attemptId);
+    if (!target) {
+      throw new ApiClientError(404, 'NOT_FOUND', 'Không tìm thấy lượt làm bài.');
+    }
+    if (target.userId !== user.id) {
+      throw new ApiClientError(
+        403,
+        'FORBIDDEN',
+        'Bạn không có quyền hủy lượt làm bài của sinh viên khác.',
+      );
+    }
+    if ((target.mode ?? 'practice') !== 'practice' || target.status !== 'in_progress') {
+      throw new ApiClientError(
+        409,
+        'ATTEMPT_NOT_IN_PROGRESS',
+        'Chỉ có thể hủy lượt ôn tập đang làm dở.',
+      );
+    }
+    this.store.saveAttempts(attempts.filter((a) => a.id !== attemptId));
+    this.store.saveResponses(
+      this.store.getResponses().filter((r) => r.attemptId !== attemptId),
+    );
+    return { discarded: true, attemptId };
+  }
+
+  public async listMyProfileChangeRequests(): Promise<ProfileChangeRequest[]> {
+    const user = await this.requireActiveUser();
+    const normEmail = normalizeEmail(user.email);
+    return this.demoProfileChangeRequests
+      .filter((r) => r.userId === user.id || normalizeEmail(r.userEmail) === normEmail)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  public async createProfileChangeRequest(
+    input: CreateProfileChangeRequestInput,
+  ): Promise<ProfileChangeRequest> {
+    const user = await this.requireActiveUser();
+    if (user.role !== 'student') {
+      throw new ApiClientError(
+        403,
+        'FORBIDDEN',
+        'Chỉ tài khoản sinh viên mới có thể gửi yêu cầu cập nhật thông tin cá nhân.',
+      );
+    }
+    const normEmail = normalizeEmail(user.email);
+    const hasPending = this.demoProfileChangeRequests.some(
+      (r) =>
+        (r.userId === user.id || normalizeEmail(r.userEmail) === normEmail) &&
+        r.status === 'pending',
+    );
+    if (hasPending) {
+      throw new ApiClientError(
+        409,
+        'CONFLICT',
+        'Bạn đang có một yêu cầu cập nhật thông tin đang chờ duyệt.',
+      );
+    }
+
+    const currentClassId = user.classIds[0] ?? null;
+    const currentCls = this.demoClasses.find((c) => c.id === currentClassId);
+    const reqFullName =
+      typeof input.requestedFullName === 'string' &&
+      input.requestedFullName.trim().length > 0 &&
+      input.requestedFullName.trim() !== user.displayName.trim()
+        ? input.requestedFullName.trim()
+        : null;
+    const reqStudentCode =
+      typeof input.requestedStudentCode === 'string' &&
+      input.requestedStudentCode.trim().length > 0 &&
+      input.requestedStudentCode.trim().toLowerCase() !==
+        (user.studentCode ?? '').trim().toLowerCase()
+        ? input.requestedStudentCode.trim()
+        : null;
+    const reqClassId =
+      typeof input.requestedClassId === 'string' &&
+      input.requestedClassId.trim().length > 0 &&
+      input.requestedClassId.trim() !== currentClassId
+        ? input.requestedClassId.trim()
+        : null;
+
+    if (!reqFullName && !reqStudentCode && !reqClassId) {
+      throw new ApiClientError(
+        400,
+        'VALIDATION_ERROR',
+        'Vui lòng thay đổi ít nhất một thông tin khác với hồ sơ hiện tại.',
+      );
+    }
+    const reason = (input.reason ?? '').trim();
+    if (reason.length > 300) {
+      throw new ApiClientError(
+        400,
+        'VALIDATION_ERROR',
+        'Lý do không được vượt quá 300 ký tự.',
+      );
+    }
+
+    const reqCls = reqClassId
+      ? this.demoClasses.find((c) => c.id === reqClassId)
+      : undefined;
+
+    const created: ProfileChangeRequest = {
+      id: createId('pcr'),
+      userId: user.id,
+      userEmail: user.email,
+      currentFullName: user.displayName,
+      currentStudentCode: user.studentCode ?? null,
+      currentClassId,
+      currentClassCode: currentCls?.code ?? null,
+      currentClassName: currentCls?.name ?? null,
+      requestedFullName: reqFullName,
+      requestedStudentCode: reqStudentCode,
+      requestedClassId: reqClassId,
+      requestedClassCode: reqCls?.code ?? null,
+      requestedClassName: reqCls?.name ?? null,
+      reason,
+      status: 'pending',
+      reviewNote: null,
+      reviewedByEmail: null,
+      createdAt: new Date().toISOString(),
+      reviewedAt: null,
+    };
+    this.demoProfileChangeRequests = [created, ...this.demoProfileChangeRequests];
+    return created;
+  }
+
+  public async listTeacherProfileChangeRequests(
+    status?: ProfileChangeRequestStatus,
+  ): Promise<ProfileChangeRequest[]> {
+    await this.requireTeacher();
+    return this.demoProfileChangeRequests
+      .filter((r) => !status || r.status === status)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  public async approveProfileChangeRequest(
+    id: string,
+    input?: ReviewProfileChangeRequestInput,
+  ): Promise<ProfileChangeRequest> {
+    const teacher = await this.requireTeacher();
+    const idx = this.demoProfileChangeRequests.findIndex((r) => r.id === id);
+    if (idx < 0) {
+      throw new ApiClientError(
+        404,
+        'NOT_FOUND',
+        'Không tìm thấy yêu cầu sửa thông tin sinh viên.',
+      );
+    }
+    const current = this.demoProfileChangeRequests[idx];
+    if (current.status !== 'pending') {
+      throw new ApiClientError(
+        409,
+        'REQUEST_ALREADY_REVIEWED',
+        'Yêu cầu sửa thông tin này đã được xử lý trước đó.',
+      );
+    }
+    const nextFullName = current.requestedFullName || current.currentFullName;
+    const nextStudentCode = current.requestedStudentCode || current.currentStudentCode;
+    const nextClassId = current.requestedClassId || current.currentClassId;
+    const normEmail = normalizeEmail(current.userEmail);
+
+    if (nextStudentCode && nextClassId) {
+      const linkedScIds = new Set(
+        this.demoStudentClasses
+          .filter((sc) => sc.linkedClassId === nextClassId || sc.id === `sc-${nextClassId}`)
+          .map((sc) => sc.id),
+      );
+      const conflict = this.demoStudentMembers.find(
+        (m) =>
+          linkedScIds.has(m.studentClassId) &&
+          m.studentCode.trim().toLowerCase() === nextStudentCode.trim().toLowerCase() &&
+          normalizeEmail(m.email) !== normEmail,
+      );
+      if (conflict) {
+        throw new ApiClientError(
+          409,
+          'STUDENT_CODE_CONFLICT',
+          `Mã sinh viên "${nextStudentCode}" đã thuộc về ${conflict.fullName} (${conflict.email}).`,
+        );
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const nameParts = resolveVietnameseNameParts({ fullName: nextFullName });
+    const allowlist = this.store.getAllowlist().map((entry) =>
+      normalizeEmail(entry.email) === normEmail
+        ? {
+            ...entry,
+            displayName: nameParts.fullName || nextFullName,
+            lastName: nameParts.lastName,
+            firstName: nameParts.firstName,
+            ...(nextStudentCode ? { studentCode: nextStudentCode } : {}),
+            ...(nextClassId ? { classId: nextClassId } : {}),
+          }
+        : entry,
+    );
+    this.store.saveAllowlist(allowlist);
+
+    this.demoStudentMembers = this.demoStudentMembers.map((m) =>
+      normalizeEmail(m.email) === normEmail
+        ? {
+            ...m,
+            lastName: nameParts.lastName,
+            firstName: nameParts.firstName,
+            fullName: nameParts.fullName || nextFullName,
+            ...(nextStudentCode ? { studentCode: nextStudentCode } : {}),
+            updatedAt: nowIso,
+          }
+        : m,
+    );
+    this.demoSectionEnrollments = this.demoSectionEnrollments.map((se) =>
+      normalizeEmail(se.email) === normEmail
+        ? {
+            ...se,
+            lastName: nameParts.lastName,
+            firstName: nameParts.firstName,
+            fullName: nameParts.fullName || nextFullName,
+            ...(nextStudentCode ? { studentCode: nextStudentCode } : {}),
+            updatedAt: nowIso,
+          }
+        : se,
+    );
+
+    const updated: ProfileChangeRequest = {
+      ...current,
+      status: 'approved',
+      reviewNote: input?.reviewNote?.trim() || null,
+      reviewedByEmail: teacher.email,
+      reviewedAt: nowIso,
+    };
+    this.demoProfileChangeRequests[idx] = updated;
+    return updated;
+  }
+
+  public async rejectProfileChangeRequest(
+    id: string,
+    input?: ReviewProfileChangeRequestInput,
+  ): Promise<ProfileChangeRequest> {
+    const teacher = await this.requireTeacher();
+    const idx = this.demoProfileChangeRequests.findIndex((r) => r.id === id);
+    if (idx < 0) {
+      throw new ApiClientError(
+        404,
+        'NOT_FOUND',
+        'Không tìm thấy yêu cầu sửa thông tin sinh viên.',
+      );
+    }
+    const current = this.demoProfileChangeRequests[idx];
+    if (current.status !== 'pending') {
+      throw new ApiClientError(
+        409,
+        'REQUEST_ALREADY_REVIEWED',
+        'Yêu cầu sửa thông tin này đã được xử lý trước đó.',
+      );
+    }
+    const updated: ProfileChangeRequest = {
+      ...current,
+      status: 'rejected',
+      reviewNote: input?.reviewNote?.trim() || null,
+      reviewedByEmail: teacher.email,
+      reviewedAt: new Date().toISOString(),
+    };
+    this.demoProfileChangeRequests[idx] = updated;
+    return updated;
   }
 
   public async deleteUserAccount(): Promise<void> {

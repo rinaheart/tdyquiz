@@ -29,6 +29,9 @@ const MIGRATION_PATHS = [
   '0007_student_roster_import_sync.sql',
   '0008_section_teachers_and_analytics_indexes.sql',
   '0009_section_rbac_v2_and_question_flags.sql',
+  '0010_student_profile_change_requests.sql',
+  '0011_user_question_stats_and_flag_indexes.sql',
+  '0012_user_question_bookmarks.sql',
 ].map((name) => path.resolve(process.cwd(), 'migrations', name));
 
 async function applyMigrations(db: D1DatabaseLike): Promise<void> {

@@ -8,7 +8,10 @@ import {
 } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
+  BookOpenCheck,
+  Bookmark,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -22,15 +25,23 @@ import {
   PanelRightClose,
   PanelRightOpen,
   RefreshCw,
+  RotateCcw,
   X,
+  XCircle,
 } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { isBookmarkedReviewTopicId } from '../../../shared/domain/bookmarks';
+import { isWrongReviewTopicId } from '../../../shared/domain/wrongReview';
 import { useAppServices } from '../../app/providers';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { MarkdownContent } from '../../components/common/MarkdownContent';
 import { ErrorState, LoadingState } from '../../components/common/StateViews';
 import { AppShell } from '../../components/layout/AppShell';
-import type { ActiveAttemptPayload } from '../../types/domain';
+import { ReportQuestionFlagModal } from '../../components/student/ReportQuestionFlagModal';
+import type {
+  ActiveAttemptPayload,
+  ImmediateAnswerFeedback,
+} from '../../types/domain';
 import {
   AutosaveCoordinator,
   type AutosaveSnapshot,
@@ -114,7 +125,31 @@ export function AttemptPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [discardError, setDiscardError] = useState<string | null>(null);
+
+  const [reportFlagOpen, setReportFlagOpen] = useState(false);
+  const [reportedQuestionIds, setReportedQuestionIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [reportFlagNotice, setReportFlagNotice] = useState<string | null>(null);
+
+  const [feedbackMap, setFeedbackMap] = useState<
+    Record<string, ImmediateAnswerFeedback>
+  >({});
+  const [checkingQuestionId, setCheckingQuestionId] = useState<string | null>(
+    null,
+  );
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [bookmarkBusyId, setBookmarkBusyId] = useState<string | null>(null);
+  const [bookmarkError, setBookmarkError] = useState<string | null>(null);
+
   const coordinatorRef = useRef<AutosaveCoordinator | null>(null);
+  const feedbackMapRef = useRef<Record<string, ImmediateAnswerFeedback>>({});
+  const checkingIdsRef = useRef<Set<string>>(new Set());
   const submittingRef = useRef<boolean>(false);
   const sheetPanelRef = useRef<HTMLDivElement | null>(null);
   const sheetPreviousFocusRef = useRef<HTMLElement | null>(null);
@@ -124,6 +159,10 @@ export function AttemptPage() {
     ignore: boolean;
   } | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  useEffect(() => {
+    feedbackMapRef.current = feedbackMap;
+  }, [feedbackMap]);
 
   useEffect(() => {
     if (!payload?.attempt.startedAt || submitting) return;
@@ -216,6 +255,42 @@ export function AttemptPage() {
           return;
         }
         setPayload(data);
+        const attemptIsPractice =
+          data.attempt.mode !== 'exam' &&
+          !data.attempt.topicId.startsWith('topic-course-exam-');
+        const attemptIsImmediate =
+          attemptIsPractice && Boolean(data.attempt.config.immediateFeedback);
+
+        const initialFeedback: Record<string, ImmediateAnswerFeedback> = {};
+        if (attemptIsImmediate) {
+          if (data.feedbackByQuestionId) {
+            for (const [qid, fb] of Object.entries(data.feedbackByQuestionId)) {
+              if (fb) initialFeedback[qid] = fb;
+            }
+          }
+          for (const [qid, resp] of Object.entries(data.responses)) {
+            if (resp?.feedback && !initialFeedback[qid]) {
+              initialFeedback[qid] = resp.feedback;
+            }
+          }
+        }
+        feedbackMapRef.current = initialFeedback;
+        setFeedbackMap(initialFeedback);
+
+        if (attemptIsPractice) {
+          void dataService
+            .listStudentBookmarks()
+            .then((bm) => {
+              if (!active) return;
+              setBookmarkedIds(new Set(bm.items.map((item) => item.questionId)));
+            })
+            .catch(() => {
+              // Non-blocking bookmark sync
+            });
+        } else {
+          setBookmarkedIds(new Set());
+        }
+
         const reconciled = reconcileAttemptResponsesWithQueue(
           data.questions.map((q) => q.id),
           data.responses,
@@ -232,6 +307,29 @@ export function AttemptPage() {
           initialRevisions: reconciled.initialRevisions,
           saveFn: async (input) => {
             const res = await dataService.saveResponse(input);
+            if (active && attemptIsImmediate) {
+              const fb = res.feedback ?? res.response.feedback;
+              if (fb) {
+                feedbackMapRef.current = {
+                  ...feedbackMapRef.current,
+                  [input.questionId]: fb,
+                };
+                setFeedbackMap((prev) => ({
+                  ...prev,
+                  [input.questionId]: fb,
+                }));
+              }
+              if (res.response.selectedOptionId !== null) {
+                setSelections((prev) =>
+                  prev[input.questionId] === res.response.selectedOptionId
+                    ? prev
+                    : {
+                        ...prev,
+                        [input.questionId]: res.response.selectedOptionId,
+                      },
+                );
+              }
+            }
             if (currentUserId) {
               void dequeuePendingResponse(
                 currentUserId,
@@ -242,7 +340,7 @@ export function AttemptPage() {
             }
             return res;
           },
-          debounceMs: 2000,
+          debounceMs: attemptIsImmediate ? 0 : 2000,
           onStateChange: (snapshot) => {
             if (active) {
               setAutosave(snapshot);
@@ -251,6 +349,17 @@ export function AttemptPage() {
         });
         coordinatorRef.current = coordinator;
         for (const pendingItem of reconciled.pendingSyncItems) {
+          if (attemptIsImmediate && initialFeedback[pendingItem.questionId]) {
+            if (currentUserId) {
+              void dequeuePendingResponse(
+                currentUserId,
+                data.attempt.id,
+                pendingItem.questionId,
+                pendingItem.clientRevision,
+              );
+            }
+            continue;
+          }
           const nextRev = coordinator.scheduleSave(
             pendingItem.questionId,
             pendingItem.selectedOptionId,
@@ -348,6 +457,20 @@ export function AttemptPage() {
       const coordinator = coordinatorRef.current;
       if (!payload || !coordinator || submittingRef.current) return;
 
+      const immediateActive =
+        payload.attempt.mode !== 'exam' &&
+        !payload.attempt.topicId.startsWith('topic-course-exam-') &&
+        Boolean(payload.attempt.config.immediateFeedback);
+
+      if (immediateActive) {
+        if (
+          feedbackMapRef.current[questionId] ||
+          checkingIdsRef.current.has(questionId)
+        ) {
+          return;
+        }
+      }
+
       // Immediate optimistic UI update
       setSelections((prev) => ({
         ...prev,
@@ -355,7 +478,7 @@ export function AttemptPage() {
       }));
       setSubmitError(null);
 
-      // Debounced monotonic persistence through coordinator + user-scoped local queue
+      // Monotonic persistence through coordinator + user-scoped local queue
       const nextRevision = coordinator.scheduleSave(questionId, optionId);
       if (user?.id) {
         void enqueuePendingResponse({
@@ -364,6 +487,15 @@ export function AttemptPage() {
           questionId,
           selectedOptionId: optionId,
           clientRevision: nextRevision,
+        });
+      }
+
+      if (immediateActive) {
+        checkingIdsRef.current.add(questionId);
+        setCheckingQuestionId(questionId);
+        void coordinator.flushQuestion(questionId).finally(() => {
+          checkingIdsRef.current.delete(questionId);
+          setCheckingQuestionId((prev) => (prev === questionId ? null : prev));
         });
       }
     },
@@ -397,7 +529,13 @@ export function AttemptPage() {
     if (coordinator && !submittingRef.current && coordinator.hasUnsavedChanges()) {
       void coordinator.flushAll();
     }
-    navigate(`/topic/${payload.topic.id}`);
+    navigate(
+      isWrongReviewTopicId(payload.topic.id)
+        ? '/wrong-questions'
+        : isBookmarkedReviewTopicId(payload.topic.id)
+          ? '/bookmarks'
+          : `/topic/${payload.topic.id}`,
+    );
   }, [navigate, payload]);
 
   const handleToggleFlag = async (questionId: string) => {
@@ -415,6 +553,54 @@ export function AttemptPage() {
           ? err.message
           : 'Không thể cập nhật đánh dấu xem lại.',
       );
+    }
+  };
+
+  const handleToggleBookmark = async (questionId: string) => {
+    if (!payload || submittingRef.current || bookmarkBusyId === questionId) {
+      return;
+    }
+    if (
+      payload.attempt.mode === 'exam' ||
+      payload.attempt.topicId.startsWith('topic-course-exam-')
+    ) {
+      return;
+    }
+    setBookmarkError(null);
+    setBookmarkBusyId(questionId);
+    const wasBookmarked = bookmarkedIds.has(questionId);
+    setBookmarkedIds((prev) => {
+      const next = new Set(prev);
+      if (wasBookmarked) {
+        next.delete(questionId);
+      } else {
+        next.add(questionId);
+      }
+      return next;
+    });
+    try {
+      if (wasBookmarked) {
+        await dataService.removeStudentBookmark(questionId);
+      } else {
+        await dataService.upsertStudentBookmark(questionId);
+      }
+    } catch (err) {
+      setBookmarkedIds((prev) => {
+        const next = new Set(prev);
+        if (wasBookmarked) {
+          next.add(questionId);
+        } else {
+          next.delete(questionId);
+        }
+        return next;
+      });
+      setBookmarkError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể cập nhật trạng thái lưu câu hỏi.',
+      );
+    } finally {
+      setBookmarkBusyId(null);
     }
   };
 
@@ -460,11 +646,80 @@ export function AttemptPage() {
     }
   };
 
+  const handleOpenDiscardDialog = () => {
+    setDiscardError(null);
+    setDrawerOpen(false);
+    setDiscardOpen(true);
+  };
+
+  const handleConfirmDiscard = async () => {
+    if (!payload || submittingRef.current || discarding) return;
+    submittingRef.current = true;
+    setDiscarding(true);
+    setDiscardError(null);
+
+    const coord = coordinatorRef.current;
+    coordinatorRef.current = null;
+    if (coord) {
+      coord.dispose();
+    }
+
+    try {
+      await dataService.discardPracticeAttempt(payload.attempt.id);
+      if (user?.id) {
+        await clearAttemptPendingResponses(user.id, payload.attempt.id);
+      }
+      navigate(
+        isWrongReviewTopicId(payload.topic.id)
+          ? '/wrong-questions'
+          : isBookmarkedReviewTopicId(payload.topic.id)
+            ? '/bookmarks'
+            : `/topic/${payload.topic.id}`,
+        { replace: true },
+      );
+    } catch (err) {
+      submittingRef.current = false;
+      setDiscardError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể hủy lượt ôn tập. Vui lòng thử lại.',
+      );
+    } finally {
+      setDiscarding(false);
+    }
+  };
+
   const currentQuestion = payload?.questions[currentIndex] ?? null;
+  const isPracticeMode = payload
+    ? payload.attempt.mode !== 'exam' &&
+      !payload.attempt.topicId.startsWith('topic-course-exam-')
+    : false;
+  const isImmediateFeedback = Boolean(
+    isPracticeMode && payload?.attempt.config.immediateFeedback,
+  );
+  const currentFeedback =
+    isImmediateFeedback && currentQuestion
+      ? feedbackMap[currentQuestion.id]
+      : undefined;
+  const isCurrentOptionLocked =
+    isImmediateFeedback &&
+    currentQuestion !== null &&
+    (Boolean(currentFeedback) || checkingQuestionId === currentQuestion.id);
+  const isCurrentBookmarked = currentQuestion
+    ? bookmarkedIds.has(currentQuestion.id)
+    : false;
 
   // Keyboard shortcuts for desktop/external keyboard ergonomics
   useEffect(() => {
-    if (!payload || !currentQuestion || drawerOpen || submitOpen) return;
+    if (
+      !payload ||
+      !currentQuestion ||
+      drawerOpen ||
+      submitOpen ||
+      discardOpen ||
+      reportFlagOpen
+    )
+      return;
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (
@@ -513,6 +768,8 @@ export function AttemptPage() {
     currentIndex,
     drawerOpen,
     submitOpen,
+    discardOpen,
+    reportFlagOpen,
     handleNavigateToQuestion,
     handleSelectOption,
   ]);
@@ -712,6 +969,31 @@ export function AttemptPage() {
             </p>
           ) : null}
 
+          {bookmarkError ? (
+            <p className="text-xs text-[#A30E0E]" role="alert">
+              {bookmarkError}
+            </p>
+          ) : null}
+
+          {reportFlagNotice ? (
+            <div
+              role="status"
+              data-testid="attempt-report-flag-notice"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#00443E]/25 bg-[#CAE5E0]/55 px-3.5 py-2.5 text-xs font-medium text-[#00443E]"
+            >
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{reportFlagNotice}</span>
+              </span>
+              <Link
+                to="/account#question-flags"
+                className="inline-flex min-h-[36px] items-center font-semibold underline hover:text-[#0B5D56]"
+              >
+                Theo dõi phản hồi
+              </Link>
+            </div>
+          ) : null}
+
           {/* Desktop Compact Focus Top Bar (replaces sidebar + bulky header card) */}
           <div className="hidden items-center justify-between gap-4 rounded-xl border border-[#BEC9C6]/70 bg-white px-4 py-2.5 lg:flex">
             <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -735,6 +1017,16 @@ export function AttemptPage() {
                   ? 'Kiểm tra'
                   : 'Ôn tập'}
               </span>
+
+              {isImmediateFeedback ? (
+                <span
+                  data-testid="attempt-immediate-feedback-badge"
+                  className="inline-flex shrink-0 items-center gap-1 rounded bg-[#FFF3EE] px-2 py-0.5 text-[11px] font-semibold text-[#602E19]"
+                >
+                  <BookOpenCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Học ngay</span>
+                </span>
+              ) : null}
 
               {isDesktop ? (
                 <h1 className="min-w-0 truncate font-display text-[15px] font-bold tracking-tight text-[#191C1C]">
@@ -789,6 +1081,18 @@ export function AttemptPage() {
                 <span>Bảng câu hỏi</span>
               </button>
 
+              {isPracticeMode && !desktopGridOpen ? (
+                <button
+                  type="button"
+                  onClick={handleOpenDiscardDialog}
+                  data-testid="discard-practice-topbar-btn"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#A30E0E]/45 bg-white px-3 text-xs font-semibold text-[#A30E0E] transition-colors duration-100 hover:bg-[#FFDAD6]/45"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Hủy lượt ôn tập</span>
+                </button>
+              ) : null}
+
               <button
                 type="button"
                 onClick={handleOpenSubmitDialog}
@@ -823,17 +1127,26 @@ export function AttemptPage() {
               data-testid="question-card"
               data-question-id={currentQuestion.id}
             >
-              {/* Single subtle 1-line metadata row: Question # + Difficulty | Autosave status + Desktop Flag */}
+              {/* Single subtle 1-line metadata row: Question # + Difficulty | Autosave status + Desktop Flag/Bookmark */}
               <div className="flex items-center justify-between gap-2 border-b border-[#ECEEED] pb-2.5 sm:pb-3">
-                <p className="text-xs font-medium text-[#3F4947] tabular-nums">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-[#3F4947] tabular-nums">
                   <span className="font-bold text-[#00443E]">
                     Câu {currentIndex + 1}
                   </span>
-                  <span aria-hidden="true"> · </span>
+                  <span aria-hidden="true">·</span>
                   <span>{DIFFICULTY_LABELS[currentQuestion.difficulty]}</span>
-                </p>
+                  {isImmediateFeedback ? (
+                    <span
+                      data-testid="attempt-immediate-feedback-badge-mobile"
+                      className="inline-flex items-center gap-1 rounded bg-[#FFF3EE] px-2 py-0.5 text-[11px] font-semibold text-[#602E19] lg:hidden"
+                    >
+                      <BookOpenCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Học ngay</span>
+                    </span>
+                  ) : null}
+                </div>
 
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   <span
                     className="inline-flex items-center gap-1 text-[11px] font-medium"
                     role="status"
@@ -867,6 +1180,30 @@ export function AttemptPage() {
                       </>
                     )}
                   </span>
+
+                  {/* Desktop practice-only Bookmark button (strictly hidden in exam mode) */}
+                  {isPracticeMode ? (
+                    <button
+                      type="button"
+                      disabled={bookmarkBusyId === currentQuestion.id}
+                      onClick={() => void handleToggleBookmark(currentQuestion.id)}
+                      aria-pressed={isCurrentBookmarked}
+                      data-testid="attempt-bookmark-btn"
+                      className={`hidden min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-[#00443E] lg:inline-flex ${
+                        isCurrentBookmarked
+                          ? 'border-[#00443E]/40 bg-[#CAE5E0]/75 text-[#00443E]'
+                          : 'border-[#BEC9C6]/70 bg-[#F8FAF8] text-[#3F4947] hover:bg-[#F2F4F2] hover:text-[#191C1C]'
+                      }`}
+                    >
+                      <Bookmark
+                        className={`h-3.5 w-3.5 ${
+                          isCurrentBookmarked ? 'fill-[#00443E]' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>{isCurrentBookmarked ? 'Đã lưu' : 'Lưu câu hỏi'}</span>
+                    </button>
+                  ) : null}
 
                   {/* Desktop flag button (on mobile, flag lives in the sticky bottom thumb bar) */}
                   <button
@@ -903,35 +1240,80 @@ export function AttemptPage() {
                   const isSelected =
                     selections[currentQuestion.id] === option.id;
                   const letter = OPTION_LETTERS[optIdx] ?? String(optIdx + 1);
+                  const isRevealedCorrect =
+                    Boolean(currentFeedback) &&
+                    option.id === currentFeedback?.correctOptionId;
+                  const isRevealedWrongPick =
+                    Boolean(currentFeedback) &&
+                    isSelected &&
+                    option.id !== currentFeedback?.correctOptionId;
+
+                  let optionSurfaceClass =
+                    'border border-[#BEC9C6]/75 bg-white text-[#191C1C] hover:bg-[#F2F4F2]';
+                  let letterBadgeClass =
+                    'border border-[#BEC9C6] bg-[#F2F4F2] text-[#191C1C]';
+
+                  if (isRevealedCorrect) {
+                    optionSurfaceClass =
+                      'border-2 border-[#00443E] bg-[#CAE5E0]/60 text-[#191C1C]';
+                    letterBadgeClass = 'bg-[#00443E] text-white';
+                  } else if (isRevealedWrongPick) {
+                    optionSurfaceClass =
+                      'border-2 border-[#A30E0E] bg-[#FFDAD6]/55 text-[#191C1C]';
+                    letterBadgeClass = 'bg-[#A30E0E] text-white';
+                  } else if (currentFeedback) {
+                    optionSurfaceClass =
+                      'border border-[#BEC9C6]/65 bg-[#F8FAF8] text-[#3F4947]';
+                  } else if (isSelected) {
+                    optionSurfaceClass =
+                      'border-2 border-[#00443E] bg-[#CAE5E0]/55 text-[#191C1C]';
+                    letterBadgeClass = 'bg-[#00443E] text-white';
+                  }
+
                   return (
                     <button
                       key={option.id}
                       type="button"
                       role="radio"
                       aria-checked={isSelected}
+                      aria-disabled={isCurrentOptionLocked}
+                      disabled={isCurrentOptionLocked}
                       data-option-id={option.id}
+                      data-option-state={
+                        isRevealedCorrect
+                          ? 'correct'
+                          : isRevealedWrongPick
+                            ? 'wrong'
+                            : isSelected
+                              ? 'selected'
+                              : 'idle'
+                      }
                       onClick={() =>
                         handleSelectOption(currentQuestion.id, option.id)
                       }
-                      className={`flex min-h-[50px] w-full items-start gap-3 rounded-xl px-3.5 py-3 text-left transition-colors duration-100 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] sm:min-h-[54px] sm:px-5 sm:py-3.5 ${
-                        isSelected
-                          ? 'border-2 border-[#00443E] bg-[#CAE5E0]/55 text-[#191C1C]'
-                          : 'border border-[#BEC9C6]/75 bg-white text-[#191C1C] hover:bg-[#F2F4F2]'
-                      }`}
+                      className={`flex min-h-[50px] w-full items-start gap-3 rounded-xl px-3.5 py-3 text-left transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00443E] disabled:cursor-default sm:min-h-[54px] sm:px-5 sm:py-3.5 ${
+                        isCurrentOptionLocked ? '' : 'active:scale-[0.99]'
+                      } ${optionSurfaceClass}`}
                     >
                       <span
-                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold ${
-                          isSelected
-                            ? 'bg-[#00443E] text-white'
-                            : 'border border-[#BEC9C6] bg-[#F2F4F2] text-[#191C1C]'
-                        }`}
+                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold ${letterBadgeClass}`}
                       >
                         {letter}
                       </span>
                       <span className="flex-1 text-[15px] leading-relaxed text-[#191C1C] sm:text-base">
                         {option.text}
                       </span>
-                      {isSelected ? (
+                      {isRevealedCorrect ? (
+                        <CheckCircle2
+                          className="mt-1 h-4 w-4 shrink-0 text-[#00443E]"
+                          aria-hidden="true"
+                        />
+                      ) : isRevealedWrongPick ? (
+                        <XCircle
+                          className="mt-1 h-4 w-4 shrink-0 text-[#A30E0E]"
+                          aria-hidden="true"
+                        />
+                      ) : isSelected ? (
                         <Check
                           className="mt-1 h-4 w-4 shrink-0 text-[#00443E]"
                           aria-hidden="true"
@@ -941,6 +1323,110 @@ export function AttemptPage() {
                   );
                 })}
               </div>
+
+              {/* Immediate Feedback Explanation Panel (Học ngay mode only, after answer locked) */}
+              {isImmediateFeedback && currentFeedback ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-testid="immediate-feedback-panel"
+                  className={`mt-4 rounded-xl border p-3.5 sm:p-4 ${
+                    currentFeedback.isCorrect
+                      ? 'border-[#00443E]/35 bg-[#CAE5E0]/40'
+                      : 'border-[#A30E0E]/35 bg-[#FFDAD6]/40'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 font-display text-sm font-bold ${
+                        currentFeedback.isCorrect
+                          ? 'text-[#00443E]'
+                          : 'text-[#93000A]'
+                      }`}
+                    >
+                      {currentFeedback.isCorrect ? (
+                        <CheckCircle2
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <XCircle
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>
+                        {currentFeedback.isCorrect
+                          ? 'Chính xác'
+                          : 'Chưa chính xác'}
+                      </span>
+                    </span>
+                    <span className="text-[11px] font-medium text-[#3F4947]">
+                      Đáp án đã khóa
+                    </span>
+                  </div>
+                  <div className="mt-2 text-xs leading-relaxed text-[#191C1C] sm:text-sm">
+                    {currentFeedback.explanation ? (
+                      <MarkdownContent
+                        content={currentFeedback.explanation}
+                        compact
+                      />
+                    ) : (
+                      <p>
+                        {currentFeedback.isCorrect
+                          ? 'Bạn đã chọn đúng đáp án của câu hỏi này.'
+                          : 'Hãy xem đáp án đúng được đánh dấu màu xanh phía trên.'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Practice-only subtle Bookmark + Report row on mobile (below options so A-D stay above the fold) */}
+              {isPracticeMode ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEEED] pt-2 lg:hidden">
+                  <button
+                    type="button"
+                    disabled={bookmarkBusyId === currentQuestion.id}
+                    onClick={() => void handleToggleBookmark(currentQuestion.id)}
+                    aria-pressed={isCurrentBookmarked}
+                    data-testid="attempt-bookmark-btn-mobile"
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#00443E] ${
+                      isCurrentBookmarked
+                        ? 'border-[#00443E]/40 bg-[#CAE5E0]/75 text-[#00443E]'
+                        : 'border-[#BEC9C6]/75 bg-white text-[#3F4947] active:bg-[#F2F4F2]'
+                    }`}
+                  >
+                    <Bookmark
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        isCurrentBookmarked ? 'fill-[#00443E]' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>{isCurrentBookmarked ? 'Đã lưu' : 'Lưu câu hỏi'}</span>
+                  </button>
+
+                  {reportedQuestionIds.has(currentQuestion.id) ? (
+                    <span
+                      data-testid="attempt-reported-flag-badge-mobile"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#F2F4F2] px-3 text-xs font-medium text-[#00443E]"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Đã báo lỗi</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setReportFlagOpen(true)}
+                      data-testid="attempt-report-flag-btn-mobile"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[#3F4947] transition-colors hover:bg-[#FFF3EE] hover:text-[#602E19] focus-visible:outline-2 focus-visible:outline-[#00443E]"
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Báo lỗi câu hỏi</span>
+                    </button>
+                  )}
+                </div>
+              ) : null}
 
               {/* Desktop prev/next footer inside question card */}
               <div className="mt-6 hidden items-center justify-between border-t border-[#ECEEED] pt-4 lg:flex">
@@ -953,6 +1439,28 @@ export function AttemptPage() {
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   Câu trước
                 </button>
+
+                {isPracticeMode ? (
+                  reportedQuestionIds.has(currentQuestion.id) ? (
+                    <span
+                      data-testid="attempt-reported-flag-badge"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#F2F4F2] px-3 text-xs font-medium text-[#00443E]"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Đã báo lỗi</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setReportFlagOpen(true)}
+                      data-testid="attempt-report-flag-btn"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-[#3F4947] transition-colors hover:bg-[#FFF3EE] hover:text-[#602E19] focus-visible:outline-2 focus-visible:outline-[#00443E]"
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Báo lỗi câu hỏi</span>
+                    </button>
+                  )
+                ) : null}
 
                 <div className="flex items-center gap-2.5">
                   {!isLastQuestion ? (
@@ -998,23 +1506,73 @@ export function AttemptPage() {
                     const answered = selections[q.id] != null;
                     const flagged = flaggedIds.includes(q.id);
                     const isCurrent = idx === currentIndex;
+                    const fb = isImmediateFeedback ? feedbackMap[q.id] : undefined;
+
+                    let tileClass =
+                      'border border-[#BEC9C6] bg-[#F8FAF8] text-[#191C1C] hover:bg-[#F2F4F2]';
+                    if (fb) {
+                      if (fb.isCorrect) {
+                        tileClass = isCurrent
+                          ? 'border-2 border-[#00443E] bg-[#CAE5E0] text-[#00443E]'
+                          : 'border border-[#00443E]/40 bg-[#CAE5E0] text-[#00443E] hover:bg-[#CAE5E0]/85';
+                      } else {
+                        tileClass = isCurrent
+                          ? 'border-2 border-[#A30E0E] bg-[#FFDAD6] text-[#93000A]'
+                          : 'border border-[#A30E0E]/40 bg-[#FFDAD6] text-[#93000A] hover:bg-[#FFDAD6]/85';
+                      }
+                    } else if (isCurrent && answered) {
+                      tileClass =
+                        'border-2 border-[#00443E] bg-[#CAE5E0] text-[#00443E]';
+                    } else if (isCurrent) {
+                      tileClass =
+                        'border-2 border-[#00443E] bg-white text-[#00443E]';
+                    } else if (answered) {
+                      tileClass =
+                        'bg-[#CAE5E0] text-[#00443E] hover:bg-[#CAE5E0]/80';
+                    }
+
+                    const statusLabel = fb
+                      ? fb.isCorrect
+                        ? ', đúng'
+                        : ', sai'
+                      : answered
+                        ? ', đã trả lời'
+                        : ', chưa trả lời';
+
                     return (
                       <button
                         key={q.id}
                         type="button"
                         onClick={() => handleNavigateToQuestion(idx)}
-                        aria-label={`Câu ${idx + 1}${answered ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đã đánh dấu' : ''}`}
-                        className={`relative flex h-10 items-center justify-center rounded-lg font-mono text-[13px] font-semibold tabular-nums transition-colors duration-100 ${
-                          isCurrent && answered
-                            ? 'border-2 border-[#00443E] bg-[#CAE5E0] text-[#00443E]'
-                            : isCurrent
-                              ? 'border-2 border-[#00443E] bg-white text-[#00443E]'
-                              : answered
-                                ? 'bg-[#CAE5E0] text-[#00443E] hover:bg-[#CAE5E0]/80'
-                                : 'border border-[#BEC9C6] bg-[#F8FAF8] text-[#191C1C] hover:bg-[#F2F4F2]'
-                        }`}
+                        data-testid={`nav-q-${idx + 1}`}
+                        data-nav-status={
+                          fb
+                            ? fb.isCorrect
+                              ? 'correct'
+                              : 'wrong'
+                            : answered
+                              ? 'answered'
+                              : 'unanswered'
+                        }
+                        aria-label={`Câu ${idx + 1}${statusLabel}${flagged ? ', đã đánh dấu' : ''}`}
+                        className={`relative flex h-10 items-center justify-center rounded-lg font-mono text-[13px] font-semibold tabular-nums transition-colors duration-100 ${tileClass}`}
                       >
                         {idx + 1}
+                        {fb ? (
+                          fb.isCorrect ? (
+                            <Check
+                              className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 text-[#00443E]"
+                              strokeWidth={2.5}
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <X
+                              className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 text-[#A30E0E]"
+                              strokeWidth={2.5}
+                              aria-hidden="true"
+                            />
+                          )
+                        ) : null}
                         {flagged ? (
                           <span
                             className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#602E19] ring-2 ring-white"
@@ -1080,6 +1638,18 @@ export function AttemptPage() {
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                   Nộp bài ({answeredCount}/{payload.questions.length})
                 </button>
+
+                {isPracticeMode ? (
+                  <button
+                    type="button"
+                    onClick={handleOpenDiscardDialog}
+                    data-testid="discard-practice-panel-btn"
+                    className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-[#A30E0E]/45 bg-white px-4 py-2 text-xs font-semibold text-[#A30E0E] transition-colors duration-100 hover:bg-[#FFDAD6]/45"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Hủy lượt ôn tập</span>
+                  </button>
+                ) : null}
               </aside>
             ) : null}
           </div>
@@ -1228,6 +1798,35 @@ export function AttemptPage() {
                         const answered = selections[q.id] != null;
                         const flagged = flaggedIds.includes(q.id);
                         const isCurrent = idx === currentIndex;
+                        const fb = isImmediateFeedback ? feedbackMap[q.id] : undefined;
+
+                        let tileClass =
+                          'border border-[#BEC9C6] bg-[#F8FAF8] text-[#191C1C]';
+                        if (fb) {
+                          if (fb.isCorrect) {
+                            tileClass = isCurrent
+                              ? 'border-2 border-[#00443E] bg-[#CAE5E0] text-[#00443E]'
+                              : 'border border-[#00443E]/40 bg-[#CAE5E0] text-[#00443E]';
+                          } else {
+                            tileClass = isCurrent
+                              ? 'border-2 border-[#A30E0E] bg-[#FFDAD6] text-[#93000A]'
+                              : 'border border-[#A30E0E]/40 bg-[#FFDAD6] text-[#93000A]';
+                          }
+                        } else if (isCurrent) {
+                          tileClass =
+                            'border-2 border-[#00443E] bg-[#CAE5E0] text-[#223C39]';
+                        } else if (answered) {
+                          tileClass = 'bg-[#00443E] text-white';
+                        }
+
+                        const statusLabel = fb
+                          ? fb.isCorrect
+                            ? ', đúng'
+                            : ', sai'
+                          : answered
+                            ? ', đã trả lời'
+                            : ', chưa trả lời';
+
                         return (
                           <button
                             key={q.id}
@@ -1236,15 +1835,25 @@ export function AttemptPage() {
                               handleNavigateToQuestion(idx);
                               setDrawerOpen(false);
                             }}
-                            aria-label={`Câu ${idx + 1}${answered ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đã đánh dấu' : ''}`}
-                            className={`relative flex h-12 items-center justify-center rounded-lg font-mono text-base font-semibold tabular-nums transition-colors ${isCurrent
-                                ? 'border-2 border-[#00443E] bg-[#CAE5E0] text-[#223C39]'
-                                : answered
-                                  ? 'bg-[#00443E] text-white'
-                                  : 'border border-[#BEC9C6] bg-[#F8FAF8] text-[#191C1C]'
-                              }`}
+                            aria-label={`Câu ${idx + 1}${statusLabel}${flagged ? ', đã đánh dấu' : ''}`}
+                            className={`relative flex h-12 items-center justify-center rounded-lg font-mono text-base font-semibold tabular-nums transition-colors ${tileClass}`}
                           >
                             {idx + 1}
+                            {fb ? (
+                              fb.isCorrect ? (
+                                <Check
+                                  className="absolute bottom-1 right-1 h-3 w-3 text-[#00443E]"
+                                  strokeWidth={2.5}
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <X
+                                  className="absolute bottom-1 right-1 h-3 w-3 text-[#A30E0E]"
+                                  strokeWidth={2.5}
+                                  aria-hidden="true"
+                                />
+                              )
+                            ) : null}
                             {flagged ? (
                               <span
                                 className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-[#602E19] ring-2 ring-white"
@@ -1265,10 +1874,23 @@ export function AttemptPage() {
                       <span className="inline-block h-2.5 w-2.5 rounded-xs border-2 border-[#00443E] bg-[#CAE5E0]" aria-hidden="true" />
                       Đang xem
                     </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#00443E]" aria-hidden="true" />
-                      Đã làm
-                    </span>
+                    {isImmediateFeedback ? (
+                      <>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="inline-block h-2.5 w-2.5 rounded-xs border border-[#00443E]/40 bg-[#CAE5E0]" aria-hidden="true" />
+                          Đúng
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="inline-block h-2.5 w-2.5 rounded-xs border border-[#A30E0E]/40 bg-[#FFDAD6]" aria-hidden="true" />
+                          Sai
+                        </span>
+                      </>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#00443E]" aria-hidden="true" />
+                        Đã làm
+                      </span>
+                    )}
                     <span className="inline-flex items-center gap-1.5">
                       <span className="inline-block h-2.5 w-2.5 rounded-xs border border-[#BEC9C6] bg-[#F8FAF8]" aria-hidden="true" />
                       Chưa làm
@@ -1303,6 +1925,18 @@ export function AttemptPage() {
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     Nộp bài ngay ({answeredCount}/{payload.questions.length})
                   </button>
+
+                  {isPracticeMode ? (
+                    <button
+                      type="button"
+                      onClick={handleOpenDiscardDialog}
+                      data-testid="discard-practice-sheet-btn"
+                      className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-[#A30E0E]/45 bg-white px-4 text-xs font-semibold text-[#A30E0E] active:bg-[#FFDAD6]/45"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Hủy lượt ôn tập</span>
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -1345,6 +1979,51 @@ export function AttemptPage() {
               </div>
             ) : null}
           </ConfirmDialog>
+
+          <ConfirmDialog
+            open={discardOpen}
+            title="Hủy lượt ôn tập đang làm?"
+            description="Toàn bộ đáp án tạm của lượt ôn tập này sẽ bị xóa vĩnh viễn và không ghi nhận vào lịch sử. Bạn có thể tạo đề mới ngay sau khi hủy."
+            confirmLabel="Xác nhận hủy lượt"
+            cancelLabel="Tiếp tục làm bài"
+            tone="danger"
+            busy={discarding}
+            onConfirm={() => void handleConfirmDiscard()}
+            onCancel={() => {
+              if (!discarding) {
+                setDiscardOpen(false);
+                setDiscardError(null);
+              }
+            }}
+          >
+            {discardError ? (
+              <div
+                className="rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6]/50 p-3 text-xs text-[#93000A]"
+                role="alert"
+              >
+                {discardError}
+              </div>
+            ) : null}
+          </ConfirmDialog>
+
+          {isPracticeMode ? (
+            <ReportQuestionFlagModal
+              open={reportFlagOpen}
+              questionId={currentQuestion.id}
+              questionIndex={currentIndex + 1}
+              onClose={() => setReportFlagOpen(false)}
+              onSubmitted={() => {
+                setReportedQuestionIds((prev) => {
+                  const next = new Set(prev);
+                  next.add(currentQuestion.id);
+                  return next;
+                });
+                setReportFlagNotice(
+                  `Đã gửi báo lỗi cho Câu ${currentIndex + 1}. Bạn có thể theo dõi phản hồi của giảng viên trong mục Tài khoản.`,
+                );
+              }}
+            />
+          ) : null}
         </div>
       ) : null}
     </AppShell>

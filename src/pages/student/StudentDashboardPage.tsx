@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   BookOpen,
+  Bookmark,
   ChevronRight,
   ClipboardCheck,
   HelpCircle,
   Lock,
   PlayCircle,
+  RotateCcw,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAppServices } from '../../app/providers';
+import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import {
   DemoModeBanner,
   EmptyState,
@@ -17,7 +21,11 @@ import {
   LoadingState,
 } from '../../components/common/StateViews';
 import { AppShell } from '../../components/layout/AppShell';
-import type { StudentDashboardSummary } from '../../types/domain';
+import type {
+  AttemptHistoryRow,
+  StudentDashboardSummary,
+} from '../../types/domain';
+import { clearAttemptPendingResponses } from '../../utils/autosaveQueue';
 import { formatDateTimeVi } from '../../utils/format';
 
 export function StudentDashboardPage() {
@@ -26,30 +34,54 @@ export function StudentDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    dataService
-      .getStudentDashboard()
-      .then((data) => {
-        if (active) setSummary(data);
-      })
-      .catch((err) => {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Không thể tải bảng điều khiển.',
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+  const [discardTarget, setDiscardTarget] = useState<AttemptHistoryRow | null>(
+    null,
+  );
+  const [discarding, setDiscarding] = useState(false);
+  const [discardError, setDiscardError] = useState<string | null>(null);
 
-    return () => {
-      active = false;
-    };
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await dataService.getStudentDashboard();
+      setSummary(data);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể tải bảng điều khiển.',
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [dataService]);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  const handleConfirmDiscard = async () => {
+    if (!discardTarget || discarding) return;
+    setDiscarding(true);
+    setDiscardError(null);
+    try {
+      await dataService.discardPracticeAttempt(discardTarget.attemptId);
+      if (user?.id) {
+        await clearAttemptPendingResponses(user.id, discardTarget.attemptId);
+      }
+      setDiscardTarget(null);
+      await loadDashboard();
+    } catch (err) {
+      setDiscardError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể hủy lượt ôn tập đang làm dở.',
+      );
+    } finally {
+      setDiscarding(false);
+    }
+  };
 
   const recommendedTopic = useMemo(() => {
     if (!summary || summary.activeTopics.length === 0) return null;
@@ -125,6 +157,9 @@ export function StudentDashboardPage() {
                               (item.answeredCount / item.totalQuestions) * 100,
                             )
                           : 0;
+                      const isPracticeAttempt =
+                        (item.mode ?? 'practice') === 'practice' &&
+                        !item.topicId.startsWith('topic-course-exam-');
                       return (
                         <div
                           key={item.attemptId}
@@ -157,16 +192,41 @@ export function StudentDashboardPage() {
                               </span>
                             </div>
                           </div>
-                          <Link
-                            to={`/attempt/${item.attemptId}`}
-                            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#00443E] px-4 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] active:bg-[#0B5D56] whitespace-nowrap"
+                          <div
+                            className={
+                              isPracticeAttempt
+                                ? 'flex flex-col gap-2 sm:flex-row sm:items-center'
+                                : undefined
+                            }
                           >
-                            <PlayCircle
-                              className="h-4 w-4 shrink-0"
-                              aria-hidden="true"
-                            />
-                            <span>Tiếp tục bài đang làm</span>
-                          </Link>
+                            <Link
+                              to={`/attempt/${item.attemptId}`}
+                              className="inline-flex min-h-[46px] w-full flex-1 items-center justify-center gap-2 rounded-lg bg-[#00443E] px-4 text-sm font-semibold text-white transition-colors duration-100 hover:bg-[#0B5D56] active:bg-[#0B5D56] whitespace-nowrap"
+                            >
+                              <PlayCircle
+                                className="h-4 w-4 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>Tiếp tục bài đang làm</span>
+                            </Link>
+                            {isPracticeAttempt ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDiscardError(null);
+                                  setDiscardTarget(item);
+                                }}
+                                data-testid={`dashboard-discard-${item.attemptId}`}
+                                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#A30E0E]/45 bg-white px-3.5 text-xs font-semibold text-[#A30E0E] transition-colors duration-100 hover:bg-[#FFDAD6]/45 whitespace-nowrap"
+                              >
+                                <RotateCcw
+                                  className="h-3.5 w-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>Làm lại từ đầu</span>
+                              </button>
+                            ) : null}
+                          </div>
                         </div>
                       );
                     })}
@@ -311,29 +371,103 @@ export function StudentDashboardPage() {
               </section>
             </div>
 
-            {/* Slim Quick Exam Banner */}
-            <Link
-              to="/catalog?mode=exam"
-              className="group flex min-h-[60px] items-center justify-between gap-3 rounded-xl border border-[#BEC9C6]/75 bg-white px-4 py-3 transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F8FAF8] active:bg-[#F2F4F2]"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#CAE5E0] text-[#00443E]">
-                  <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate font-display text-sm font-bold text-[#191C1C] group-hover:text-[#00443E]">
-                    Kiểm tra tổng hợp theo học phần
-                  </p>
-                  <p className="truncate text-xs text-[#3F4947]">
-                    Tạo nhanh đề 20 hoặc 30 câu từ các bài đã mở
-                  </p>
+            {/* Slim Quick Action Banners: Kiểm tra tổng hợp + Ôn tập câu hay sai + Câu hỏi đã lưu */}
+            <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+              <Link
+                to="/catalog?mode=exam"
+                className="group flex min-h-[60px] min-w-0 items-center justify-between gap-3 rounded-xl border border-[#BEC9C6]/75 bg-white px-4 py-3 transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F8FAF8] active:bg-[#F2F4F2]"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#CAE5E0] text-[#00443E]">
+                    <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate font-display text-sm font-bold text-[#191C1C] group-hover:text-[#00443E]">
+                      Kiểm tra tổng hợp
+                    </p>
+                    <p className="truncate text-xs text-[#3F4947]">
+                      Đề 20 hoặc 30 câu từ các bài đã mở
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <ChevronRight
-                className="h-4 w-4 shrink-0 text-[#00443E] transition-transform duration-100 group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
-            </Link>
+                <ChevronRight
+                  className="h-4 w-4 shrink-0 text-[#00443E] transition-transform duration-100 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
+
+              <Link
+                to="/wrong-questions"
+                data-testid="dashboard-wrong-questions-banner"
+                className="group flex min-h-[60px] min-w-0 items-center justify-between gap-3 rounded-xl border border-[#BEC9C6]/75 bg-white px-4 py-3 transition-colors duration-100 hover:border-[#602E19]/45 hover:bg-[#F8FAF8] active:bg-[#F2F4F2]"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FFF3EE] text-[#602E19]">
+                    <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate font-display text-sm font-bold text-[#191C1C] group-hover:text-[#602E19]">
+                        Ôn tập câu hay sai
+                      </p>
+                      {(summary.wrongQuestionsNeedReviewCount ?? 0) > 0 ? (
+                        <span
+                          data-testid="dashboard-wrong-count-badge"
+                          className="shrink-0 rounded-full bg-[#FFF3EE] px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-[#602E19]"
+                        >
+                          {summary.wrongQuestionsNeedReviewCount} câu
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="truncate text-xs text-[#3F4947]">
+                      {(summary.wrongQuestionsNeedReviewCount ?? 0) > 0
+                        ? 'Luyện lại câu đã làm sai để nhớ chắc'
+                        : 'Chưa có câu sai cần ôn lại'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight
+                  className="h-4 w-4 shrink-0 text-[#602E19] transition-transform duration-100 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
+
+              <Link
+                to="/bookmarks"
+                data-testid="dashboard-bookmarks-banner"
+                className="group flex min-h-[60px] min-w-0 items-center justify-between gap-3 rounded-xl border border-[#BEC9C6]/75 bg-white px-4 py-3 transition-colors duration-100 hover:border-[#00443E]/45 hover:bg-[#F8FAF8] active:bg-[#F2F4F2] md:col-span-2 lg:col-span-1"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#CAE5E0] text-[#00443E]">
+                    <Bookmark className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate font-display text-sm font-bold text-[#191C1C] group-hover:text-[#00443E]">
+                        Câu hỏi đã lưu
+                      </p>
+                      {(summary.bookmarkedQuestionsCount ?? 0) > 0 ? (
+                        <span
+                          data-testid="dashboard-bookmarks-count-badge"
+                          className="shrink-0 rounded-full bg-[#CAE5E0] px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-[#223C39]"
+                        >
+                          {summary.bookmarkedQuestionsCount} câu
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="truncate text-xs text-[#3F4947]">
+                      {(summary.bookmarkedQuestionsCount ?? 0) > 0
+                        ? 'Sổ tay ghi chú và ôn tập câu trọng tâm'
+                        : 'Lưu câu hỏi khó khi ôn tập hoặc xem kết quả'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight
+                  className="h-4 w-4 shrink-0 text-[#00443E] transition-transform duration-100 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
+            </div>
 
             {/* Two-column content on Desktop, Stacked compact 2-line cards on Mobile */}
             <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[1.35fr_1fr]">
@@ -524,6 +658,36 @@ export function StudentDashboardPage() {
           />
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(discardTarget)}
+        title="Hủy bài ôn tập đang làm dở?"
+        description={
+          discardTarget
+            ? `Lượt ôn tập "${discardTarget.topicTitle}" (${discardTarget.answeredCount}/${discardTarget.totalQuestions} câu đã chọn) sẽ bị xóa vĩnh viễn để bạn làm lại từ đầu.`
+            : ''
+        }
+        confirmLabel="Xác nhận hủy lượt"
+        cancelLabel="Giữ lại bài cũ"
+        tone="danger"
+        busy={discarding}
+        onConfirm={() => void handleConfirmDiscard()}
+        onCancel={() => {
+          if (!discarding) {
+            setDiscardTarget(null);
+            setDiscardError(null);
+          }
+        }}
+      >
+        {discardError ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-[#A30E0E]/30 bg-[#FFDAD6]/50 p-3 text-xs text-[#93000A]"
+          >
+            {discardError}
+          </div>
+        ) : null}
+      </ConfirmDialog>
     </AppShell>
   );
 }

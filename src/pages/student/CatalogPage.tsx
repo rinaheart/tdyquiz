@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
+  Bookmark,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -60,6 +62,8 @@ export function CatalogPage() {
   const [examErrorByCourse, setExamErrorByCourse] = useState<
     Record<string, string>
   >({});
+  const [wrongNeedReviewCount, setWrongNeedReviewCount] = useState(0);
+  const [bookmarkedCount, setBookmarkedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,13 +80,27 @@ export function CatalogPage() {
       dataService.listCatalog(),
       dataService.listTopics(),
       dataService.listMyAttempts().catch(() => [] as AttemptHistoryRow[]),
+      dataService
+        .getStudentWrongQuestions({ filter: 'need_review', limit: 1 })
+        .catch(() => null),
+      dataService.listStudentBookmarks().catch(() => null),
     ])
-      .then(([courseList, topicList, attemptList]) => {
-        if (!active) return;
-        setCourses(courseList);
-        setTopics(topicList);
-        setAttempts(attemptList);
-      })
+      .then(
+        ([
+          courseList,
+          topicList,
+          attemptList,
+          wrongSummary,
+          bookmarksSummary,
+        ]) => {
+          if (!active) return;
+          setCourses(courseList);
+          setTopics(topicList);
+          setAttempts(attemptList);
+          setWrongNeedReviewCount(wrongSummary?.totalNeedReviewCount ?? 0);
+          setBookmarkedCount(bookmarksSummary?.totalCount ?? 0);
+        },
+      )
       .catch((err) => {
         if (active) {
           setError(
@@ -349,34 +367,110 @@ export function CatalogPage() {
             </div>
           </div>
 
-          {/* Study status quick filter (only in Ôn tập mode) */}
+          {/* Study status quick filter + wrong questions shortcut (only in Ôn tập mode) */}
           {activeMode === 'practice' ? (
-            <div
-              className="grid w-full grid-cols-3 gap-1 rounded-lg border border-[#BEC9C6]/70 bg-[#F2F4F2] p-1 sm:inline-flex sm:w-auto"
-              role="group"
-              aria-label="Lọc theo trạng thái học"
-            >
-              {(
-                [
-                  ['all', 'Tất cả'],
-                  ['unstudied', 'Chưa học'],
-                  ['studied', 'Đã ôn'],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={statusFilter === value}
-                  onClick={() => setStatusFilter(value)}
-                  className={`min-h-[44px] rounded-md px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
-                    statusFilter === value
-                      ? 'bg-[#00443E] text-white'
-                      : 'text-[#3F4947] hover:bg-white/70 hover:text-[#191C1C]'
-                  }`}
+            <div className="space-y-2.5">
+              <div
+                className="grid w-full grid-cols-3 gap-1 rounded-lg border border-[#BEC9C6]/70 bg-[#F2F4F2] p-1 sm:inline-flex sm:w-auto"
+                role="group"
+                aria-label="Lọc theo trạng thái học"
+              >
+                {(
+                  [
+                    ['all', 'Tất cả'],
+                    ['unstudied', 'Chưa học'],
+                    ['studied', 'Đã ôn'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={statusFilter === value}
+                    onClick={() => setStatusFilter(value)}
+                    className={`min-h-[44px] rounded-md px-3.5 text-xs font-semibold transition-colors duration-100 whitespace-nowrap ${
+                      statusFilter === value
+                        ? 'bg-[#00443E] text-white'
+                        : 'text-[#3F4947] hover:bg-white/70 hover:text-[#191C1C]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div
+                className={`grid min-w-0 grid-cols-1 gap-2 ${
+                  wrongNeedReviewCount > 0 ? 'sm:grid-cols-2' : ''
+                }`}
+              >
+                {wrongNeedReviewCount > 0 ? (
+                  <Link
+                    to={
+                      selectedCourseId !== 'all'
+                        ? `/wrong-questions?courseId=${encodeURIComponent(selectedCourseId)}`
+                        : '/wrong-questions'
+                    }
+                    data-testid="catalog-wrong-questions-banner"
+                    className="group flex min-h-[54px] min-w-0 items-center justify-between gap-3 rounded-xl border border-[#602E19]/30 bg-[#FFF3EE] px-3.5 py-2.5 transition-colors hover:border-[#602E19]/55"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <AlertTriangle
+                        className="h-4 w-4 shrink-0 text-[#602E19]"
+                        aria-hidden="true"
+                      />
+                      <p className="truncate text-xs font-semibold text-[#602E19]">
+                        Bạn có{' '}
+                        <span className="font-mono font-bold tabular-nums">
+                          {wrongNeedReviewCount}
+                        </span>{' '}
+                        câu hay sai cần ôn tập lại
+                      </p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-[#602E19] whitespace-nowrap">
+                      <span>Ôn ngay</span>
+                      <ChevronRight
+                        className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </Link>
+                ) : null}
+
+                <Link
+                  to={
+                    selectedCourseId !== 'all'
+                      ? `/bookmarks?courseId=${encodeURIComponent(selectedCourseId)}`
+                      : '/bookmarks'
+                  }
+                  data-testid="catalog-bookmarks-banner"
+                  className="group flex min-h-[54px] min-w-0 items-center justify-between gap-3 rounded-xl border border-[#00443E]/25 bg-[#CAE5E0]/45 px-3.5 py-2.5 transition-colors hover:border-[#00443E]/50"
                 >
-                  {label}
-                </button>
-              ))}
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Bookmark
+                      className="h-4 w-4 shrink-0 text-[#00443E]"
+                      aria-hidden="true"
+                    />
+                    <p className="truncate text-xs font-semibold text-[#00443E]">
+                      Câu hỏi đã lưu
+                      {bookmarkedCount > 0 ? (
+                        <>
+                          {' '}
+                          <span className="font-mono font-bold tabular-nums">
+                            ({bookmarkedCount})
+                          </span>
+                        </>
+                      ) : null}
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-[#00443E] whitespace-nowrap">
+                    <span>Mở sổ tay</span>
+                    <ChevronRight
+                      className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </Link>
+              </div>
             </div>
           ) : null}
         </div>

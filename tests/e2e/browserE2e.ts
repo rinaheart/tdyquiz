@@ -651,6 +651,9 @@ async function runProductionWorkerBrowserE2e(
     '0007_student_roster_import_sync.sql',
     '0008_section_teachers_and_analytics_indexes.sql',
     '0009_section_rbac_v2_and_question_flags.sql',
+    '0010_student_profile_change_requests.sql',
+    '0011_user_question_stats_and_flag_indexes.sql',
+    '0012_user_question_bookmarks.sql',
   ]) {
     const raw = fs.readFileSync(path.resolve(process.cwd(), 'migrations', migFile), 'utf8');
     const statements = unstable_splitSqlQuery(raw)

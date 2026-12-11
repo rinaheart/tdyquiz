@@ -23,6 +23,7 @@ import type {
   QuestionOption,
   QuestionStatus,
   ResolveQuestionFlagInput,
+  StudentQuestionFlagPageResponse,
   Topic,
   TopicSetupInput,
   TopicWithStats,
@@ -3755,4 +3756,167 @@ export async function resolveQuestionFlagRecord(
     questionStemPreview: existing.stem.slice(0, 180),
   };
 }
+
+export async function listMyQuestionFlagRecords(
+  db: D1DatabaseLike,
+  principal: VerifiedPrincipal,
+  params?: {
+    status?: QuestionFlagStatus | 'all';
+    page?: number;
+    pageSize?: number;
+  },
+): Promise<StudentQuestionFlagPageResponse> {
+  const page = Math.max(1, Math.floor(Number(params?.page ?? 1) || 1));
+  const pageSize = Math.min(
+    50,
+    Math.max(1, Math.floor(Number(params?.pageSize ?? 20) || 20)),
+  );
+  const offset = (page - 1) * pageSize;
+
+  const filterByStatus =
+    params?.status === 'open' ||
+    params?.status === 'resolved' ||
+    params?.status === 'dismissed'
+      ? params.status
+      : null;
+
+  const whereClause = filterByStatus
+    ? `WHERE qf.reported_by_user_id = ?1 AND qf.status = ?2`
+    : `WHERE qf.reported_by_user_id = ?1`;
+
+  const itemsBinds = filterByStatus
+    ? [principal.userId, filterByStatus, pageSize, offset]
+    : [principal.userId, pageSize, offset];
+  const limitParam = filterByStatus ? '?3' : '?2';
+  const offsetParam = filterByStatus ? '?4' : '?3';
+
+  const [countsRow, itemsRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT
+           COUNT(*) AS total_cnt,
+           SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open_cnt,
+           SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved_cnt,
+           SUM(CASE WHEN status = 'dismissed' THEN 1 ELSE 0 END) AS dismissed_cnt
+         FROM question_flags
+         WHERE reported_by_user_id = ?1`,
+      )
+      .bind(principal.userId)
+      .first<{
+        total_cnt: number;
+        open_cnt: number | null;
+        resolved_cnt: number | null;
+        dismissed_cnt: number | null;
+      }>(),
+    db
+      .prepare(
+        `SELECT
+           qf.id,
+           qf.question_id,
+           COALESCE(q.course_id, t.course_id, qf.course_id) AS course_id,
+           c.code AS course_code,
+           c.title AS course_title,
+           t.id AS topic_id,
+           t.title AS topic_title,
+           cl.lesson_code,
+           q.stem,
+           q.external_code,
+           qf.reported_by_user_id,
+           qf.reporter_role,
+           qf.section_id,
+           qf.reason_code,
+           qf.note,
+           qf.status,
+           qf.resolved_by_user_id,
+           resv.email AS resolver_email,
+           resv.display_name AS resolver_name,
+           qf.resolution_note,
+           qf.created_at,
+           qf.resolved_at
+         FROM question_flags qf
+         INNER JOIN questions q ON q.id = qf.question_id
+         INNER JOIN topics t ON t.id = q.topic_id
+         INNER JOIN courses c ON c.id = COALESCE(q.course_id, t.course_id, qf.course_id)
+         LEFT JOIN course_lessons cl ON cl.id = q.lesson_id
+         LEFT JOIN app_users resv ON resv.id = qf.resolved_by_user_id
+         ${whereClause}
+         ORDER BY qf.created_at DESC
+         LIMIT ${limitParam} OFFSET ${offsetParam}`,
+      )
+      .bind(...itemsBinds)
+      .all<{
+        id: string;
+        question_id: string;
+        course_id: string;
+        course_code: string;
+        course_title: string;
+        topic_id: string;
+        topic_title: string;
+        lesson_code: string | null;
+        stem: string;
+        external_code: string | null;
+        reported_by_user_id: string;
+        reporter_role: UserRole;
+        section_id: string | null;
+        reason_code: QuestionFlagReasonCode;
+        note: string;
+        status: QuestionFlagStatus;
+        resolved_by_user_id: string | null;
+        resolver_email: string | null;
+        resolver_name: string | null;
+        resolution_note: string | null;
+        created_at: string;
+        resolved_at: string | null;
+      }>(),
+  ]);
+
+  const openCount = Number(countsRow?.open_cnt ?? 0);
+  const resolvedCount = Number(countsRow?.resolved_cnt ?? 0);
+  const dismissedCount = Number(countsRow?.dismissed_cnt ?? 0);
+  const totalAll = Number(countsRow?.total_cnt ?? 0);
+  const total =
+    filterByStatus === 'open'
+      ? openCount
+      : filterByStatus === 'resolved'
+        ? resolvedCount
+        : filterByStatus === 'dismissed'
+          ? dismissedCount
+          : totalAll;
+
+  return {
+    items: (itemsRes.results ?? []).map((row) => ({
+      id: row.id,
+      questionId: row.question_id,
+      courseId: row.course_id,
+      courseCode: row.course_code,
+      courseTitle: row.course_title,
+      topicId: row.topic_id,
+      topicTitle: row.topic_title,
+      lessonCode: row.lesson_code,
+      sectionId: row.section_id,
+      reportedByUserId: row.reported_by_user_id,
+      reporterEmail: principal.email,
+      reporterName: principal.displayName,
+      reporterRole: row.reporter_role,
+      reasonCode: row.reason_code,
+      note: row.note,
+      status: row.status,
+      resolvedByUserId: row.resolved_by_user_id,
+      resolvedByEmail: row.resolver_email,
+      resolvedByName: row.resolver_name,
+      resolutionNote: row.resolution_note ?? null,
+      createdAt: row.created_at,
+      resolvedAt: row.resolved_at,
+      questionStemPreview: row.stem.slice(0, 180),
+      questionExternalCode: row.external_code,
+    })),
+    total,
+    openCount,
+    resolvedCount,
+    dismissedCount,
+    page,
+    pageSize,
+  };
+}
+
 

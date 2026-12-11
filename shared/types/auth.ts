@@ -136,3 +136,100 @@ export interface AuditLogPageResponse {
   page: number;
   pageSize: number;
 }
+
+export interface ExistingStudentCodeSection {
+  sectionId: string;
+  sectionCode: string;
+  sectionName: string;
+  courseTitle: string;
+  enrollmentStatus: AccessStatus;
+}
+
+export interface ExistingStudentCodeActivity {
+  attemptId: string;
+  mode: 'practice' | 'exam';
+  topicTitle: string;
+  status: 'in_progress' | 'submitted';
+  scorePercent: number | null;
+  startedAt: string;
+  submittedAt: string | null;
+}
+
+export interface ExistingStudentCodeProfile {
+  memberId: string;
+  studentClassId: string;
+  studentClassName: string;
+  studentCode: string;
+  fullName: string;
+  email: string;
+  memberStatus: AccessStatus;
+  memberCreatedAt: string;
+  userId: string | null;
+  accountStatus: AccessStatus | null;
+  lastLoginAt: string | null;
+  accountCreatedAt: string | null;
+  enrolledSections: ExistingStudentCodeSection[];
+  practiceAttemptsCount: number;
+  examAttemptsCount: number;
+  inProgressAttemptsCount: number;
+  avgExamScorePercent: number | null;
+  lastActivityAt: string | null;
+  recentActivities: ExistingStudentCodeActivity[];
+  hasLearningHistory: boolean;
+}
+
+export interface StudentCodeConflictIncomingRequest {
+  requestId: string;
+  email: string;
+  displayName: string;
+  studentCode: string;
+  requestedClassId: string;
+  targetClassId: string;
+  createdAt: string;
+}
+
+export interface StudentCodeConflictDetails {
+  existingProfile: ExistingStudentCodeProfile;
+  incomingRequest: StudentCodeConflictIncomingRequest;
+}
+
+export interface ApproveAccessRequestOptions {
+  replaceEmailForCode?: boolean;
+  reviewNote?: string;
+}
+
+export type ProfileChangeRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ProfileChangeRequest {
+  id: string;
+  userId: string;
+  userEmail: string;
+  currentFullName: string;
+  currentStudentCode: string | null;
+  currentClassId: string | null;
+  currentClassCode: string | null;
+  currentClassName: string | null;
+  requestedFullName: string | null;
+  requestedStudentCode: string | null;
+  requestedClassId: string | null;
+  requestedClassCode: string | null;
+  requestedClassName: string | null;
+  reason: string;
+  status: ProfileChangeRequestStatus;
+  reviewNote: string | null;
+  reviewedByEmail: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface CreateProfileChangeRequestInput {
+  requestedFullName?: string | null;
+  requestedStudentCode?: string | null;
+  requestedClassId?: string | null;
+  reason?: string;
+}
+
+export interface ReviewProfileChangeRequestInput {
+  reviewNote?: string;
+}
+

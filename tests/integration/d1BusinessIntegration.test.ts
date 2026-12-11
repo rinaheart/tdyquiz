@@ -17,6 +17,9 @@ const MIGRATION_0006_PATH = path.resolve(process.cwd(), 'migrations', '0006_acad
 const MIGRATION_0007_PATH = path.resolve(process.cwd(), 'migrations', '0007_student_roster_import_sync.sql');
 const MIGRATION_0008_PATH = path.resolve(process.cwd(), 'migrations', '0008_section_teachers_and_analytics_indexes.sql');
 const MIGRATION_0009_PATH = path.resolve(process.cwd(), 'migrations', '0009_section_rbac_v2_and_question_flags.sql');
+const MIGRATION_0010_PATH = path.resolve(process.cwd(), 'migrations', '0010_student_profile_change_requests.sql');
+const MIGRATION_0011_PATH = path.resolve(process.cwd(), 'migrations', '0011_user_question_stats_and_flag_indexes.sql');
+const MIGRATION_0012_PATH = path.resolve(process.cwd(), 'migrations', '0012_user_question_bookmarks.sql');
 
 async function applySqlFile(db: D1DatabaseLike, filePath: string): Promise<void> {
   const raw = fs.readFileSync(filePath, 'utf8');
@@ -59,6 +62,9 @@ async function createBusinessD1Harness(): Promise<{
     await applySqlFile(db, MIGRATION_0007_PATH);
     await applySqlFile(db, MIGRATION_0008_PATH);
     await applySqlFile(db, MIGRATION_0009_PATH);
+    await applySqlFile(db, MIGRATION_0010_PATH);
+    await applySqlFile(db, MIGRATION_0011_PATH);
+    await applySqlFile(db, MIGRATION_0012_PATH);
 
     const tokens = new Map<string, VerifiedTokenIdentity>();
     const verifier: TokenVerifier = {
@@ -277,10 +283,13 @@ test('GET /api/ready verifies all 22 D1 tables, 7 triggers, 0003/0004 schemas, a
     assert.equal(pre0007Json.checks.schema0006, true);
     assert.equal(pre0007Json.checks.schema0007, false);
 
-    // 6. Apply 0007 & 0008, missing INITIAL_OWNER_EMAIL before bootstrap -> 503 not_ready
+    // 6. Apply 0007, 0008, 0009 & 0010, missing INITIAL_OWNER_EMAIL before bootstrap -> 503 not_ready
     await applySqlFile(db, MIGRATION_0007_PATH);
     await applySqlFile(db, MIGRATION_0008_PATH);
     await applySqlFile(db, MIGRATION_0009_PATH);
+    await applySqlFile(db, MIGRATION_0010_PATH);
+    await applySqlFile(db, MIGRATION_0011_PATH);
+    await applySqlFile(db, MIGRATION_0012_PATH);
     const missingOwnerCfgRes = await handleApiRequest(
       new Request('https://quiz.tdy.io.vn/api/ready', { method: 'GET' }),
       {
@@ -338,6 +347,8 @@ test('GET /api/ready verifies all 22 D1 tables, 7 triggers, 0003/0004 schemas, a
     assert.equal(readyJson.checks.schema0004, true);
     assert.equal(readyJson.checks.schema0006, true);
     assert.equal(readyJson.checks.schema0007, true);
+    assert.equal(readyJson.checks.schema0011, true);
+    assert.equal(readyJson.checks.schema0012, true);
     assert.equal(readyJson.checks.ownerConfigured, true);
 
     // 5. After owner bootstrap in DB, /api/ready stays 200 even if INITIAL_OWNER_EMAIL is omitted

@@ -6,6 +6,7 @@ import type {
   AllowlistInput,
   AnalyticsFilterParams,
   AnalyticsStudentQueryParams,
+  ApproveAccessRequestOptions,
   AssignTeacherInput,
   AttemptHistoryRow,
   AttemptResultPayload,
@@ -26,36 +27,48 @@ import type {
   CourseSectionInput,
   CourseSetupInput,
   CreateAccessRequestInput,
+  CreateProfileChangeRequestInput,
   CreateQuestionFlagInput,
   DemoClass,
   Difficulty,
+  DiscardPracticeAttemptResult,
   EnrollFromClassInput,
   EnrollFromClassResult,
   LessonSetupInput,
   ManagedClass,
   ManagedQuestion,
+  ProfileChangeRequest,
+  ProfileChangeRequestStatus,
   QuestionFlagPageResponse,
   QuestionFlagQueryParams,
   QuestionFlagRecord,
+  QuestionFlagStatus,
   QuestionImportCommitInput,
   QuestionImportCommitResult,
   QuestionImportPreview,
   QuestionInput,
   QuestionListFilter,
   QuestionStatus,
+  RemoveBookmarkResult,
   ResolveQuestionFlagInput,
+  ReviewProfileChangeRequestInput,
   SaveResponseInput,
   SaveResponseResult,
   SectionEnrollment,
   SectionTeacherAssignment,
   SectionTeacherAssignmentInput,
   StartAttemptInput,
+  StartBookmarkedReviewInput,
   StartCourseExamInput,
+  StartWrongReviewAttemptInput,
+  StudentBookmarksSummary,
   StudentClass,
   StudentClassInput,
   StudentClassMember,
   StudentClassMemberInput,
   StudentDashboardSummary,
+  StudentQuestionFlagPageResponse,
+  StudentWrongQuestionsSummary,
   TeacherAccountSummary,
   TeacherAnalyticsLessonsResponse,
   TeacherAnalyticsOverviewResponse,
@@ -65,6 +78,9 @@ import type {
   Topic,
   TopicSetupInput,
   TopicWithStats,
+  UpsertBookmarkInput,
+  UpsertBookmarkResult,
+  WrongQuestionFilter,
 } from '../../../shared/types';
 
 export type { BulkAddAllowlistResult, QuestionListFilter };
@@ -76,18 +92,54 @@ export interface IDataService {
   getTopicById(topicId: string): Promise<TopicWithStats | null>;
 
   getStudentDashboard(): Promise<StudentDashboardSummary>;
+  getStudentWrongQuestions(params?: {
+    courseId?: string;
+    filter?: WrongQuestionFilter;
+    limit?: number;
+  }): Promise<StudentWrongQuestionsSummary>;
+
+  listStudentBookmarks(courseId?: string): Promise<StudentBookmarksSummary>;
+  upsertStudentBookmark(
+    questionId: string,
+    input?: UpsertBookmarkInput,
+  ): Promise<UpsertBookmarkResult>;
+  removeStudentBookmark(questionId: string): Promise<RemoveBookmarkResult>;
 
   startAttempt(input: StartAttemptInput): Promise<ActiveAttemptPayload>;
   startCourseExam(input: StartCourseExamInput): Promise<ActiveAttemptPayload>;
+  startWrongQuestionsReview(
+    input?: StartWrongReviewAttemptInput,
+  ): Promise<ActiveAttemptPayload>;
+  startBookmarkedQuestionsReview(
+    input: StartBookmarkedReviewInput,
+  ): Promise<ActiveAttemptPayload>;
   getAttempt(attemptId: string): Promise<ActiveAttemptPayload>;
   saveResponse(input: SaveResponseInput): Promise<SaveResponseResult>;
   toggleFlagQuestion(attemptId: string, questionId: string): Promise<string[]>;
   submitAttempt(attemptId: string): Promise<AttemptResultPayload>;
+  discardPracticeAttempt(attemptId: string): Promise<DiscardPracticeAttemptResult>;
   getAttemptResult(attemptId: string): Promise<AttemptResultPayload>;
   listMyAttempts(): Promise<AttemptHistoryRow[]>;
 
   submitAccessRequest(input: CreateAccessRequestInput): Promise<AccessRequest>;
   getAccessRequestByEmail(email: string): Promise<AccessRequest | null>;
+
+  // Student Profile Change Requests (Wave S1)
+  listMyProfileChangeRequests(): Promise<ProfileChangeRequest[]>;
+  createProfileChangeRequest(
+    input: CreateProfileChangeRequestInput,
+  ): Promise<ProfileChangeRequest>;
+  listTeacherProfileChangeRequests(
+    status?: ProfileChangeRequestStatus,
+  ): Promise<ProfileChangeRequest[]>;
+  approveProfileChangeRequest(
+    id: string,
+    input?: ReviewProfileChangeRequestInput,
+  ): Promise<ProfileChangeRequest>;
+  rejectProfileChangeRequest(
+    id: string,
+    input?: ReviewProfileChangeRequestInput,
+  ): Promise<ProfileChangeRequest>;
 
   // Teacher operations
   getTeacherDashboard(): Promise<TeacherDashboardSummary>;
@@ -105,7 +157,11 @@ export interface IDataService {
 
   listPendingRequests(): Promise<AccessRequest[]>;
   listAllRequests(): Promise<AccessRequest[]>;
-  approveRequest(id: string, classId: string): Promise<AllowlistEntry>;
+  approveRequest(
+    id: string,
+    classId: string,
+    options?: ApproveAccessRequestOptions,
+  ): Promise<AllowlistEntry>;
   rejectRequest(id: string): Promise<AccessRequest>;
 
   // Question Bank CRUD & Import (Slice 4)
@@ -223,6 +279,11 @@ export interface IDataService {
     questionId: string,
     input: CreateQuestionFlagInput,
   ): Promise<QuestionFlagRecord>;
+  listMyQuestionFlags(params?: {
+    status?: QuestionFlagStatus | 'all';
+    page?: number;
+    pageSize?: number;
+  }): Promise<StudentQuestionFlagPageResponse>;
   listQuestionFlags(
     params?: QuestionFlagQueryParams,
   ): Promise<QuestionFlagPageResponse>;

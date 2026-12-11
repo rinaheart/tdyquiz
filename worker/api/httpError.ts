@@ -26,7 +26,8 @@ export type ApiErrorCode =
   | 'MISSING_COURSE_LESSONS'
   | 'LESSON_SYNTAX_ERROR'
   | 'STUDENT_MEMBER_PARSE_ERROR'
-  | 'STUDENT_ROSTER_PARSE_ERROR';
+  | 'STUDENT_ROSTER_PARSE_ERROR'
+  | 'STUDENT_CODE_CONFLICT';
 
 export const JSON_SECURITY_HEADERS: Record<string, string> = {
   'content-type': 'application/json; charset=utf-8',

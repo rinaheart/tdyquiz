@@ -66,6 +66,7 @@ export {
   getCatalogForPrincipal,
   getQuestionForTeacher,
   getTopicDetailForPrincipal,
+  listMyQuestionFlagRecords,
   listQuestionFlagRecords,
   listQuestionsForTeacher,
   listTopicsWithStatsForPrincipal,
@@ -79,15 +80,36 @@ export {
 
 export {
   DEFAULT_SUBMISSION_LEASE_TTL_MS,
+  buildSanitizedActiveAttemptPayload,
+  discardPracticeAttempt,
   getActiveAttemptForPrincipal,
   getAttemptResultForPrincipal,
   getStudentDashboardForPrincipal,
+  getStudentWrongQuestionsSummary,
   getTeacherDashboardForPrincipal,
   listAttemptHistoryForPrincipal,
   saveAttemptResponseMonotonic,
   startCourseExamAttempt,
   startPracticeAttempt,
+  startWrongQuestionsPracticeAttempt,
   submitPracticeAttempt,
   submitPracticeAttemptWithOptions,
   toggleAttemptQuestionFlag,
 } from './attemptRepository';
+
+export {
+  approveProfileChangeRequest,
+  createProfileChangeRequest,
+  listMyProfileChangeRequests,
+  listTeacherProfileChangeRequests,
+  rejectProfileChangeRequest,
+} from './profileChangeRepository';
+
+export {
+  deleteStudentBookmark,
+  listStudentBookmarks,
+  startBookmarkedQuestionsPracticeAttempt,
+  upsertStudentBookmark,
+} from './bookmarkRepository';
+
+
